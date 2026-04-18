@@ -12,6 +12,8 @@ const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 # Scene we will instance for each door (Door.tscn)
 @export var door_scene: PackedScene
 @export var fudge_scene: PackedScene
+@export var super_fudge_scene: PackedScene
+@export var mega_fudge_scene: PackedScene
 @export var cheese_crumb_scene: PackedScene
 @export var shiny_object_scene: PackedScene
 @export var nut_scene: PackedScene
@@ -3469,6 +3471,59 @@ func _track_fudge_for_animal_runtime(fudge_ctrl: Control) -> void:
 			_clear_trad_animal_tracking_for_fudge(fudge_ctrl)
 	)
 
+func _connect_fudge_drag_signals(fudge_ctrl: Control, source_door_id: int = -1) -> void:
+	# Centralizes drag signal wiring so all fudge instances, including special
+	# door spawns and regular-fudge conversion outputs, share one drag contract.
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return
+	if fudge_ctrl.has_signal("drag_started"):
+		fudge_ctrl.drag_started.connect(_on_fudge_drag_started.bind(source_door_id, fudge_ctrl))
+	if fudge_ctrl.has_signal("drag_released"):
+		fudge_ctrl.drag_released.connect(_on_fudge_drag_released.bind(source_door_id, fudge_ctrl))
+
+func _get_fudge_scene_for_type_id(fudge_type_id: String) -> PackedScene:
+	var clean_type_id := String(fudge_type_id).strip_edges().to_lower()
+	match clean_type_id:
+		GameState.FUDGE_TYPE_SUPER:
+			if super_fudge_scene != null:
+				return super_fudge_scene
+		GameState.FUDGE_TYPE_MEGA:
+			if mega_fudge_scene != null:
+				return mega_fudge_scene
+	return fudge_scene
+
+func _instantiate_fudge_control_for_type_id(fudge_type_id: String, source_door_id: int = -1) -> Control:
+	# Spawns one authored fudge variant and immediately attaches the shared
+	# runtime bookkeeping that loose/containered fudge depends on later.
+	var scene_to_instantiate := _get_fudge_scene_for_type_id(fudge_type_id)
+	if scene_to_instantiate == null:
+		push_error("Main: no fudge scene is configured for fudge type '%s'." % fudge_type_id)
+		return null
+
+	var fudge_ctrl := scene_to_instantiate.instantiate() as Control
+	if fudge_ctrl == null:
+		push_error("Main: fudge scene for type '%s' did not instance as a Control." % fudge_type_id)
+		return null
+
+	_track_fudge_for_animal_runtime(fudge_ctrl)
+	_connect_fudge_drag_signals(fudge_ctrl, source_door_id)
+
+	if fudge_ctrl.size == Vector2.ZERO and fudge_ctrl.custom_minimum_size != Vector2.ZERO:
+		fudge_ctrl.size = fudge_ctrl.custom_minimum_size
+
+	return fudge_ctrl
+
+func _get_fudge_size_with_fallback(fudge_ctrl: Control) -> Vector2:
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return GameState.fudge_fallback_size_px
+
+	var fudge_size := fudge_ctrl.size
+	if fudge_size == Vector2.ZERO and fudge_ctrl.custom_minimum_size != Vector2.ZERO:
+		fudge_size = fudge_ctrl.custom_minimum_size
+	if fudge_size == Vector2.ZERO:
+		fudge_size = GameState.fudge_fallback_size_px
+	return fudge_size
+
 func _assign_fudge_to_minion_rat(fudge_ctrl: Control, minion_rat_ctrl: Control) -> void:
 	# Enforces one-to-one assignment ownership between a fudge and a minion rat.
 	# Rebinding either side first clears any previous relationship.
@@ -4255,6 +4310,44 @@ func _is_loose_fudge_ctrl_for_animal_runtime(ctrl: Control) -> bool:
 		ctrl.has_signal("drag_released")
 	)
 
+func _get_fudge_type_id(fudge_ctrl: Control) -> String:
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return GameState.FUDGE_TYPE_REGULAR
+	if fudge_ctrl.has_method("get_fudge_type_id"):
+		return String(fudge_ctrl.call("get_fudge_type_id")).strip_edges().to_lower()
+	return GameState.FUDGE_TYPE_REGULAR
+
+func _get_fudge_value_in_fudges(fudge_ctrl: Control) -> int:
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return 1
+	if fudge_ctrl.has_method("get_fudge_value_in_fudges"):
+		return maxi(1, int(fudge_ctrl.call("get_fudge_value_in_fudges")))
+	return 1
+
+func _can_wild_rat_target_fudge(fudge_ctrl: Control) -> bool:
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return false
+	if fudge_ctrl.has_method("can_wild_rat_target"):
+		return bool(fudge_ctrl.call("can_wild_rat_target"))
+	return true
+
+func _can_minion_transport_fudge(fudge_ctrl: Control) -> bool:
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return false
+	if fudge_ctrl.has_method("can_minion_transport"):
+		return bool(fudge_ctrl.call("can_minion_transport"))
+	return true
+
+func _can_minion_eat_fudge(fudge_ctrl: Control) -> bool:
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return false
+	if fudge_ctrl.has_method("can_minion_eat"):
+		return bool(fudge_ctrl.call("can_minion_eat"))
+	return true
+
+func _is_multi_value_fudge(fudge_ctrl: Control) -> bool:
+	return _get_fudge_value_in_fudges(fudge_ctrl) > 1
+
 func _is_fudge_eligible_for_wild_rat_spawn(fudge_ctrl: Control) -> bool:
 	# Wild-rat spawn eligibility:
 	# - real loose fudge in the feeding area
@@ -4264,6 +4357,8 @@ func _is_fudge_eligible_for_wild_rat_spawn(fudge_ctrl: Control) -> bool:
 	# - not already reserved for minion-rat priority
 	# - not already assigned to a wild rat
 	if not _is_loose_fudge_ctrl_for_animal_runtime(fudge_ctrl):
+		return false
+	if not _can_wild_rat_target_fudge(fudge_ctrl):
 		return false
 	if _is_fudge_in_container(fudge_ctrl):
 		return false
@@ -5027,6 +5122,8 @@ func _is_fudge_pursuable_for_wild_rat(fudge_ctrl: Control) -> bool:
 	# - not currently being tween-moved back into place
 	if not _is_loose_fudge_ctrl_for_animal_runtime(fudge_ctrl):
 		return false
+	if not _can_wild_rat_target_fudge(fudge_ctrl):
+		return false
 	if _is_fudge_in_container(fudge_ctrl):
 		return false
 	if fudge_ctrl.get_parent() != spawn_layer:
@@ -5126,6 +5223,8 @@ func _is_loose_fudge_eligible_for_minion_rat_eat_assignment(
 	# Step 2.6 helper:
 	# Answers whether this loose fudge is a valid eat target for the requesting
 	# minion rat. This is intentionally selection-only and performs no mutation.
+	if not _can_minion_eat_fudge(fudge_ctrl):
+		return false
 	return _is_fudge_available_for_minion_rat_assignment(fudge_ctrl, requesting_minion_rat_ctrl)
 
 func _is_loose_fudge_eligible_for_minion_rat_transport_assignment(
@@ -5137,6 +5236,8 @@ func _is_loose_fudge_eligible_for_minion_rat_transport_assignment(
 	#
 	# Container-room reservation is intentionally NOT duplicated here; that
 	# question is answered centrally by _can_minion_rat_collect_into_active_container_now().
+	if not _can_minion_transport_fudge(fudge_ctrl):
+		return false
 	return _is_fudge_available_for_minion_rat_assignment(fudge_ctrl, requesting_minion_rat_ctrl)
 
 func _is_resource_collectible_eligible_for_minion_rat_assignment(
@@ -5429,6 +5530,8 @@ func _get_effective_reserved_container_fudge_load() -> int:
 		var fudge_ctrl := _minion_rat_to_fudge.get(minion_rat_ctrl, null) as Control
 		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 			continue
+		if not _can_minion_transport_fudge(fudge_ctrl):
+			continue
 
 		# Only transport jobs reserve future container capacity.
 		# Eat assignments must NOT count here, otherwise active eaters make the
@@ -5487,6 +5590,17 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 		return false
 	if not _is_fudge_carried_by_minion_rat(assigned_fudge, minion_rat_ctrl):
 		return false
+	if not _can_minion_transport_fudge(assigned_fudge):
+		# Current minion rats cannot carry large-value fudge variants, so if one
+		# ever reaches this path through stale runtime state we drop it cleanly
+		# back into the world and clear the invalid transport intent.
+		if _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
+			_release_fudge_from_carry_to_feeding_area(assigned_fudge)
+		else:
+			_drop_fudge_from_carry_and_settle_to_feeding_area(assigned_fudge)
+		_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
+		_clear_minion_rat_job(minion_rat_ctrl)
+		return true
 
 	if active_container == null or not is_instance_valid(active_container):
 		return true
@@ -6518,45 +6632,24 @@ func _refresh_door_visuals(door_id: int, pulse_on_increase: bool = false) -> voi
 		door.play_knock_bar_text_increase_pulse()
 
 func _spawn_fudge_under_door(door_id: int) -> void:
-	if fudge_scene == null:
-		push_error("Main: fudge_scene is not set on the Main node.")
-		return
-
 	if door_id < 0 or door_id >= _doors.size() or _doors[door_id] == null:
 		return
 
-	var fudge = fudge_scene.instantiate()
-	var fudge_ctrl := fudge as Control
-	if fudge_ctrl != null:
-		_track_fudge_for_animal_runtime(fudge_ctrl)
+	var produced_fudge_type_id := GameState.roll_produced_fudge_type_id()
+	var fudge_ctrl := _instantiate_fudge_control_for_type_id(produced_fudge_type_id, door_id)
+	if fudge_ctrl == null:
+		return
 
 	# Spawn into DragLayer first so the "settle into feeding area" behavior matches
 	# an out-of-bounds drag-drop release: it can tween while above UI, then re-enter
 	# SpawnLayer once landed.
-	drag_layer.add_child(fudge)
+	drag_layer.add_child(fudge_ctrl)
 
-	if fudge_ctrl != null and fudge_ctrl.size == Vector2.ZERO and fudge_ctrl.custom_minimum_size != Vector2.ZERO:
-		fudge_ctrl.size = fudge_ctrl.custom_minimum_size
-
-	if fudge_ctrl != null:
-		var fudge_size := fudge_ctrl.size
-		if fudge_size == Vector2.ZERO and fudge_ctrl.custom_minimum_size != Vector2.ZERO:
-			fudge_size = fudge_ctrl.custom_minimum_size
-		if fudge_size == Vector2.ZERO:
-			fudge_size = GameState.fudge_fallback_size_px
-
-		var door_rect := _doors[door_id].get_global_rect()
-		var spawn_x := door_rect.position.x
-		var spawn_y := door_rect.position.y + door_rect.size.y - 100.0 - fudge_size.y
-		fudge_ctrl.global_position = Vector2(spawn_x, spawn_y)
-	else:
-		fudge.global_position = Vector2.ZERO
-
-	# Drag support 
-	if fudge.has_signal("drag_started"):
-		fudge.drag_started.connect(_on_fudge_drag_started.bind(door_id, fudge_ctrl))
-	if fudge.has_signal("drag_released"):
-		fudge.drag_released.connect(_on_fudge_drag_released.bind(door_id, fudge_ctrl))
+	var fudge_size := _get_fudge_size_with_fallback(fudge_ctrl)
+	var door_rect := _doors[door_id].get_global_rect()
+	var spawn_x := door_rect.position.x
+	var spawn_y := door_rect.position.y + door_rect.size.y - 100.0 - fudge_size.y
+	fudge_ctrl.global_position = Vector2(spawn_x, spawn_y)
 
 	# Treat door spawn like a raw drop placement:
 	# settle into the feeding area, then let normal landing/overlap systems take over.
@@ -6583,8 +6676,9 @@ func _on_fudge_drag_started(_fudge_self: Control, _door_id: int, fudge_ctrl: Con
 
 func _on_fudge_drag_released(_fudge_self: Control, _door_id: int, fudge_ctrl: Control) -> void:
 	# Release routing order:
-	# 1) If this released fudge overlaps the active container AND the container can accept it,
-	#    hand it to the container system.
+	# 1) If this released fudge overlaps the active container AND the current
+	#    fudge variant should route through container intake/conversion, hand it
+	#    to the container system.
 	# 2) Otherwise, continue the normal feeding-area landing flow unchanged.
 	if _should_route_released_fudge_into_active_container(fudge_ctrl):
 		_accept_fudge_into_active_container(fudge_ctrl)
@@ -6668,14 +6762,15 @@ func _reparent_keep_global(ctrl: Control, new_parent: Node) -> void:
 #
 # - release only
 # - any positive overlap with the active container counts
-# - container must still have capacity
-# - already-contained fudge is ignored
+# - regular fudge still requires open capacity
+# - multi-value fudge routes even when the container is full so overflow can
+#   spill back out as regular loose fudge
 func _should_route_released_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
-	if not _can_accept_fudge_into_active_container(fudge_ctrl):
-		return false
 	if active_container == null or not is_instance_valid(active_container):
+		return false
+	if not _can_route_fudge_into_active_container(fudge_ctrl):
 		return false
 
 	var fudge_rect := fudge_ctrl.get_global_rect()
@@ -6830,6 +6925,21 @@ func _update_carried_fudge_follow_runtime() -> void:
 
 		_update_single_carried_fudge_position(fudge_ctrl)
 
+func _can_route_fudge_into_active_container(fudge_ctrl: Control) -> bool:
+	# Release/drop routing is slightly broader than literal container acceptance:
+	# large-value fudge should still route into the conversion flow even when the
+	# active container has no room, so its full value can spill back out as
+	# regular loose fudge.
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return false
+	if _is_fudge_in_container(fudge_ctrl):
+		return false
+	if active_container == null or not is_instance_valid(active_container):
+		return false
+	if _is_multi_value_fudge(fudge_ctrl):
+		return true
+	return active_container.can_accept_more()
+
 func _can_accept_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 	# - requires a valid fudge
 	# - ignores fudges already contained
@@ -6842,11 +6952,54 @@ func _can_accept_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 		return false
 	return active_container.can_accept_more()
 
-func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
-	# Moves this fudge from "feeding-area managed" state into
-	# "container-owned" state. 
-	if not _can_accept_fudge_into_active_container(fudge_ctrl):
+func _spawn_regular_container_fudges_from_conversion(count: int, spawn_pos: Vector2) -> void:
+	# Converts accepted large-fudge value into normal contained fudge pieces so
+	# the existing container layout and trad-animal consumption rules stay intact.
+	for _i in range(count):
+		var contained_fudge_ctrl := _instantiate_fudge_control_for_type_id(GameState.FUDGE_TYPE_REGULAR)
+		if contained_fudge_ctrl == null:
+			continue
+
+		spawn_layer.add_child(contained_fudge_ctrl)
+		contained_fudge_ctrl.global_position = spawn_pos
+		if contained_fudge_ctrl.has_method("mark_as_contained"):
+			contained_fudge_ctrl.call("mark_as_contained")
+		_contained_fudges.append(contained_fudge_ctrl)
+
+func _spawn_loose_regular_fudges_from_conversion(count: int, spawn_pos: Vector2) -> void:
+	# Splits overflow value back into ordinary loose fudge pieces so the feeding
+	# area, cap counting, and player drag behavior remain node-based.
+	if count <= 0:
 		return
+
+	var regular_preview := _instantiate_fudge_control_for_type_id(GameState.FUDGE_TYPE_REGULAR)
+	var spacing_size := GameState.fudge_fallback_size_px
+	if regular_preview != null:
+		spacing_size = _get_fudge_size_with_fallback(regular_preview)
+		regular_preview.queue_free()
+
+	var columns: int = maxi(1, ceili(sqrt(float(count))))
+	for i in range(count):
+		var loose_fudge_ctrl := _instantiate_fudge_control_for_type_id(GameState.FUDGE_TYPE_REGULAR)
+		if loose_fudge_ctrl == null:
+			continue
+
+		var col: int = i % columns
+		var row: int = i / columns
+		var offset := Vector2(float(col) * (spacing_size.x * 0.35), float(row) * (spacing_size.y * 0.20))
+		drag_layer.add_child(loose_fudge_ctrl)
+		loose_fudge_ctrl.global_position = spawn_pos + offset
+		call_deferred("_settle_fudge_into_feeding_area", loose_fudge_ctrl)
+
+func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
+	# Moves loose fudge into the container system.
+	# Multi-value fudge converts into regular contained pieces plus regular loose
+	# overflow so the container never has to reason about non-standard node sizes.
+	if not _can_route_fudge_into_active_container(fudge_ctrl):
+		return
+
+	var intake_origin: Vector2 = fudge_ctrl.global_position
+	var fudge_value_in_fudges: int = _get_fudge_value_in_fudges(fudge_ctrl)
 
 	# Container fudge should no longer participate in feeding-area systems.
 	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
@@ -6854,6 +7007,25 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	_unregister_feeding_occupant(fudge_ctrl)
 	_feeding_in_motion.erase(fudge_ctrl)
 	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
+
+	if _is_multi_value_fudge(fudge_ctrl):
+		var remaining_capacity: int = max(0, active_container.get_capacity() - _contained_fudges.size())
+		var accepted_count: int = mini(fudge_value_in_fudges, remaining_capacity)
+		var overflow_count: int = maxi(0, fudge_value_in_fudges - accepted_count)
+
+		if is_instance_valid(fudge_ctrl):
+			fudge_ctrl.queue_free()
+
+		if accepted_count > 0:
+			_spawn_regular_container_fudges_from_conversion(accepted_count, intake_origin)
+		if overflow_count > 0:
+			_spawn_loose_regular_fudges_from_conversion(overflow_count, intake_origin)
+
+		_sync_container_held_count()
+		_reflow_all_contained_fudges_clean_layout()
+		_request_minion_rat_overwatch_refresh()
+		_sync_trad_animal_container_fudge_assignments()
+		return
 
 	# Let the fudge shut down its own normal behaviors.
 	if fudge_ctrl.has_method("mark_as_contained"):

@@ -3,6 +3,12 @@ extends ColorRect
 signal drag_started(fudge: Control)
 signal drag_released(fudge: Control)
 
+@export var fudge_type_id: String = GameState.FUDGE_TYPE_REGULAR
+@export var fudge_value_in_fudges: int = 1
+@export var allow_wild_rat_target: bool = true
+@export var allow_minion_transport: bool = true
+@export var allow_minion_eat: bool = true
+
 var _is_dragging: bool = false
 var _drag_offset: Vector2 = Vector2.ZERO
 var _is_contained: bool = false
@@ -150,3 +156,20 @@ func get_carrier() -> Control:
 
 func get_carry_offset_local() -> Vector2:
 	return _carry_offset_local
+
+func get_fudge_type_id() -> String:
+	# Exposes the authored runtime fudge category so gameplay systems can branch
+	# on behavior without inferring rules from scene names or size.
+	return String(fudge_type_id).strip_edges().to_lower()
+
+func get_fudge_value_in_fudges() -> int:
+	return maxi(1, fudge_value_in_fudges)
+
+func can_wild_rat_target() -> bool:
+	return allow_wild_rat_target
+
+func can_minion_transport() -> bool:
+	return allow_minion_transport
+
+func can_minion_eat() -> bool:
+	return allow_minion_eat

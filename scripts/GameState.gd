@@ -88,11 +88,21 @@ func advance_active_container_idx() -> int:
 
 # --- Balance / tuning knobs (easy to wire into upgrades later) ---
 # Door -> Fudge
+const FUDGE_TYPE_REGULAR: String = "regular"
+const FUDGE_TYPE_SUPER: String = "super"
+const FUDGE_TYPE_MEGA: String = "mega"
+
 var knocks_per_fudge: int = 2
 var knock_bar_fill_speed: float = 0.05
 var fudge_production_time: float = 1.0
 var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
+var super_fudge_enabled: bool = true
+var mega_fudge_enabled: bool = true
+var super_fudge_spawn_chance_percent: float = 25.0
+var mega_fudge_spawn_chance_percent: float = 25.0
+var super_fudge_value_in_fudges: int = 5
+var mega_fudge_value_in_fudges: int = 25
 
 # Auto-knocker: automation that knocks the door on a fixed real-time interval
 # whenever the door is able to receive knocks. The interval accumulator is
@@ -913,6 +923,61 @@ func get_knock_decay_delay_seconds() -> float:
 func get_fudge_per_trigger() -> int:
 	# Effective fudge count per completed knock cycle.
 	return maxi(0, fudge_per_trigger + get_tuning_int_bonus("fudge_per_trigger"))
+
+func is_super_fudge_enabled() -> bool:
+	return super_fudge_enabled
+
+func is_mega_fudge_enabled() -> bool:
+	return mega_fudge_enabled
+
+func get_super_fudge_spawn_chance_percent() -> float:
+	# Special-fudge spawn chances are authored as percentages so designers can
+	# reason about the pool directly. The effective value is clamped to the
+	# valid 0-100 range before door production rolls consume it.
+	return clampf(super_fudge_spawn_chance_percent, 0.0, 100.0)
+
+func get_mega_fudge_spawn_chance_percent() -> float:
+	return clampf(mega_fudge_spawn_chance_percent, 0.0, 100.0)
+
+func get_super_fudge_value_in_fudges() -> int:
+	# Large fudge values are expressed in regular-fudge units so container intake
+	# and future balance changes can branch on one shared meaning.
+	return maxi(1, super_fudge_value_in_fudges)
+
+func get_mega_fudge_value_in_fudges() -> int:
+	return maxi(1, mega_fudge_value_in_fudges)
+
+func get_fudge_value_in_fudges_for_type(fudge_type_id: String) -> int:
+	var clean_type_id := String(fudge_type_id).strip_edges().to_lower()
+	match clean_type_id:
+		FUDGE_TYPE_SUPER:
+			return get_super_fudge_value_in_fudges()
+		FUDGE_TYPE_MEGA:
+			return get_mega_fudge_value_in_fudges()
+		_:
+			return 1
+
+func roll_produced_fudge_type_id() -> String:
+	# Resolves one produced fudge type from the authored pool. Mega claims its
+	# share first, Super claims from what remains, and Regular inherits the rest.
+	var remaining_percent: float = 100.0
+	var mega_percent: float = 0.0
+	var super_percent: float = 0.0
+
+	if is_mega_fudge_enabled():
+		mega_percent = minf(remaining_percent, get_mega_fudge_spawn_chance_percent())
+		remaining_percent -= mega_percent
+
+	if is_super_fudge_enabled():
+		super_percent = minf(remaining_percent, get_super_fudge_spawn_chance_percent())
+		remaining_percent -= super_percent
+
+	var roll_percent: float = randf() * 100.0
+	if roll_percent < mega_percent:
+		return FUDGE_TYPE_MEGA
+	if roll_percent < mega_percent + super_percent:
+		return FUDGE_TYPE_SUPER
+	return FUDGE_TYPE_REGULAR
 
 func get_auto_knocker_enabled() -> bool:
 	# Simple passthrough so callers go through a single read path in case we

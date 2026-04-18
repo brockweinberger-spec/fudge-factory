@@ -4,6 +4,8 @@
 [ext_resource type="Theme" uid="uid://dmtygd6o670jv" path="res://themes/ui_text_theme.tres" id="1_wp0k4"]
 [ext_resource type="PackedScene" uid="uid://b2357nvo7spvw" path="res://scenes/Door.tscn" id="2_rvslj"]
 [ext_resource type="PackedScene" uid="uid://soii06llv2ug" path="res://scenes/Fudge.tscn" id="3_0bbpv"]
+[ext_resource type="PackedScene" path="res://scenes/SuperFudge.tscn" id="3_puf3f"]
+[ext_resource type="PackedScene" path="res://scenes/MegaFudge.tscn" id="3_q8j1y"]
 [ext_resource type="PackedScene" uid="uid://cn28ss28gotfh" path="res://scenes/CheeseCrumb.tscn" id="4_rarhs"]
 [ext_resource type="Script" uid="uid://cqq2lretwj7jk" path="res://scripts/ContainerController.gd" id="5_c01mt"]
 [ext_resource type="PackedScene" uid="uid://07w6yd1mlpc5" path="res://scenes/ResourceRow.tscn" id="5_nxtc6"]
@@ -42,6 +44,8 @@ theme = ExtResource("1_wp0k4")
 script = ExtResource("1_elqb8")
 door_scene = ExtResource("2_rvslj")
 fudge_scene = ExtResource("3_0bbpv")
+super_fudge_scene = ExtResource("3_puf3f")
+mega_fudge_scene = ExtResource("3_q8j1y")
 cheese_crumb_scene = ExtResource("4_rarhs")
 shiny_object_scene = ExtResource("6_qmy6f")
 nut_scene = ExtResource("7_1iba3")
@@ -354,7 +358,7 @@ grow_horizontal = 2
 grow_vertical = 0
 
 [node name="ContainerZonePlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupD" unique_id=2063752869]
-self_modulate = Color(1, 1, 1, 0)
+self_modulate = Color(1, 1, 1, 0.77254903)
 custom_minimum_size = Vector2(576, 216)
 layout_mode = 0
 offset_right = 40.0
