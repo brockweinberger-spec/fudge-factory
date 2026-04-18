@@ -75,8 +75,10 @@ func get_active_container_trad_animal_cap() -> int:
 	return get_container_trad_animal_cap_by_index(active_container_idx)
 
 func get_trad_animal_cap() -> int:
-	# Semantic alias for callers that care about the currently allowed live count.
-	return get_active_container_trad_animal_cap()
+	# Trad animals still scale from the active container's authored capacity,
+	# but this final getter also applies the standalone FA cap knob so callers
+	# can clamp passive population without rewriting container balance.
+	return mini(get_active_container_trad_animal_cap(), get_trad_animal_fa_cap())
 
 # Handy for debugging / future dev UI: prints which index is which container.
 func get_container_index_map_text() -> String:
@@ -167,6 +169,10 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
 var minion_rat_fa_cap: int = 4
+# Hard ceiling on live trad animals in the feeding area after the container-
+# derived population target is calculated. Kept deliberately high by default
+# so existing balance is preserved until this knob is tuned lower.
+var trad_animal_fa_cap: int = 999
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -259,6 +265,7 @@ const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"crumbs_min",
 	"crumbs_max",
 	"minion_rat_fa_cap",
+	"trad_animal_fa_cap",
 	"trad_animal_center_waypoints_min",
 	"trad_animal_center_waypoints_max",
 	"trash_panda_spawn_weight",
@@ -1056,6 +1063,9 @@ func get_minion_rat_cap() -> int:
 	# Semantic alias for callers that care about "how many minion rats should
 	# exist" rather than the older upgrade-key-oriented FA-cap name.
 	return get_minion_rat_fa_cap()
+
+func get_trad_animal_fa_cap() -> int:
+	return maxi(0, trad_animal_fa_cap + get_tuning_int_bonus("trad_animal_fa_cap"))
 
 func get_trad_animal_spawn_min_seconds() -> float:
 	return maxf(0.0, trad_animal_spawn_min_seconds + get_tuning_float_bonus("trad_animal_spawn_min_seconds"))
