@@ -1,0 +1,659 @@
+[gd_scene format=3 uid="uid://dcjwkqh1428to"]
+
+[ext_resource type="Script" uid="uid://06v2plhyutoy" path="res://scenes/main.gd" id="1_elqb8"]
+[ext_resource type="Theme" uid="uid://dmtygd6o670jv" path="res://themes/ui_text_theme.tres" id="1_wp0k4"]
+[ext_resource type="PackedScene" uid="uid://b2357nvo7spvw" path="res://scenes/Door.tscn" id="2_rvslj"]
+[ext_resource type="PackedScene" uid="uid://soii06llv2ug" path="res://scenes/Fudge.tscn" id="3_0bbpv"]
+[ext_resource type="PackedScene" uid="uid://cn28ss28gotfh" path="res://scenes/CheeseCrumb.tscn" id="4_rarhs"]
+[ext_resource type="Script" uid="uid://cqq2lretwj7jk" path="res://scripts/ContainerController.gd" id="5_c01mt"]
+[ext_resource type="PackedScene" uid="uid://07w6yd1mlpc5" path="res://scenes/ResourceRow.tscn" id="5_nxtc6"]
+[ext_resource type="Script" uid="uid://27gf412ugr75" path="res://scripts/FeedingGuides.gd" id="5_vcsgt"]
+[ext_resource type="PackedScene" uid="uid://tpalxvi4l63i" path="res://scenes/WildRat.tscn" id="6_q8u5g"]
+[ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
+[ext_resource type="PackedScene" uid="uid://dxjvodmmk5pyp" path="res://scenes/Nut.tscn" id="7_1iba3"]
+[ext_resource type="PackedScene" uid="uid://c2fljtpl2gn4r" path="res://scenes/MinionRat.tscn" id="7_lhr70"]
+[ext_resource type="Script" uid="uid://bq86bybagi2tm" path="res://scripts/upgrades/upgrade_tree_view.gd" id="8_jlsqs"]
+[ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
+[ext_resource type="PackedScene" uid="uid://bpecsohjpt6bs" path="res://scenes/TrashPanda.tscn" id="9_bjd11"]
+[ext_resource type="PackedScene" uid="uid://hqhgaxwgbdk0" path="res://scenes/CatNip.tscn" id="9_ebg2g"]
+[ext_resource type="PackedScene" uid="uid://bneojlvqh1lgy" path="res://scenes/StinkGland.tscn" id="10_2ofn6"]
+[ext_resource type="PackedScene" uid="uid://p6n7eqt6dp8s" path="res://scenes/Squirrel.tscn" id="15_xa025"]
+[ext_resource type="PackedScene" uid="uid://cx72c14edjh5i" path="res://scenes/Mutt.tscn" id="16_36rkl"]
+[ext_resource type="PackedScene" uid="uid://bahvbd6gmlp2u" path="res://scenes/Cat.tscn" id="17_fs0b5"]
+[ext_resource type="PackedScene" uid="uid://dp0dup2ed1oij" path="res://scenes/Skunk.tscn" id="18_ma7h6"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_q8u5g"]
+bg_color = Color(0.13725491, 0.16862746, 0.050980393, 0.9529412)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_jlsqs"]
+bg_color = Color(0.6, 0.6, 0.047058824, 0)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qmy6f"]
+bg_color = Color(0.2901961, 0.2901961, 0.2901961, 1)
+
+[node name="Main" type="Control" unique_id=1619782109]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_wp0k4")
+script = ExtResource("1_elqb8")
+door_scene = ExtResource("2_rvslj")
+fudge_scene = ExtResource("3_0bbpv")
+cheese_crumb_scene = ExtResource("4_rarhs")
+shiny_object_scene = ExtResource("6_qmy6f")
+nut_scene = ExtResource("7_1iba3")
+bone_scene = ExtResource("8_yxlcp")
+cat_nip_scene = ExtResource("9_ebg2g")
+stink_gland_scene = ExtResource("10_2ofn6")
+resource_row_scene = ExtResource("5_nxtc6")
+wild_rat_scene = ExtResource("6_q8u5g")
+minion_rat_scene = ExtResource("7_lhr70")
+trash_panda_scene = ExtResource("9_bjd11")
+squirrel_scene = ExtResource("15_xa025")
+mutt_scene = ExtResource("16_36rkl")
+cat_scene = ExtResource("17_fs0b5")
+skunk_scene = ExtResource("18_ma7h6")
+
+[node name="TestButton" type="Button" parent="." unique_id=337173890]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = -1
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 250.0
+offset_top = -36.0
+offset_right = 240.0
+offset_bottom = -8.0
+grow_vertical = 0
+text = "Test Button"
+
+[node name="SpawnLayer" type="Control" parent="." unique_id=1521999378]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="AnimalLayer" type="Control" parent="." unique_id=2019122560]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CarryLayer" type="Control" parent="." unique_id=1145340174]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Readout" type="Label" parent="." unique_id=531791047]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(10, 10)
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -23.0
+offset_right = 10.0
+grow_vertical = 0
+size_flags_horizontal = 0
+
+[node name="UILayout" type="Control" parent="." unique_id=2023698309]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SafeMargin" type="MarginContainer" parent="UILayout" unique_id=61903667]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 15
+theme_override_constants/margin_top = 15
+theme_override_constants/margin_right = 15
+theme_override_constants/margin_bottom = 15
+
+[node name="LayoutCanvas" type="Control" parent="UILayout/SafeMargin" unique_id=1234321027]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="GroupA" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1072702225]
+custom_minimum_size = Vector2(668, 432)
+layout_mode = 1
+anchors_preset = 0
+offset_right = 668.0
+offset_bottom = 432.0
+mouse_filter = 2
+
+[node name="PhonePlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupA" unique_id=396541480]
+visible = false
+custom_minimum_size = Vector2(365, 432)
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder" unique_id=1237202271]
+layout_mode = 2
+text = "PHONE"
+horizontal_alignment = 1
+
+[node name="MetersStack" type="VBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupA" unique_id=1483238220]
+layout_mode = 0
+offset_left = 380.0
+offset_right = 420.0
+offset_bottom = 40.0
+theme_override_constants/separation = 15
+
+[node name="PathogenPlaceholder" type="Control" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack" unique_id=874652333]
+clip_contents = true
+custom_minimum_size = Vector2(288, 54)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="PathogenBarFrame" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder" unique_id=772763311]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+
+[node name="PathogenBarFill" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder" unique_id=955283435]
+layout_mode = 1
+anchors_preset = -1
+anchor_bottom = 1.0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder" unique_id=305768501]
+layout_mode = 1
+anchors_preset = -1
+anchor_right = 1.0
+anchor_bottom = 1.0
+text = "PATHOGEN
+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SatietyPlaceholder" type="Control" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack" unique_id=1842282599]
+clip_contents = true
+custom_minimum_size = Vector2(288, 54)
+layout_mode = 2
+
+[node name="SatietyBarFrame" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder" unique_id=652081479]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SatietyBarFill" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder" unique_id=588280509]
+layout_mode = 1
+anchors_preset = -1
+anchor_bottom = 1.0
+offset_left = 2.0
+offset_top = 2.0
+offset_right = 2.0
+offset_bottom = -2.0
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder" unique_id=2098151022]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "SATIETY"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="GroupB" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1867487810]
+custom_minimum_size = Vector2(269, 378)
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -20.0
+offset_right = 20.0
+offset_bottom = 40.0
+grow_horizontal = 2
+
+[node name="DoorPlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupB" unique_id=645744060]
+custom_minimum_size = Vector2(269, 378)
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="DoorCenter" type="CenterContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupB" unique_id=1107537554]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="DoorRow" type="HBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupB/DoorCenter" unique_id=1589168657]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="GroupC" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=490313580]
+custom_minimum_size = Vector2(668, 432)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -40.0
+offset_bottom = 40.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="CashUpgradesStack" type="VBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC" unique_id=1634398736]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/separation = 15
+
+[node name="CashPlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack" unique_id=264635872]
+custom_minimum_size = Vector2(288, 54)
+layout_mode = 2
+
+[node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/CashPlaceholder" unique_id=1413130166]
+layout_mode = 2
+text = "CASH"
+horizontal_alignment = 1
+
+[node name="UpgradesButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack" unique_id=1504777269]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(288, 54)
+layout_mode = 2
+focus_mode = 0
+text = "UPGRADES"
+
+[node name="ChumRow" type="HBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack" unique_id=493314883]
+layout_mode = 2
+alignment = 2
+
+[node name="ChumButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/ChumRow" unique_id=1345377218]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(72, 54)
+layout_mode = 2
+text = "CHUM"
+
+[node name="ResourcesPlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC" unique_id=366095654]
+custom_minimum_size = Vector2(365, 432)
+layout_mode = 0
+offset_left = 303.0
+offset_right = 343.0
+offset_bottom = 40.0
+
+[node name="ResourcesChart" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder" unique_id=1041696231]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ResourcesMargin" type="MarginContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart" unique_id=318149006]
+layout_mode = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 12
+
+[node name="ResourcesVBox" type="VBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart/ResourcesMargin" unique_id=941881094]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Title" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart/ResourcesMargin/ResourcesVBox" unique_id=1544432787]
+layout_mode = 2
+text = "RESOURCES"
+horizontal_alignment = 1
+
+[node name="List" type="VBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart/ResourcesMargin/ResourcesVBox" unique_id=1313878437]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="GroupD" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=885056812]
+custom_minimum_size = Vector2(576, 216)
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -20.0
+offset_top = -40.0
+offset_right = 20.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="ContainerZonePlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupD" unique_id=2063752869]
+self_modulate = Color(1, 1, 1, 0)
+custom_minimum_size = Vector2(576, 216)
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="ContainerCenter" type="CenterContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupD/ContainerZonePlaceholder" unique_id=184467077]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ActiveContainer" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupD/ContainerZonePlaceholder/ContainerCenter" unique_id=1236413128]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 48)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("5_c01mt")
+
+[node name="CountLabel" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupD/ContainerZonePlaceholder/ContainerCenter/ActiveContainer" unique_id=1227898037]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "0/0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="FeedingGuides" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1497874329]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("5_vcsgt")
+layout_canvas_path = NodePath("..")
+door_row_path = NodePath("../GroupB/DoorCenter/DoorRow")
+phone_block_path = NodePath("../GroupA/PhonePlaceholder")
+resources_block_path = NodePath("../GroupC/ResourcesPlaceholder")
+container_block_path = NodePath("../GroupD/ContainerZonePlaceholder")
+options_block_path = NodePath("../GroupE/OptionsButton")
+
+[node name="Feed_CenterTop" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=30079067]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+color = Color(1, 0.30588236, 1, 0.26666668)
+
+[node name="Feed_CenterTop" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_CenterTop" unique_id=1969698395]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 23.0
+text = "Feeding Area (Center)"
+horizontal_alignment = 1
+
+[node name="Feed_LeftBottom" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=1960545210]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+color = Color(1, 0.30588236, 1, 0.26666668)
+
+[node name="Feed_LeftBottom" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_LeftBottom" unique_id=1799824097]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 23.0
+text = "Feeding Area (Left)"
+horizontal_alignment = 1
+
+[node name="Feed_RightBottom" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=899786751]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+color = Color(1, 0.30588236, 1, 0.26666668)
+
+[node name="Feed_RightBottom" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_RightBottom" unique_id=500326312]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 23.0
+text = "Feeding Area (Right)"
+horizontal_alignment = 1
+
+[node name="Feed_RightLower" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=182025740]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+color = Color(1, 0.30588236, 1, 0.26666668)
+
+[node name="Feed_RightLower" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_RightLower" unique_id=396723307]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 23.0
+text = "Feeding Area (Right-Lower)"
+horizontal_alignment = 1
+
+[node name="GroupE" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1678407498]
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -40.0
+offset_top = -40.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="OptionsButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas/GroupE" unique_id=1573390925]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 36
+text = "⚙"
+flat = true
+
+[node name="DragLayer" type="Control" parent="." unique_id=1343259285]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="UpgradesOverlay" type="Control" parent="." unique_id=324032464]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="UpgradesOverlay" unique_id=1587366022]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.7607843, 0.011764706, 0.011764706, 0.84313726)
+
+[node name="OverlayMargin" type="MarginContainer" parent="UpgradesOverlay" unique_id=2018844552]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+theme_override_constants/margin_left = 0
+theme_override_constants/margin_top = 0
+theme_override_constants/margin_right = 0
+theme_override_constants/margin_bottom = 0
+
+[node name="OverlayPanel" type="PanelContainer" parent="UpgradesOverlay/OverlayMargin" unique_id=314034223]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_q8u5g")
+
+[node name="OverlayInnerMargin" type="MarginContainer" parent="UpgradesOverlay/OverlayMargin/OverlayPanel" unique_id=1422824109]
+layout_mode = 2
+theme_override_constants/margin_left = 15
+theme_override_constants/margin_top = 15
+theme_override_constants/margin_right = 15
+theme_override_constants/margin_bottom = 15
+
+[node name="OverlayVBox" type="VBoxContainer" parent="UpgradesOverlay/OverlayMargin/OverlayPanel/OverlayInnerMargin" unique_id=658977126]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HeaderRow" type="Control" parent="UpgradesOverlay/OverlayMargin/OverlayPanel/OverlayInnerMargin/OverlayVBox" unique_id=902554800]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+
+[node name="TitleLabel" type="Label" parent="UpgradesOverlay/OverlayMargin/OverlayPanel/OverlayInnerMargin/OverlayVBox/HeaderRow" unique_id=1879340667]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -62.5
+offset_top = 15.0
+offset_right = 62.5
+offset_bottom = 49.0
+grow_horizontal = 2
+size_flags_horizontal = 3
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.8)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 24
+text = "UPGRADES"
+horizontal_alignment = 1
+vertical_alignment = 2
+
+[node name="UpgradesOverlayCloseButton" type="Button" parent="UpgradesOverlay/OverlayMargin/OverlayPanel/OverlayInnerMargin/OverlayVBox/HeaderRow" unique_id=2106614576]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 40)
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -40.0
+offset_bottom = 40.0
+grow_horizontal = 0
+theme_override_font_sizes/font_size = 28
+text = "X"
+
+[node name="TreePanel" type="PanelContainer" parent="UpgradesOverlay/OverlayMargin/OverlayPanel/OverlayInnerMargin/OverlayVBox" unique_id=16850968]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_styles/panel = SubResource("StyleBoxFlat_jlsqs")
+
+[node name="UpgradesTreeContent" type="Control" parent="UpgradesOverlay/OverlayMargin/OverlayPanel/OverlayInnerMargin/OverlayVBox/TreePanel" unique_id=1855167422]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("8_jlsqs")
+
+[node name="OptionsOverlay" type="Control" parent="." unique_id=269969293]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="OptionsOverlay" unique_id=931412223]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.13725491, 0.16862746, 0.050980393, 0.9529412)
+
+[node name="OverlayCenter" type="CenterContainer" parent="OptionsOverlay" unique_id=1499744714]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="OverlayPanel" type="PanelContainer" parent="OptionsOverlay/OverlayCenter" unique_id=1108617303]
+custom_minimum_size = Vector2(576, 324)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_qmy6f")
+
+[node name="OverlayInnerMargin" type="MarginContainer" parent="OptionsOverlay/OverlayCenter/OverlayPanel" unique_id=809621703]
+layout_mode = 2
+theme_override_constants/margin_left = 29
+theme_override_constants/margin_top = 29
+theme_override_constants/margin_right = 29
+theme_override_constants/margin_bottom = 29
+
+[node name="OverlayVBox" type="VBoxContainer" parent="OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin" unique_id=208665562]
+layout_mode = 2
+theme_override_constants/separation = 29
+
+[node name="ReturnButton" type="Button" parent="OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox" unique_id=2122806325]
+custom_minimum_size = Vector2(0, 81)
+layout_mode = 2
+text = "RETURN"
+
+[node name="ExitGameButton" type="Button" parent="OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox" unique_id=1069234780]
+custom_minimum_size = Vector2(0, 81)
+layout_mode = 2
+text = "EXIT GAME (*PROGRESS NOT SAVED*)"
+
+[node name="FeedbackLabel" type="Label" parent="OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox" unique_id=774477452]
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "This is a work-in-progress build. Game saves are not supported. Please leave your feedback in the comments."
+horizontal_alignment = 1
+autowrap_mode = 3

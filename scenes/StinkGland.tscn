@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://bneojlvqh1lgy"]
+
+[ext_resource type="Script" uid="uid://dcpgfag38nbqi" path="res://scenes/stink_gland.gd" id="1_d2fg1"]
+
+[node name="StinkGland" type="ColorRect" unique_id=82806832]
+anchors_preset = -1
+offset_right = 18.0
+offset_bottom = 18.0
+color = Color(0.41960785, 0.29803923, 0.47843137, 1)
+script = ExtResource("1_d2fg1")
+
+[node name="DespawnTimer" type="Timer" parent="." unique_id=622366263]
+one_shot = true

@@ -1,0 +1,152 @@
+extends ColorRect
+
+signal drag_started(fudge: Control)
+signal drag_released(fudge: Control)
+
+var _is_dragging: bool = false
+var _drag_offset: Vector2 = Vector2.ZERO
+var _is_contained: bool = false
+var _is_carried: bool = false
+var _carrier: Control = null
+var _carry_offset_local: Vector2 = Vector2.ZERO
+
+# Drag gating: require a short hold (and/or small movement) before we "pick up"
+const HOLD_TO_DRAG_SECONDS: float = 0.18
+const MOVE_TO_DRAG_PX: float = 6.0
+var _pending_drag: bool = false
+var _pending_started_ms: int = 0
+var _press_mouse_pos: Vector2 = Vector2.ZERO
+
+func _ready() -> void:
+	# We need to receive mouse input for dragging.
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_process(false) # only process while pending/dragging
+	
+func _gui_input(event: InputEvent) -> void:
+	if _is_contained or _is_carried:
+		return
+
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_begin_pending_drag()
+		else:
+			# Release might not arrive here if the mouse leaves the Control,
+			# but if it does, handle it.
+			_finish_if_needed()
+
+func _process(_delta: float) -> void:
+	# Global release detection (works even if mouse is no longer over the Control)
+	var left_down := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if (_pending_drag or _is_dragging) and not left_down:
+		_finish_if_needed()
+		return
+
+	if _pending_drag:
+		var now_ms := Time.get_ticks_msec()
+		var held_s := float(now_ms - _pending_started_ms) / 1000.0
+		var moved := get_global_mouse_position().distance_to(_press_mouse_pos)
+		if held_s >= HOLD_TO_DRAG_SECONDS or moved >= MOVE_TO_DRAG_PX:
+			_start_drag()
+		return
+
+	if _is_dragging:
+		global_position = get_global_mouse_position() - _drag_offset
+
+func _begin_pending_drag() -> void:
+	if _is_dragging or _is_carried:
+		return
+	_pending_drag = true
+	_pending_started_ms = Time.get_ticks_msec()
+	_press_mouse_pos = get_global_mouse_position()
+	_drag_offset = _press_mouse_pos - global_position
+	set_process(true)
+
+func _start_drag() -> void:
+	if _is_contained or _is_carried:
+		_pending_drag = false
+		set_process(false)
+		return
+	_pending_drag = false
+	_is_dragging = true
+	drag_started.emit(self)
+
+func _finish_if_needed() -> void:
+	# Called when mouse is released (either via _gui_input or global check)
+	if _is_dragging:
+		_is_dragging = false
+		set_process(false)
+		drag_released.emit(self)
+	elif _pending_drag:
+		# Released before hold/move threshold: treat as a click (no pickup)
+		_pending_drag = false
+		set_process(false)
+
+# Called by Main when this fudge is accepted into the container.
+# This removes normal feeding-area interaction for the contained instance:
+# - no dragging
+# - no mouse interaction
+func mark_as_contained() -> void:
+	_is_contained = true
+	_is_carried = false
+	_carrier = null
+	_carry_offset_local = Vector2.ZERO
+	_pending_drag = false
+	_is_dragging = false
+	set_process(false)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	
+# Called by Main when a contained fudge is spilled back out of the container
+# and should behave like normal feeding-area fudge again.
+func release_from_container_to_feeding_area() -> void:
+	_is_contained = false
+	_pending_drag = false
+	_is_dragging = false
+	set_process(false)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+# Called by Main when an animal begins carrying this fudge.
+# Carried is a distinct state from:
+# - dragging (player-controlled)
+# - contained (container-owned)
+#
+# While carried:
+# - player drag input is disabled
+# - the current carrier reference is stored
+# - the captured local carry offset is stored for later positioning
+# - Main will treat this fudge as non-landed world state
+#   (not a normal feeding-area occupant, not a passive self-bounce target)
+# - the fudge may later either:
+#   - be released back into the feeding area, or
+#   - be accepted into the active container
+func mark_as_carried(carrier: Control, carry_offset_local: Vector2) -> void:
+	_is_carried = true
+	_carrier = carrier
+	_carry_offset_local = carry_offset_local
+	_pending_drag = false
+	_is_dragging = false
+	set_process(false)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+# Called by Main when this fudge stops being carried and returns to normal
+# feeding-area ownership.
+func release_from_carrier() -> void:
+	_is_carried = false
+	_carrier = null
+	_carry_offset_local = Vector2.ZERO
+	_pending_drag = false
+	_is_dragging = false
+	set_process(false)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+# Simple query helper so Main can branch contained-vs-loose behavior without guessing.
+func is_contained() -> bool:
+	return _is_contained
+
+func is_carried() -> bool:
+	return _is_carried
+
+func get_carrier() -> Control:
+	return _carrier
+
+func get_carry_offset_local() -> Vector2:
+	return _carry_offset_local

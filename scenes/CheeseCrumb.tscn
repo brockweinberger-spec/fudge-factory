@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://cn28ss28gotfh"]
+
+[ext_resource type="Script" uid="uid://0fnvicr8egkr" path="res://scenes/cheese_crumb.gd" id="1_31g4u"]
+
+[node name="CheeseCrumb" type="ColorRect" unique_id=1238780713]
+offset_right = 18.0
+offset_bottom = 18.0
+color = Color(0.9843137, 0.85882354, 0.39607844, 1)
+script = ExtResource("1_31g4u")
+
+[node name="DespawnTimer" type="Timer" parent="." unique_id=30224710]
+one_shot = true

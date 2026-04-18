@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://c1tm5m8mvdloe"]
+
+[ext_resource type="Script" uid="uid://dtn68jn5itlbl" path="res://scenes/shiny_object.gd" id="1_cu8rw"]
+
+[node name="ShinyObject" type="ColorRect" unique_id=1126459554]
+offset_right = 18.0
+offset_bottom = 18.0
+script = ExtResource("1_cu8rw")
+
+[node name="DespawnTimer" type="Timer" parent="." unique_id=934602796]

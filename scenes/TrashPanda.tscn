@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://bpecsohjpt6bs"]
+
+[ext_resource type="Script" uid="uid://dj6hf8lhaiurg" path="res://scenes/trash_panda.gd" id="1_e08r5"]
+
+[node name="TrashPanda" type="ColorRect" unique_id=2085279181]
+clip_contents = true
+anchors_preset = -1
+offset_right = 96.0
+offset_bottom = 48.0
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+script = ExtResource("1_e08r5")
+
+[node name="StateLabel" type="Label" parent="." unique_id=2106364854]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 13
+text = "TRASH PANDA"
+horizontal_alignment = 1
+vertical_alignment = 1

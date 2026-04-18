@@ -1,0 +1,12 @@
+[gd_scene format=3 uid="uid://cu55um65vfkkr"]
+
+[ext_resource type="Script" uid="uid://d0u32oymlq2is" path="res://scenes/bone.gd" id="1_sdgpc"]
+
+[node name="Bone" type="ColorRect" unique_id=57555657]
+offset_right = 72.0
+offset_bottom = 18.0
+color = Color(0.9098039, 0.88235295, 0.78431374, 1)
+script = ExtResource("1_sdgpc")
+
+[node name="DespawnTimer" type="Timer" parent="." unique_id=247531318]
+one_shot = true

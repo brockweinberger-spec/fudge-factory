@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://dp0dup2ed1oij"]
+
+[ext_resource type="Script" uid="uid://butidu4b00oim" path="res://scenes/skunk.gd" id="1_8aws2"]
+
+[node name="Skunk" type="ColorRect" unique_id=1041636408]
+clip_contents = true
+custom_minimum_size = Vector2(84, 42)
+mouse_filter = 2
+color = Color(0.1764706, 0.12156863, 0.2, 1)
+script = ExtResource("1_8aws2")
+
+[node name="StateLabel" type="Label" parent="." unique_id=626404263]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_font_sizes/font_size = 13
+text = "SKUNK"
+horizontal_alignment = 1
+vertical_alignment = 1

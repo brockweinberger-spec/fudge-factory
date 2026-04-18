@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://hqhgaxwgbdk0"]
+
+[ext_resource type="Script" uid="uid://5hnpqgs481lf" path="res://scenes/cat_nip.gd" id="1_wh5vl"]
+
+[node name="CatNip" type="ColorRect" unique_id=902400828]
+anchors_preset = -1
+offset_right = 18.0
+offset_bottom = 18.0
+color = Color(0.41960785, 0.7490196, 0.34901962, 1)
+script = ExtResource("1_wh5vl")
+
+[node name="DespawnTimer" type="Timer" parent="." unique_id=1241667647]
+one_shot = true

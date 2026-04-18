@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://bahvbd6gmlp2u"]
+
+[ext_resource type="Script" uid="uid://cs1vqgsvn5k7v" path="res://scenes/cat.gd" id="1_7nueg"]
+
+[node name="Cat" type="ColorRect" unique_id=346290513]
+clip_contents = true
+custom_minimum_size = Vector2(84, 42)
+mouse_filter = 2
+color = Color(0.33333334, 0.33333334, 0.33333334, 1)
+script = ExtResource("1_7nueg")
+
+[node name="StateLabel" type="Label" parent="." unique_id=1027383004]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 23.0
+theme_override_font_sizes/font_size = 13
+text = "CAT"
+horizontal_alignment = 1
+vertical_alignment = 1
