@@ -25,6 +25,11 @@ Code output
   starting the next.
 - Name the plan.md file something which concisely describes the purpose of the task
 
+When the task is completed, do the following (in order):
+  - Check for and remove/edit any comments that are now stale/inaccurate 
+  - git commit
+  - provide a diff for all changes made, as well as a summary of any actions taken during the course of the task which are not reflected in the diffs. 
+
 ---
 
 ## Architecture

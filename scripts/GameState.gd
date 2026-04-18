@@ -23,13 +23,29 @@ var container_defs: Array[Dictionary] = [
 		"name": "Big Bowl - Dirty",
 		"size_px": Vector2(227, 126), # fixed size
 		"capacity": 6,
-		"appeal": 2,
+		"appeal": 1,
+		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
+	},
+	{
+		"id": "small_trough",
+		"name": "small trough",
+		"size_px": Vector2(420, 126), # fixed size
+		"capacity": 15,
+		"appeal": 1,
+		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
+	},
+	{
+		"id": "big_trough",
+		"name": "big trough",
+		"size_px": Vector2(566, 160), # fixed size
+		"capacity": 35,
+		"appeal": 1,
 		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
 	},
 ]
 
 # One-spot knob: 0 = Plastic Bag, 1 = Big Bowl - Dirty
-var active_container_idx: int = 1
+var active_container_idx: int = 2
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -92,7 +108,7 @@ const FUDGE_TYPE_REGULAR: String = "regular"
 const FUDGE_TYPE_SUPER: String = "super"
 const FUDGE_TYPE_MEGA: String = "mega"
 
-var knocks_per_fudge: int = 2
+var knocks_per_fudge: int = 1
 var knock_bar_fill_speed: float = 0.05
 var fudge_production_time: float = 1.0
 var knock_decay_delay_seconds: float = 2.0
@@ -112,8 +128,8 @@ var mega_fudge_value_in_fudges: int = 25
 # -> ... -> threshold -> production -> (timer dormant) -> production done ->
 # wait full interval -> knock. There is no in-game UI for this yet; toggle
 # auto_knocker_enabled via the debugger / code.
-var auto_knocker_enabled: bool = false
-var auto_knocker_interval_seconds: float = 1.0
+var auto_knocker_enabled: bool = true
+var auto_knocker_interval_seconds: float = 0.25
 
 # Hard ceiling on fudge that exists outside the container. Counts landed
 # feeding-area fudge, fudge being carried by minion rats, fudge in the act of
