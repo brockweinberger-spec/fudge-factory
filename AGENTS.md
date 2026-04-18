@@ -62,6 +62,10 @@ supplying the tunable knobs and signals.
   from the container (not loose fudge) up to their eat capacity, drop species-specific resources
   into the Feeding Area, grant 1 pathogen on exit when eat capacity full.
 
+### Fudge Types
+- Regular Fudge is the standard loose fudge: worth 1, spawnable normally, edible by wild/minion rats, and directly transportable into the container. In code, it uses the default single-fudge path.
+- Super and Mega Fudge are larger player-draggable special variants worth 5 and 25 regular fudges. Wild rats ignore them, minion rats cannot transport or eat them, and dropping them on the container converts them into regular contained fudges plus regular loose overflow if needed.
+
 ### Resources
 Can be clicked by the player or picked up by minion rats, at which point the resources chart gains an entry for that resource (showing resource name, quantity held, sell button, feed button, automation toggles). Helper functions are implemented for adding money, formatting money for UI, adding satiety, checking whether a resource wallet can accept more. 
 
