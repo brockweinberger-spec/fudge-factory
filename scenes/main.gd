@@ -5846,15 +5846,18 @@ func _get_actor_overlap_target_info(
 			"target_pos": fallback_target,
 		}
 
-	const INTERACTION_EPSILON: float = 0.001
+	# Require a small but real overlap margin, not just mathematical edge-touch.
+	# Large rats were still getting anchors that only grazed the target, which
+	# looked correct in the route trace but never satisfied Rect2.intersects().
+	const INTERACTION_MARGIN_PX: float = 2.0
 	var overlap_domain := Rect2(
 		Vector2(
-			target_rect.position.x - actor_size.x + INTERACTION_EPSILON,
-			target_rect.position.y - actor_size.y + INTERACTION_EPSILON
+			target_rect.position.x - actor_size.x + INTERACTION_MARGIN_PX,
+			target_rect.position.y - actor_size.y + INTERACTION_MARGIN_PX
 		),
 		Vector2(
-			maxf(0.0, actor_size.x + target_rect.size.x - INTERACTION_EPSILON * 2.0),
-			maxf(0.0, actor_size.y + target_rect.size.y - INTERACTION_EPSILON * 2.0)
+			maxf(0.0, actor_size.x + target_rect.size.x - INTERACTION_MARGIN_PX * 2.0),
+			maxf(0.0, actor_size.y + target_rect.size.y - INTERACTION_MARGIN_PX * 2.0)
 		)
 	)
 
