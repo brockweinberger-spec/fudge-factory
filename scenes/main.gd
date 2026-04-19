@@ -2694,6 +2694,14 @@ func _format_minion_trace_value(value: Variant) -> String:
 	if value is Vector2:
 		var vec: Vector2 = value
 		return "(%.1f, %.1f)" % [vec.x, vec.y]
+	if value is Rect2:
+		var rect: Rect2 = value
+		return "Rect2(pos=(%.1f, %.1f), size=(%.1f, %.1f))" % [
+			rect.position.x,
+			rect.position.y,
+			rect.size.x,
+			rect.size.y,
+		]
 	if value is Control:
 		var ctrl := value as Control
 		if ctrl == null or not is_instance_valid(ctrl):
@@ -5910,6 +5918,12 @@ func _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl: Control) -> 
 	var current_pos: Vector2 = minion_rat_ctrl.global_position
 	var rat_size: Vector2 = _get_minion_rat_size(minion_rat_ctrl)
 	var nearest_target := current_pos
+	var geometry_debug: Dictionary = {}
+	if feeding_guides.has_method("describe_rect_against_feeding_area_global"):
+		geometry_debug = feeding_guides.call(
+			"describe_rect_against_feeding_area_global",
+			minion_rat_ctrl.get_global_rect()
+		)
 
 	if feeding_guides.has_method("nearest_valid_pos_for_size_global"):
 		nearest_target = feeding_guides.call(
@@ -5921,7 +5935,26 @@ func _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl: Control) -> 
 			return nearest_target
 
 	# If the generic clamp says "stay where you are" while the rat is still
-	# considered outside, force a legal edge-anchor re-entry target instead.
+	# considered outside, choose the nearest interior point before falling back
+	# to an edge anchor.
+	if feeding_guides.has_method("get_nearest_interior_pos_for_size_global"):
+		var interior_target: Vector2 = feeding_guides.call(
+			"get_nearest_interior_pos_for_size_global",
+			current_pos,
+			rat_size
+		)
+		if interior_target.distance_to(current_pos) > 0.1:
+			_trace_typed_minion_rat(
+				"return_route_interior_fallback",
+				minion_rat_ctrl,
+				{
+					"nearest_target": nearest_target,
+					"fallback_target": interior_target,
+					"geometry": geometry_debug,
+				}
+			)
+			return interior_target
+
 	if feeding_guides.has_method("get_nearest_edge_exit_data_for_size_global"):
 		var entry_data: Dictionary = feeding_guides.call(
 			"get_nearest_edge_exit_data_for_size_global",
@@ -5938,6 +5971,7 @@ func _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl: Control) -> 
 					"nearest_target": nearest_target,
 					"fallback_target": edge_inside,
 					"side": entry_data.get("side", ""),
+					"geometry": geometry_debug,
 				}
 			)
 			return edge_inside

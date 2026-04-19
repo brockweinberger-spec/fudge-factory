@@ -45,12 +45,9 @@ func get_edge_feeding_rects_global(side: String) -> Array[Rect2]:
 		_:
 			return []
 
-# Returns true if rect is fully contained within ANY of the feeding rects.
+# Returns true if rect is fully contained within the UNION of the feeding rects.
 func is_rect_fully_inside_feeding_area_global(r: Rect2) -> bool:
-	for fr in get_feeding_rects_global():
-		if _rect_contains_rect(fr, r):
-			return true
-	return false
+	return _is_rect_fully_inside_rect_union(r, get_feeding_rects_global())
 
 func is_point_valid_for_size_global(pos: Vector2, rect_size: Vector2) -> bool:
 	return is_rect_fully_inside_feeding_area_global(Rect2(pos, rect_size))
@@ -86,6 +83,46 @@ func nearest_valid_pos_for_size_global(desired_pos: Vector2, rect_size: Vector2)
 			best_pos = clamped
 
 	return best_pos
+
+func get_nearest_interior_pos_for_size_global(
+	desired_pos: Vector2,
+	rect_size: Vector2,
+	inset_px: float = 1.0
+) -> Vector2:
+	# Finds the nearest legal top-left point, but nudges the candidate inward so
+	# callers can recover from seam/boundary placements instead of re-targeting a
+	# zero-distance point that sits exactly on a feeding-area edge.
+	var allowed := get_allowed_top_left_rects_global(rect_size)
+	if allowed.is_empty():
+		return desired_pos
+
+	var best_pos := desired_pos
+	var best_dist := INF
+	for allowed_rect in allowed:
+		var interior_rect := _inset_rect(allowed_rect, inset_px)
+		var clamped := _clamp_point_to_rect(desired_pos, interior_rect)
+		var d := clamped.distance_to(desired_pos)
+		if d < best_dist:
+			best_dist = d
+			best_pos = clamped
+	return best_pos
+
+func describe_rect_against_feeding_area_global(r: Rect2) -> Dictionary:
+	var feed_rects := get_feeding_rects_global()
+	var containing_indices: Array[int] = []
+	var overlapping_indices: Array[int] = []
+	for i in range(feed_rects.size()):
+		if _rect_contains_rect(feed_rects[i], r):
+			containing_indices.append(i)
+		if _rects_touch_or_overlap(feed_rects[i], r):
+			overlapping_indices.append(i)
+	return {
+		"rect": r,
+		"single_rect_inside": not containing_indices.is_empty(),
+		"union_inside": _is_rect_fully_inside_rect_union(r, feed_rects),
+		"containing_indices": containing_indices,
+		"overlap_indices": overlapping_indices,
+	}
 	
 func get_random_feeding_pos_for_size_global(rect_size: Vector2, rng: RandomNumberGenerator = null) -> Vector2:
 	# Picks a random legal TOP-LEFT position for a rect of the given size,
@@ -326,6 +363,86 @@ static func _shrink_rect_for_top_left_space(source: Rect2, rect_size: Vector2) -
 		source.position,
 		Vector2(source.size.x - rect_size.x, source.size.y - rect_size.y)
 	)
+
+static func _inset_rect(rect: Rect2, inset_px: float) -> Rect2:
+	var inset: float = maxf(0.0, inset_px)
+	var doubled: float = inset * 2.0
+	if rect.size.x <= doubled or rect.size.y <= doubled:
+		return rect
+	return Rect2(
+		rect.position + Vector2(inset, inset),
+		rect.size - Vector2(doubled, doubled)
+	)
+
+static func _sorted_unique_floats(values: Array[float], epsilon: float = 0.001) -> Array[float]:
+	var sorted_values: Array[float] = values.duplicate()
+	sorted_values.sort()
+	var unique_values: Array[float] = []
+	for value in sorted_values:
+		if unique_values.is_empty():
+			unique_values.append(value)
+			continue
+		if absf(value - unique_values[unique_values.size() - 1]) > epsilon:
+			unique_values.append(value)
+	return unique_values
+
+static func _is_rect_fully_inside_rect_union(
+	target: Rect2,
+	union_rects: Array[Rect2],
+	epsilon: float = 0.001
+) -> bool:
+	var target_end: Vector2 = target.position + target.size
+	if target.size.x <= epsilon or target.size.y <= epsilon:
+		return false
+
+	var x_breaks: Array[float] = [target.position.x, target_end.x]
+	for rect in union_rects:
+		var rect_end: Vector2 = rect.position + rect.size
+		var overlap_start: float = maxf(target.position.x, rect.position.x)
+		var overlap_end: float = minf(target_end.x, rect_end.x)
+		if overlap_end - overlap_start <= epsilon:
+			continue
+		x_breaks.append(overlap_start)
+		x_breaks.append(overlap_end)
+
+	var sorted_breaks: Array[float] = _sorted_unique_floats(x_breaks, epsilon)
+	if sorted_breaks.size() < 2:
+		return false
+
+	for i in range(sorted_breaks.size() - 1):
+		var slice_start: float = sorted_breaks[i]
+		var slice_end: float = sorted_breaks[i + 1]
+		if slice_end - slice_start <= epsilon:
+			continue
+
+		var sample_x: float = (slice_start + slice_end) * 0.5
+		var intervals: Array[Vector2] = []
+		for rect in union_rects:
+			var rect_end: Vector2 = rect.position + rect.size
+			if sample_x < rect.position.x - epsilon or sample_x > rect_end.x + epsilon:
+				continue
+			var interval_start: float = maxf(target.position.y, rect.position.y)
+			var interval_end: float = minf(target_end.y, rect_end.y)
+			if interval_end - interval_start <= epsilon:
+				continue
+			intervals.append(Vector2(interval_start, interval_end))
+
+		if intervals.is_empty():
+			return false
+		intervals.sort_custom(func(a, b): return a.x < b.x)
+
+		var covered_until: float = target.position.y
+		for interval in intervals:
+			if interval.x > covered_until + epsilon:
+				return false
+			covered_until = maxf(covered_until, interval.y)
+			if covered_until >= target_end.y - epsilon:
+				break
+
+		if covered_until < target_end.y - epsilon:
+			return false
+
+	return true
 
 func _resolve_rng(rng: RandomNumberGenerator) -> RandomNumberGenerator:
 	if rng != null:
