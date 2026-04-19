@@ -27,7 +27,7 @@ Code output
 
 When the task is completed, do the following (in order):
   - Check for and remove/edit any comments that are now stale/inaccurate 
-  - git commit
+  - git commit (do not ask for permission to stage or commit to git, just do it)
   - provide a diff for all changes made, as well as a summary of any actions taken during the course of the task which are not reflected in the diffs. 
 
 ---
