@@ -3482,6 +3482,8 @@ func _connect_fudge_drag_signals(fudge_ctrl: Control, source_door_id: int = -1) 
 		fudge_ctrl.drag_released.connect(_on_fudge_drag_released.bind(source_door_id, fudge_ctrl))
 
 func _get_fudge_scene_for_type_id(fudge_type_id: String) -> PackedScene:
+	# Resolves the authored scene used for one produced/overflow fudge node.
+	# Unknown ids fall back to Regular so debug mistakes degrade safely.
 	var clean_type_id := String(fudge_type_id).strip_edges().to_lower()
 	match clean_type_id:
 		GameState.FUDGE_TYPE_SUPER:
@@ -4311,6 +4313,8 @@ func _is_loose_fudge_ctrl_for_animal_runtime(ctrl: Control) -> bool:
 	)
 
 func _get_fudge_type_id(fudge_ctrl: Control) -> String:
+	# Runtime metadata helpers below keep the rest of main.gd from poking at
+	# scene exports directly. That gives us one seam for typed-fudge behavior.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return GameState.FUDGE_TYPE_REGULAR
 	if fudge_ctrl.has_method("get_fudge_type_id"):
@@ -6763,8 +6767,8 @@ func _reparent_keep_global(ctrl: Control, new_parent: Node) -> void:
 # - release only
 # - any positive overlap with the active container counts
 # - regular fudge still requires open capacity
-# - multi-value fudge routes even when the container is full so overflow can
-#   spill back out as regular loose fudge
+# - multi-value fudge routes even when the container is full so the intake seam
+#   can decide between an intact rebound vs partial acceptance + decomposition
 func _should_route_released_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
@@ -6927,9 +6931,11 @@ func _update_carried_fudge_follow_runtime() -> void:
 
 func _can_route_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 	# Release/drop routing is slightly broader than literal container acceptance:
-	# large-value fudge should still route into the conversion flow even when the
-	# active container has no room, so its full value can spill back out as
-	# regular loose fudge.
+	# large-value fudge should still route into the intake/conversion seam even
+	# when the active container has no room. That seam now decides whether the
+	# result is:
+	# - a full intact rebound (nothing accepted), or
+	# - partial acceptance plus typed overflow decomposition.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if _is_fudge_in_container(fudge_ctrl):
@@ -6970,6 +6976,9 @@ func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], 
 	# Spawns a typed overflow sequence back into the feeding area. This keeps the
 	# spill path node-based while letting Mega overflow decompose into Super first
 	# and then Regular without inventing a new container-only representation.
+	#
+	# Note: full-rejection intact rebounds do NOT come through here; this helper
+	# only handles the partial-acceptance remainder path.
 	if fudge_type_ids.is_empty():
 		return
 
@@ -7023,8 +7032,11 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	# Moves loose fudge into the container system.
 	# Multi-value fudge converts into regular contained pieces plus typed loose
 	# overflow so the container never has to reason about non-standard node sizes.
-	# If nothing can be accepted, the original large fudge rebounds intact rather
-	# than being decomposed purely for a full rejection.
+	#
+	# Outcome split for multi-value fudge:
+	# - accepted_count == 0: rebound the original Super/Mega intact
+	# - accepted_count > 0: convert accepted value into Regular contained fudge,
+	#   then decompose only the rejected remainder back into loose typed fudge
 	if not _can_route_fudge_into_active_container(fudge_ctrl):
 		return
 

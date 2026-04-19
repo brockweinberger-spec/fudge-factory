@@ -106,6 +106,9 @@ func advance_active_container_idx() -> int:
 
 # --- Balance / tuning knobs (easy to wire into upgrades later) ---
 # Door -> Fudge
+# Type ids used across authored scenes and runtime helpers. Keep these strings
+# centralized so door spawning, animal rules, and container overflow all branch
+# on the same canonical identifiers.
 const FUDGE_TYPE_REGULAR: String = "regular"
 const FUDGE_TYPE_SUPER: String = "super"
 const FUDGE_TYPE_MEGA: String = "mega"
@@ -115,10 +118,16 @@ var knock_bar_fill_speed: float = 0.05
 var fudge_production_time: float = 1.0
 var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
+# Special-fudge spawn pool knobs.
+# These are authored as top-level percentages, but roll_produced_fudge_type_id()
+# applies them sequentially: Mega claims from 100% first, Super claims from the
+# remaining chance, and Regular inherits whatever is left.
 var super_fudge_enabled: bool = true
 var mega_fudge_enabled: bool = true
 var super_fudge_spawn_chance_percent: float = 35.0
 var mega_fudge_spawn_chance_percent: float = 35.0
+# Special-fudge values are always expressed in regular-fudge units so container
+# intake, overflow decomposition, and future balance changes all share one scale.
 var super_fudge_value_in_fudges: int = 5
 var mega_fudge_value_in_fudges: int = 25
 
@@ -971,6 +980,8 @@ func get_mega_fudge_value_in_fudges() -> int:
 	return maxi(1, mega_fudge_value_in_fudges)
 
 func get_fudge_value_in_fudges_for_type(fudge_type_id: String) -> int:
+	# Canonical type-id -> regular-fudge-unit lookup used by runtime callers
+	# that need authored values without holding a live fudge node reference.
 	var clean_type_id := String(fudge_type_id).strip_edges().to_lower()
 	match clean_type_id:
 		FUDGE_TYPE_SUPER:

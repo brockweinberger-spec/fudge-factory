@@ -3,6 +3,11 @@ extends ColorRect
 signal drag_started(fudge: Control)
 signal drag_released(fudge: Control)
 
+# Authored typed-fudge metadata.
+# Main reads these fields through the helpers below so gameplay can branch on:
+# - which variant this node represents
+# - how many regular-fudge units it is worth
+# - which animal systems may interact with it directly
 @export var fudge_type_id: String = GameState.FUDGE_TYPE_REGULAR
 @export var fudge_value_in_fudges: int = 1
 @export var allow_wild_rat_target: bool = true
@@ -163,6 +168,7 @@ func get_fudge_type_id() -> String:
 	return String(fudge_type_id).strip_edges().to_lower()
 
 func get_fudge_value_in_fudges() -> int:
+	# Returns how many regular-fudge units this node currently represents.
 	return maxi(1, fudge_value_in_fudges)
 
 func can_wild_rat_target() -> bool:
