@@ -123,6 +123,7 @@ const MINION_JOB_COLLECT_RESOURCE: String = "collect_resource"
 const MINION_RAT_SUBTYPE_STANDARD: String = "standard"
 const MINION_RAT_SUBTYPE_MUTANT: String = "mutant"
 const MINION_RAT_SUBTYPE_KING: String = "king"
+const DEBUG_TYPED_MINION_RAT_TRACE: bool = true
 const MINION_RAT_STANDARD_SIZE: Vector2 = Vector2(72.0, 36.0)
 const MINION_RAT_MUTANT_SIZE: Vector2 = Vector2(86.4, 43.2)
 const MINION_RAT_KING_SIZE: Vector2 = Vector2(93.6, 93.6)
@@ -818,18 +819,44 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 	if transport_candidate != null:
 		_assign_fudge_to_minion_rat(transport_candidate, minion_rat_ctrl)
 		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_TRANSPORT_FUDGE)
+		_trace_typed_minion_rat(
+			"assignment_selected",
+			minion_rat_ctrl,
+			{
+				"reason": "transport",
+				"target": transport_candidate,
+				"target_fudge_type": _get_fudge_type_id(transport_candidate),
+			}
+		)
 		return true
 
 	var resource_candidate := _find_nearest_resource_collectible_for_minion_rat_assignment(minion_rat_ctrl)
 	if resource_candidate != null:
 		_assign_resource_to_minion_rat(resource_candidate, minion_rat_ctrl)
 		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_COLLECT_RESOURCE)
+		_trace_typed_minion_rat(
+			"assignment_selected",
+			minion_rat_ctrl,
+			{
+				"reason": "collect_resource",
+				"target": resource_candidate,
+			}
+		)
 		return true
 
 	var eat_candidate := _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl)
 	if eat_candidate != null:
 		_assign_fudge_to_minion_rat(eat_candidate, minion_rat_ctrl)
 		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_EAT_FUDGE)
+		_trace_typed_minion_rat(
+			"assignment_selected",
+			minion_rat_ctrl,
+			{
+				"reason": "eat",
+				"target": eat_candidate,
+				"target_fudge_type": _get_fudge_type_id(eat_candidate),
+			}
+		)
 		return true
 
 	_clear_minion_rat_job(minion_rat_ctrl)
@@ -2610,8 +2637,17 @@ func _set_minion_rat_subtype_id(minion_rat_ctrl: Control, subtype_id: String) ->
 	# eat timing, transport permissions, and rebalance targeting all branch here.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
-	_minion_rat_subtype_id[minion_rat_ctrl] = _normalize_minion_rat_subtype_id(subtype_id)
+	var normalized_subtype: String = _normalize_minion_rat_subtype_id(subtype_id)
+	_minion_rat_subtype_id[minion_rat_ctrl] = normalized_subtype
 	_apply_minion_rat_subtype_presentation(minion_rat_ctrl)
+	_trace_typed_minion_rat(
+		"subtype_applied",
+		minion_rat_ctrl,
+		{
+			"subtype": normalized_subtype,
+			"size": _get_minion_rat_size(minion_rat_ctrl),
+		}
+	)
 
 func _get_minion_rat_subtype_id(minion_rat_ctrl: Control) -> String:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -2636,6 +2672,113 @@ func _get_minion_rat_size_for_subtype(subtype_id: String) -> Vector2:
 			return MINION_RAT_KING_SIZE
 		_:
 			return MINION_RAT_STANDARD_SIZE
+
+func _get_minion_rat_state_debug_name(state: int) -> String:
+	match state:
+		MINION_RAT_STATE_IDLE:
+			return "idle"
+		MINION_RAT_STATE_ENTERING:
+			return "entering"
+		MINION_RAT_STATE_WANDERING:
+			return "wandering"
+		MINION_RAT_STATE_PURSUING:
+			return "pursuing"
+		MINION_RAT_STATE_EATING:
+			return "eating"
+		MINION_RAT_STATE_EXITING:
+			return "exiting"
+		_:
+			return "unknown"
+
+func _format_minion_trace_value(value: Variant) -> String:
+	if value is Vector2:
+		var vec: Vector2 = value
+		return "(%.1f, %.1f)" % [vec.x, vec.y]
+	if value is Control:
+		var ctrl := value as Control
+		if ctrl == null or not is_instance_valid(ctrl):
+			return "null"
+		return "%s#%d" % [ctrl.name, ctrl.get_instance_id()]
+	return str(value)
+
+func _trace_typed_minion_rat(event_name: String, minion_rat_ctrl: Control, extra: Dictionary = {}) -> void:
+	# Focused typed-minion tracing keeps the debug stream narrow enough to follow
+	# one MRM/MRK through assignment, delivery, and re-entry without frame spam.
+	if not DEBUG_TYPED_MINION_RAT_TRACE:
+		return
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	var subtype_id: String = _get_minion_rat_subtype_id(minion_rat_ctrl)
+	if subtype_id != MINION_RAT_SUBTYPE_MUTANT and subtype_id != MINION_RAT_SUBTYPE_KING:
+		return
+
+	var assigned_fudge := _get_assigned_fudge_for_minion_rat(minion_rat_ctrl)
+	var assigned_resource := _get_assigned_resource_for_minion_rat(minion_rat_ctrl)
+	var route_count: int = 0
+	var route_head := Vector2.ZERO
+	if minion_rat_ctrl.has_method("get_route_waypoints"):
+		var route: Array[Vector2] = minion_rat_ctrl.call("get_route_waypoints")
+		route_count = route.size()
+		if not route.is_empty():
+			route_head = route[0]
+
+	var message := (
+		"[TypedMinionTrace] %s | rat=%s#%d subtype=%s state=%s job=%s inside=%s pos=%s route_count=%d"
+		% [
+			event_name,
+			minion_rat_ctrl.name,
+			minion_rat_ctrl.get_instance_id(),
+			subtype_id,
+			_get_minion_rat_state_debug_name(_get_minion_rat_state(minion_rat_ctrl)),
+			_get_minion_rat_job(minion_rat_ctrl),
+			str(_is_minion_rat_inside_feeding_area(minion_rat_ctrl)),
+			_format_minion_trace_value(minion_rat_ctrl.global_position),
+			route_count,
+		]
+	)
+	if route_count > 0:
+		message += " route_head=%s" % _format_minion_trace_value(route_head)
+	if assigned_fudge != null:
+		message += " fudge=%s[%s]" % [
+			_format_minion_trace_value(assigned_fudge),
+			_get_fudge_type_id(assigned_fudge),
+		]
+	if assigned_resource != null:
+		message += " resource=%s" % _format_minion_trace_value(assigned_resource)
+	for key in extra.keys():
+		message += " %s=%s" % [str(key), _format_minion_trace_value(extra[key])]
+	print(message)
+
+func _set_minion_rat_return_route_with_trace(
+	minion_rat_ctrl: Control,
+	target_pos: Vector2,
+	reason: String
+) -> void:
+	# Return-route tracing only logs when the destination meaningfully changes,
+	# so a stuck rat still surfaces without flooding identical lines every frame.
+	var should_log: bool = false
+	if (
+		DEBUG_TYPED_MINION_RAT_TRACE
+		and minion_rat_ctrl != null
+		and is_instance_valid(minion_rat_ctrl)
+		and minion_rat_ctrl.has_method("get_route_waypoints")
+	):
+		var current_route: Array[Vector2] = minion_rat_ctrl.call("get_route_waypoints")
+		if current_route.size() != 1:
+			should_log = true
+		elif current_route[0].distance_to(target_pos) > 0.1:
+			should_log = true
+
+	_set_actor_route_waypoints(minion_rat_ctrl, [target_pos])
+	if should_log:
+		_trace_typed_minion_rat(
+			"return_route_set",
+			minion_rat_ctrl,
+			{
+				"reason": reason,
+				"target": target_pos,
+			}
+		)
 
 func _get_minion_rat_target_counts_by_subtype() -> Dictionary:
 	# Resolves the authored target mix for the shared minion population.
@@ -3839,8 +3982,19 @@ func _set_minion_rat_job(minion_rat_ctrl: Control, job: String) -> void:
 	# meaning and gives future overwatch logic one clean source of intent truth.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
-	_minion_rat_job[minion_rat_ctrl] = _normalize_minion_job(job)
+	var old_job: String = _get_minion_rat_job(minion_rat_ctrl)
+	var new_job: String = _normalize_minion_job(job)
+	_minion_rat_job[minion_rat_ctrl] = new_job
 	_refresh_minion_rat_job_display(minion_rat_ctrl)
+	if old_job != new_job:
+		_trace_typed_minion_rat(
+			"job_changed",
+			minion_rat_ctrl,
+			{
+				"old_job": old_job,
+				"new_job": new_job,
+			}
+		)
 
 func _get_minion_rat_job(minion_rat_ctrl: Control) -> String:
 	if minion_rat_ctrl == null:
@@ -3852,8 +4006,18 @@ func _get_minion_rat_job(minion_rat_ctrl: Control) -> String:
 func _clear_minion_rat_job(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl == null:
 		return
+	var old_job: String = _get_minion_rat_job(minion_rat_ctrl)
 	_minion_rat_job.erase(minion_rat_ctrl)
 	_refresh_minion_rat_job_display(minion_rat_ctrl)
+	if old_job != MINION_JOB_NONE:
+		_trace_typed_minion_rat(
+			"job_changed",
+			minion_rat_ctrl,
+			{
+				"old_job": old_job,
+				"new_job": MINION_JOB_NONE,
+			}
+		)
 
 func _is_minion_rat_job_none(minion_rat_ctrl: Control) -> bool:
 	return _get_minion_rat_job(minion_rat_ctrl) == MINION_JOB_NONE
@@ -4648,6 +4812,7 @@ func _spawn_one_minion_rat(subtype_id: String = MINION_RAT_SUBTYPE_STANDARD) -> 
 	)
 
 	_register_minion_rat(minion_rat_ctrl)
+	_trace_typed_minion_rat("spawned", minion_rat_ctrl, {"requested_subtype": subtype_id})
 	return true
 
 func _get_live_non_exiting_minion_rats_for_subtype(subtype_id: String) -> Array[Control]:
@@ -4687,6 +4852,8 @@ func _begin_minion_rat_population_rebalance_exit(minion_rat_ctrl: Control) -> vo
 		return
 	if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
 		return
+	var target_counts: Dictionary = _get_minion_rat_target_counts_by_subtype()
+	var live_counts: Dictionary = _get_live_minion_rat_counts_by_subtype(true)
 	var assigned_fudge := _get_assigned_fudge_for_minion_rat(minion_rat_ctrl)
 	var assigned_resource := _get_assigned_resource_for_minion_rat(minion_rat_ctrl)
 	if assigned_resource != null:
@@ -4701,6 +4868,14 @@ func _begin_minion_rat_population_rebalance_exit(minion_rat_ctrl: Control) -> vo
 	_reset_minion_rat_eating_progress(minion_rat_ctrl)
 	if minion_rat_ctrl.has_method("clear_route_waypoints"):
 		minion_rat_ctrl.call("clear_route_waypoints")
+	_trace_typed_minion_rat(
+		"rebalance_exit_begin",
+		minion_rat_ctrl,
+		{
+			"target_counts": target_counts,
+			"live_counts": live_counts,
+		}
+	)
 	_begin_minion_rat_exit(minion_rat_ctrl)
 	_request_minion_rat_overwatch_refresh()
 
@@ -5324,8 +5499,18 @@ func _get_minion_rat_state(minion_rat_ctrl: Control) -> int:
 	return _get_actor_state(minion_rat_ctrl, MINION_RAT_STATE_IDLE)
 
 func _set_minion_rat_state(minion_rat_ctrl: Control, state: int) -> void:
+	var old_state: int = _get_minion_rat_state(minion_rat_ctrl)
 	_set_actor_state(minion_rat_ctrl, state)
 	_refresh_minion_rat_job_display(minion_rat_ctrl)
+	if old_state != state:
+		_trace_typed_minion_rat(
+			"state_changed",
+			minion_rat_ctrl,
+			{
+				"old_state": _get_minion_rat_state_debug_name(old_state),
+				"new_state": _get_minion_rat_state_debug_name(state),
+			}
+		)
 
 func _refresh_minion_rat_job_display(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -5841,6 +6026,14 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 	if not _can_minion_rat_transport_fudge(minion_rat_ctrl, assigned_fudge):
 		# If a minion loses transport permission for the fudge it is holding during
 		# a subtype rebalance, drop the stale carry cleanly back into the world.
+		_trace_typed_minion_rat(
+			"carry_delivery_aborted",
+			minion_rat_ctrl,
+			{
+				"reason": "transport_permission_lost",
+				"fudge_type": _get_fudge_type_id(assigned_fudge),
+			}
+		)
 		if _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 			_release_fudge_from_carry_to_feeding_area(assigned_fudge)
 		else:
@@ -5852,6 +6045,14 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 	if active_container == null or not is_instance_valid(active_container):
 		return true
 	if not active_container.can_accept_more():
+		_trace_typed_minion_rat(
+			"carry_delivery_aborted",
+			minion_rat_ctrl,
+			{
+				"reason": "container_full",
+				"fudge_type": _get_fudge_type_id(assigned_fudge),
+			}
+		)
 		if _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 			_release_fudge_from_carry_to_feeding_area(assigned_fudge)
 		else:
@@ -5859,7 +6060,11 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 		_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 		if not _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 			var overflow_return_target := _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl)
-			_set_actor_route_waypoints(minion_rat_ctrl, [overflow_return_target])
+			_set_minion_rat_return_route_with_trace(
+				minion_rat_ctrl,
+				overflow_return_target,
+				"transport_overflow_return"
+			)
 			_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 			_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 		else:
@@ -5867,6 +6072,13 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 		return true
 
 	if _is_minion_rat_touching_active_container(minion_rat_ctrl):
+		_trace_typed_minion_rat(
+			"delivered_to_container",
+			minion_rat_ctrl,
+			{
+				"fudge_type": _get_fudge_type_id(assigned_fudge),
+			}
+		)
 		_accept_fudge_into_active_container(assigned_fudge)
 		_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 		return true
@@ -6221,7 +6433,11 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 	if assigned_fudge == null and assigned_resource == null:
 		if not _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 			var return_target := _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl)
-			_set_actor_route_waypoints(minion_rat_ctrl, [return_target])
+			_set_minion_rat_return_route_with_trace(
+				minion_rat_ctrl,
+				return_target,
+				"idle_outside_feeding_area"
+			)
 			_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 			_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 			return
@@ -6334,7 +6550,11 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 	if assigned_fudge == null and not _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 		var eat_return_target := _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl)
-		_set_actor_route_waypoints(minion_rat_ctrl, [eat_return_target])
+		_set_minion_rat_return_route_with_trace(
+			minion_rat_ctrl,
+			eat_return_target,
+			"eat_job_outside_feeding_area"
+		)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 		_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 		return
