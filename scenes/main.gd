@@ -120,6 +120,12 @@ const MINION_JOB_NONE: String = "none"
 const MINION_JOB_EAT_FUDGE: String = "eat_fudge"
 const MINION_JOB_TRANSPORT_FUDGE: String = "transport_fudge"
 const MINION_JOB_COLLECT_RESOURCE: String = "collect_resource"
+const MINION_RAT_SUBTYPE_STANDARD: String = "standard"
+const MINION_RAT_SUBTYPE_MUTANT: String = "mutant"
+const MINION_RAT_SUBTYPE_KING: String = "king"
+const MINION_RAT_STANDARD_SIZE: Vector2 = Vector2(72.0, 36.0)
+const MINION_RAT_MUTANT_SIZE: Vector2 = Vector2(86.4, 43.2)
+const MINION_RAT_KING_SIZE: Vector2 = Vector2(93.6, 93.6)
 const TRAD_ANIMAL_STATE_IDLE: int = 0
 const TRAD_ANIMAL_STATE_ENTERING: int = 1
 const TRAD_ANIMAL_STATE_WANDERING: int = 2
@@ -211,6 +217,8 @@ var _wild_rat_last_pursuit_target_pos: Dictionary = {}
 # - loose resource-pickup ownership is also world-owned here so assignment,
 #   cleanup, and future multi-animal arbitration stay centralized rather than
 #   being split across individual collectible scenes
+# - subtype identity is world-owned so population rebalance, movement size,
+#   transport permissions, and debug display can all branch from one registry
 var _minion_rats: Array[Control] = []
 var _fudge_to_minion_rat: Dictionary = {}
 var _minion_rat_to_fudge: Dictionary = {}
@@ -218,6 +226,7 @@ var _resource_to_minion_rat: Dictionary = {}
 var _minion_rat_to_resource: Dictionary = {}
 var _minion_rat_job: Dictionary = {}
 var _minion_rat_last_pursuit_target_pos: Dictionary = {}
+var _minion_rat_subtype_id: Dictionary = {}
 var _minion_rat_overwatch_refresh_requested: bool = true
 
 # Trad-animal runtime registries.
@@ -378,6 +387,7 @@ func _ready() -> void:
 	GameState.satiety_changed.connect(_on_satiety_changed)
 	GameState.satiety_tier_state_changed.connect(_on_satiety_tier_state_changed)
 	GameState.minion_rat_cap_changed.connect(_on_minion_rat_cap_changed)
+	GameState.minion_rat_population_config_changed.connect(_on_minion_rat_population_config_changed)
 
 	_refresh_all_registered_resource_rows()
 	_refresh_currency_and_satiety_ui()
@@ -743,11 +753,16 @@ func _deferred_initial_trad_animal_population_check() -> void:
 	_ensure_trad_animal_spawn_timer_running_if_needed()
 
 func _on_minion_rat_cap_changed(new_cap: int, old_cap: int) -> void:
-	# Catch-all cap increase handling:
-	# if the effective cap rises mid-session (for example from upgrades),
-	# top population up immediately without wiring individual upgrade nodes.
-	if new_cap > old_cap:
+	# Any effective minion-cap change can require both exits and later spawns now
+	# that multiple subtypes share the same pool.
+	if new_cap != old_cap:
 		_sync_minion_rat_population_to_cap()
+	_request_minion_rat_overwatch_refresh()
+
+func _on_minion_rat_population_config_changed() -> void:
+	# Minion subtype enable/cap changes can require both exits and later
+	# replacement spawns, so always run the full composition sync.
+	_sync_minion_rat_population_to_cap()
 	_request_minion_rat_overwatch_refresh()
 
 func _request_minion_rat_overwatch_refresh() -> void:
@@ -795,6 +810,9 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 	# versions of the same targeting ladder.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return false
+	if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+		_clear_minion_rat_job(minion_rat_ctrl)
+		return false
 
 	var transport_candidate := _find_nearest_loose_fudge_for_minion_rat_transport_assignment(minion_rat_ctrl)
 	if transport_candidate != null:
@@ -819,6 +837,9 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 
 func _refresh_single_minion_rat_overwatch_assignment(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+		_clear_minion_rat_job(minion_rat_ctrl)
 		return
 
 	var assigned_fudge := _get_assigned_fudge_for_minion_rat(minion_rat_ctrl)
@@ -2522,6 +2543,8 @@ func _register_minion_rat(minion_rat_ctrl: Control) -> void:
 		return
 
 	_minion_rats.append(minion_rat_ctrl)
+	if _get_minion_rat_subtype_id(minion_rat_ctrl) == "":
+		_set_minion_rat_subtype_id(minion_rat_ctrl, MINION_RAT_SUBTYPE_STANDARD)
 	_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_NONE)
 	_register_feeding_occupant(minion_rat_ctrl)
 
@@ -2539,12 +2562,114 @@ func _unregister_minion_rat(minion_rat_ctrl: Control) -> void:
 	_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
 	_clear_minion_rat_job(minion_rat_ctrl)
 	_minion_rat_last_pursuit_target_pos.erase(minion_rat_ctrl)
+	_minion_rat_subtype_id.erase(minion_rat_ctrl)
 
 	var idx := _minion_rats.find(minion_rat_ctrl)
 	if idx != -1:
 		_minion_rats.remove_at(idx)
 
 	_unregister_feeding_occupant(minion_rat_ctrl)
+
+func _normalize_minion_rat_subtype_id(subtype_id: String) -> String:
+	match String(subtype_id).strip_edges().to_lower():
+		MINION_RAT_SUBTYPE_MUTANT, MINION_RAT_SUBTYPE_KING:
+			return String(subtype_id).strip_edges().to_lower()
+		_:
+			return MINION_RAT_SUBTYPE_STANDARD
+
+func _get_minion_rat_display_title_for_subtype(subtype_id: String) -> String:
+	match _normalize_minion_rat_subtype_id(subtype_id):
+		MINION_RAT_SUBTYPE_MUTANT:
+			return "MRM"
+		MINION_RAT_SUBTYPE_KING:
+			return "MRK"
+		_:
+			return "MINION RAT"
+
+func _apply_minion_rat_subtype_presentation(minion_rat_ctrl: Control) -> void:
+	# Keeps one reused MinionRat scene visually/routingly aligned with its
+	# runtime subtype identity without needing authored scene variants.
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	var subtype_id: String = _get_minion_rat_subtype_id(minion_rat_ctrl)
+	var subtype_size: Vector2 = _get_minion_rat_size_for_subtype(subtype_id)
+	minion_rat_ctrl.custom_minimum_size = subtype_size
+	minion_rat_ctrl.size = subtype_size
+	match subtype_id:
+		MINION_RAT_SUBTYPE_MUTANT:
+			minion_rat_ctrl.name = "MinionRatMutant_%d" % minion_rat_ctrl.get_instance_id()
+		MINION_RAT_SUBTYPE_KING:
+			minion_rat_ctrl.name = "MinionRatKing_%d" % minion_rat_ctrl.get_instance_id()
+		_:
+			minion_rat_ctrl.name = "MinionRat_%d" % minion_rat_ctrl.get_instance_id()
+	if minion_rat_ctrl.has_method("set_display_title"):
+		minion_rat_ctrl.call("set_display_title", _get_minion_rat_display_title_for_subtype(subtype_id))
+
+func _set_minion_rat_subtype_id(minion_rat_ctrl: Control, subtype_id: String) -> void:
+	# Subtype id is the central identity seam for minion variants. Size, speed,
+	# eat timing, transport permissions, and rebalance targeting all branch here.
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	_minion_rat_subtype_id[minion_rat_ctrl] = _normalize_minion_rat_subtype_id(subtype_id)
+	_apply_minion_rat_subtype_presentation(minion_rat_ctrl)
+
+func _get_minion_rat_subtype_id(minion_rat_ctrl: Control) -> String:
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return ""
+	var stored: String = String(_minion_rat_subtype_id.get(minion_rat_ctrl, "")).strip_edges().to_lower()
+	if stored != "":
+		return _normalize_minion_rat_subtype_id(stored)
+	var lowered_name: String = String(minion_rat_ctrl.name).to_lower()
+	if lowered_name.begins_with("minionratking") or lowered_name.begins_with("minion_rat_king"):
+		return MINION_RAT_SUBTYPE_KING
+	if lowered_name.begins_with("minionratmutant") or lowered_name.begins_with("minion_rat_mutant"):
+		return MINION_RAT_SUBTYPE_MUTANT
+	if lowered_name.begins_with("minionrat") or lowered_name.begins_with("minion_rat"):
+		return MINION_RAT_SUBTYPE_STANDARD
+	return ""
+
+func _get_minion_rat_size_for_subtype(subtype_id: String) -> Vector2:
+	match _normalize_minion_rat_subtype_id(subtype_id):
+		MINION_RAT_SUBTYPE_MUTANT:
+			return MINION_RAT_MUTANT_SIZE
+		MINION_RAT_SUBTYPE_KING:
+			return MINION_RAT_KING_SIZE
+		_:
+			return MINION_RAT_STANDARD_SIZE
+
+func _get_minion_rat_target_counts_by_subtype() -> Dictionary:
+	# Resolves the authored target mix for the shared minion population.
+	var fa_cap: int = GameState.get_minion_rat_cap()
+	var king_target: int = 0
+	if GameState.is_minion_rat_king_enabled():
+		king_target = mini(fa_cap, GameState.get_minion_rat_king_cap())
+	var remaining: int = maxi(0, fa_cap - king_target)
+	var mutant_target: int = 0
+	if GameState.is_minion_rat_mutant_enabled():
+		mutant_target = mini(remaining, GameState.get_minion_rat_mutant_cap())
+	remaining = maxi(0, remaining - mutant_target)
+	return {
+		MINION_RAT_SUBTYPE_STANDARD: remaining,
+		MINION_RAT_SUBTYPE_MUTANT: mutant_target,
+		MINION_RAT_SUBTYPE_KING: king_target,
+	}
+
+func _get_live_minion_rat_counts_by_subtype(include_exiting: bool = false) -> Dictionary:
+	var counts: Dictionary = {
+		MINION_RAT_SUBTYPE_STANDARD: 0,
+		MINION_RAT_SUBTYPE_MUTANT: 0,
+		MINION_RAT_SUBTYPE_KING: 0,
+	}
+	for minion_rat_ctrl in _minion_rats:
+		if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+			continue
+		if not include_exiting and _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+			continue
+		var subtype_id: String = _get_minion_rat_subtype_id(minion_rat_ctrl)
+		if subtype_id == "":
+			subtype_id = MINION_RAT_SUBTYPE_STANDARD
+		counts[subtype_id] = int(counts.get(subtype_id, 0)) + 1
+	return counts
 
 func _register_trad_animal(trad_animal_ctrl: Control) -> void:
 	# Registers a live trad animal with Main's central world registry.
@@ -4072,6 +4197,16 @@ func _prune_invalid_minion_rat_runtime_state() -> void:
 	for minion_rat_ctrl in stale_job_keys:
 		_minion_rat_job.erase(minion_rat_ctrl)
 
+	var stale_subtype_keys: Array = []
+	for minion_rat_ctrl in _minion_rat_subtype_id.keys():
+		if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+			stale_subtype_keys.append(minion_rat_ctrl)
+			continue
+		if not _minion_rats.has(minion_rat_ctrl):
+			stale_subtype_keys.append(minion_rat_ctrl)
+	for minion_rat_ctrl in stale_subtype_keys:
+		_minion_rat_subtype_id.erase(minion_rat_ctrl)
+
 func _prune_invalid_trad_animal_runtime_state() -> void:
 	# Defensive cleanup so trad-animal runtime registries cannot retain dead refs
 	# if objects are freed through alternate code paths.
@@ -4335,12 +4470,34 @@ func _can_wild_rat_target_fudge(fudge_ctrl: Control) -> bool:
 		return bool(fudge_ctrl.call("can_wild_rat_target"))
 	return true
 
-func _can_minion_transport_fudge(fudge_ctrl: Control) -> bool:
+func _can_minion_transport_fudge_authored(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if fudge_ctrl.has_method("can_minion_transport"):
 		return bool(fudge_ctrl.call("can_minion_transport"))
 	return true
+
+func _can_minion_rat_transport_fudge(minion_rat_ctrl: Control, fudge_ctrl: Control) -> bool:
+	# Typed minion transport rules are centralized here so selection, carry
+	# runtime, and reservation accounting all agree on which subtype may handle
+	# which loose fudge variant.
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return false
+	var fudge_type_id: String = _get_fudge_type_id(fudge_ctrl)
+	match _get_minion_rat_subtype_id(minion_rat_ctrl):
+		MINION_RAT_SUBTYPE_MUTANT:
+			return (
+				(fudge_type_id == GameState.FUDGE_TYPE_REGULAR and _can_minion_transport_fudge_authored(fudge_ctrl))
+				or fudge_type_id == GameState.FUDGE_TYPE_SUPER
+			)
+		MINION_RAT_SUBTYPE_KING:
+			return (
+				(fudge_type_id == GameState.FUDGE_TYPE_REGULAR and _can_minion_transport_fudge_authored(fudge_ctrl))
+				or fudge_type_id == GameState.FUDGE_TYPE_SUPER
+				or fudge_type_id == GameState.FUDGE_TYPE_MEGA
+			)
+		_:
+			return fudge_type_id == GameState.FUDGE_TYPE_REGULAR and _can_minion_transport_fudge_authored(fudge_ctrl)
 
 func _can_minion_eat_fudge(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
@@ -4465,9 +4622,9 @@ func _spawn_and_assign_wild_rat_for_fudge(fudge_ctrl: Control) -> bool:
 	_assign_fudge_to_wild_rat(fudge_ctrl, wild_rat_ctrl)
 	return true
 
-func _spawn_one_minion_rat() -> bool:
-	# Creates one minion-rat instance, places it inside the feeding area, and
-	# registers it with Main's central live-animal registry.
+func _spawn_one_minion_rat(subtype_id: String = MINION_RAT_SUBTYPE_STANDARD) -> bool:
+	# Creates one minion-rat instance, applies its runtime subtype presentation,
+	# starts edge entry, and registers it with the shared live-animal registry.
 	if minion_rat_scene == null:
 		push_warning("Main: minion_rat_scene is not set on the Main node.")
 		return false
@@ -4482,36 +4639,105 @@ func _spawn_one_minion_rat() -> bool:
 		return false
 
 	animal_layer.add_child(minion_rat_ctrl)
-	minion_rat_ctrl.name = "MinionRat_%d" % minion_rat_ctrl.get_instance_id()
+	_set_minion_rat_subtype_id(minion_rat_ctrl, subtype_id)
 	_begin_actor_edge_entry(
 		minion_rat_ctrl,
 		MINION_RAT_STATE_ENTERING,
 		ANIMAL_EDGE_OUTSIDE_PX,
-		Vector2(72.0, 36.0)
+		_get_minion_rat_size(minion_rat_ctrl)
 	)
 
 	_register_minion_rat(minion_rat_ctrl)
 	return true
 
-func _sync_minion_rat_population_to_cap() -> void:
-	# Tops the live minion population up to the current cap.
-	#
-	# Current usage:
-	# - dev/test button can call this on demand
-	#
-	# Intended reuse seam:
-	# - startup population sync
-	# - future respawn-after-death behavior
-	# - reacting to cap changes mid-session
-	_prune_invalid_minion_rat_runtime_state()
+func _get_live_non_exiting_minion_rats_for_subtype(subtype_id: String) -> Array[Control]:
+	var subtype_rats: Array[Control] = []
+	var normalized_subtype: String = _normalize_minion_rat_subtype_id(subtype_id)
+	for i in range(_minion_rats.size() - 1, -1, -1):
+		var minion_rat_ctrl := _minion_rats[i] as Control
+		if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+			continue
+		if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+			continue
+		if _get_minion_rat_subtype_id(minion_rat_ctrl) != normalized_subtype:
+			continue
+		subtype_rats.append(minion_rat_ctrl)
+	return subtype_rats
 
-	var target_cap: int = GameState.get_minion_rat_cap()
-	if target_cap <= 0:
+func _has_exiting_minion_rats() -> bool:
+	for minion_rat_ctrl in _minion_rats:
+		if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+			continue
+		if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+			return true
+	return false
+
+func _begin_minion_rat_exit(minion_rat_ctrl: Control) -> void:
+	_begin_actor_exit(
+		minion_rat_ctrl,
+		MINION_RAT_STATE_EXITING,
+		ANIMAL_EDGE_OUTSIDE_PX,
+		_get_minion_rat_size(minion_rat_ctrl)
+	)
+
+func _begin_minion_rat_population_rebalance_exit(minion_rat_ctrl: Control) -> void:
+	# Rebalance exits free up low-priority subtype slots without deleting the rat
+	# in place, so the shared movement system still owns the visible departure.
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+		return
+	var assigned_fudge := _get_assigned_fudge_for_minion_rat(minion_rat_ctrl)
+	var assigned_resource := _get_assigned_resource_for_minion_rat(minion_rat_ctrl)
+	if assigned_resource != null:
+		_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
+	if assigned_fudge != null and _is_fudge_carried_by_minion_rat(assigned_fudge, minion_rat_ctrl):
+		if _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
+			_release_fudge_from_carry_to_feeding_area(assigned_fudge)
+		else:
+			_drop_fudge_from_carry_and_settle_to_feeding_area(assigned_fudge)
+	_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
+	_clear_minion_rat_job(minion_rat_ctrl)
+	_reset_minion_rat_eating_progress(minion_rat_ctrl)
+	if minion_rat_ctrl.has_method("clear_route_waypoints"):
+		minion_rat_ctrl.call("clear_route_waypoints")
+	_begin_minion_rat_exit(minion_rat_ctrl)
+	_request_minion_rat_overwatch_refresh()
+
+func _sync_minion_rat_population_to_cap() -> void:
+	# Keeps the live minion population aligned with the authored subtype mix:
+	# higher-priority variants reserve slots first, lower-priority variants exit,
+	# and replacements only spawn after current exits have fully completed.
+	_prune_invalid_minion_rat_runtime_state()
+	var target_counts: Dictionary = _get_minion_rat_target_counts_by_subtype()
+	var current_counts: Dictionary = _get_live_minion_rat_counts_by_subtype(false)
+	var scheduled_exits: int = 0
+
+	for subtype_id in [MINION_RAT_SUBTYPE_STANDARD, MINION_RAT_SUBTYPE_MUTANT, MINION_RAT_SUBTYPE_KING]:
+		var target_count: int = int(target_counts.get(subtype_id, 0))
+		var current_count: int = int(current_counts.get(subtype_id, 0))
+		var surplus: int = maxi(0, current_count - target_count)
+		if surplus <= 0:
+			continue
+		for minion_rat_ctrl in _get_live_non_exiting_minion_rats_for_subtype(subtype_id):
+			if surplus <= 0:
+				break
+			_begin_minion_rat_population_rebalance_exit(minion_rat_ctrl)
+			scheduled_exits += 1
+			surplus -= 1
+
+	if scheduled_exits > 0 or _has_exiting_minion_rats():
 		return
 
-	while _minion_rats.size() < target_cap:
-		if not _spawn_one_minion_rat():
-			break
+	current_counts = _get_live_minion_rat_counts_by_subtype(false)
+	for subtype_id in [MINION_RAT_SUBTYPE_KING, MINION_RAT_SUBTYPE_MUTANT, MINION_RAT_SUBTYPE_STANDARD]:
+		var target_count: int = int(target_counts.get(subtype_id, 0))
+		var current_count: int = int(current_counts.get(subtype_id, 0))
+		while current_count < target_count:
+			if not _spawn_one_minion_rat(subtype_id):
+				return
+			current_count += 1
+			current_counts[subtype_id] = current_count
 
 func _wild_rat_eligible_fudges_line() -> String:
 	return "Wild_Rat_Eligible_Fudges = %d" % _get_wild_rat_spawn_candidate_fudges().size()
@@ -4807,10 +5033,23 @@ func _begin_actor_exit_via_side(
 func _get_wild_rat_move_speed_px_per_second(_wild_rat_ctrl: Control) -> float:
 	return GameState.get_rat_move_speed_px_per_second()
 
-func _get_minion_rat_move_speed_px_per_second(_minion_rat_ctrl: Control) -> float:
-	# Shared rat speed for now. This wrapper is the seam where minion speed can
-	# diverge later without another movement refactor.
-	return GameState.get_rat_move_speed_px_per_second()
+func _get_minion_rat_move_speed_px_per_second(minion_rat_ctrl: Control) -> float:
+	match _get_minion_rat_subtype_id(minion_rat_ctrl):
+		MINION_RAT_SUBTYPE_MUTANT:
+			return GameState.get_minion_rat_mutant_move_speed_px_per_second()
+		MINION_RAT_SUBTYPE_KING:
+			return GameState.get_minion_rat_king_move_speed_px_per_second()
+		_:
+			return GameState.get_rat_move_speed_px_per_second()
+
+func _get_minion_rat_eat_time_seconds(minion_rat_ctrl: Control) -> float:
+	match _get_minion_rat_subtype_id(minion_rat_ctrl):
+		MINION_RAT_SUBTYPE_MUTANT:
+			return GameState.get_minion_rat_mutant_eat_time_seconds()
+		MINION_RAT_SUBTYPE_KING:
+			return GameState.get_minion_rat_king_eat_time_seconds()
+		_:
+			return GameState.get_rat_eat_time_seconds()
 
 func _get_trad_animal_move_speed_px_per_second(trad_animal_ctrl: Control) -> float:
 	match _get_trad_animal_species_id(trad_animal_ctrl):
@@ -5076,7 +5315,10 @@ func _get_wild_rat_size(wild_rat_ctrl: Control) -> Vector2:
 	return _get_actor_size(wild_rat_ctrl, Vector2(72.0, 36.0))
 
 func _get_minion_rat_size(minion_rat_ctrl: Control) -> Vector2:
-	return _get_actor_size(minion_rat_ctrl, Vector2(72.0, 36.0))
+	return _get_actor_size(
+		minion_rat_ctrl,
+		_get_minion_rat_size_for_subtype(_get_minion_rat_subtype_id(minion_rat_ctrl))
+	)
 
 func _get_minion_rat_state(minion_rat_ctrl: Control) -> int:
 	return _get_actor_state(minion_rat_ctrl, MINION_RAT_STATE_IDLE)
@@ -5191,6 +5433,8 @@ func _is_minion_rat_available_for_new_fudge_claim(minion_rat_ctrl: Control) -> b
 	# fresh fudge-claim priority until overwatch actually makes it claim one.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return false
+	if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
+		return false
 	if _get_assigned_fudge_for_minion_rat(minion_rat_ctrl) != null:
 		return false
 	if feeding_guides != null and is_instance_valid(feeding_guides):
@@ -5240,7 +5484,7 @@ func _is_loose_fudge_eligible_for_minion_rat_transport_assignment(
 	#
 	# Container-room reservation is intentionally NOT duplicated here; that
 	# question is answered centrally by _can_minion_rat_collect_into_active_container_now().
-	if not _can_minion_transport_fudge(fudge_ctrl):
+	if not _can_minion_rat_transport_fudge(requesting_minion_rat_ctrl, fudge_ctrl):
 		return false
 	return _is_fudge_available_for_minion_rat_assignment(fudge_ctrl, requesting_minion_rat_ctrl)
 
@@ -5353,7 +5597,7 @@ func _build_wild_rat_route_to_pos(wild_rat_ctrl: Control, target_pos: Vector2) -
 	return _build_actor_route_to_pos(wild_rat_ctrl, target_pos, Vector2(72.0, 36.0))
 
 func _build_minion_rat_route_to_pos(minion_rat_ctrl: Control, target_pos: Vector2) -> Array[Vector2]:
-	return _build_actor_route_to_pos(minion_rat_ctrl, target_pos, Vector2(72.0, 36.0))
+	return _build_actor_route_to_pos(minion_rat_ctrl, target_pos, _get_minion_rat_size(minion_rat_ctrl))
 
 func _remember_wild_rat_pursuit_target_pos(wild_rat_ctrl: Control, target_pos: Vector2) -> void:
 	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
@@ -5534,7 +5778,7 @@ func _get_effective_reserved_container_fudge_load() -> int:
 		var fudge_ctrl := _minion_rat_to_fudge.get(minion_rat_ctrl, null) as Control
 		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 			continue
-		if not _can_minion_transport_fudge(fudge_ctrl):
+		if not _can_minion_rat_transport_fudge(minion_rat_ctrl, fudge_ctrl):
 			continue
 
 		# Only transport jobs reserve future container capacity.
@@ -5594,10 +5838,9 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 		return false
 	if not _is_fudge_carried_by_minion_rat(assigned_fudge, minion_rat_ctrl):
 		return false
-	if not _can_minion_transport_fudge(assigned_fudge):
-		# Current minion rats cannot carry large-value fudge variants, so if one
-		# ever reaches this path through stale runtime state we drop it cleanly
-		# back into the world and clear the invalid transport intent.
+	if not _can_minion_rat_transport_fudge(minion_rat_ctrl, assigned_fudge):
+		# If a minion loses transport permission for the fudge it is holding during
+		# a subtype rebalance, drop the stale carry cleanly back into the world.
 		if _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 			_release_fudge_from_carry_to_feeding_area(assigned_fudge)
 		else:
@@ -5807,11 +6050,12 @@ func _on_minion_rat_enter_finished(minion_rat_ctrl: Control) -> void:
 	_choose_new_minion_rat_wander_route(minion_rat_ctrl)
 
 func _on_minion_rat_exit_finished(minion_rat_ctrl: Control) -> void:
-	# Minion rats do not normally exit in the current design, but if some future
-	# system drives them through the shared exit path, they should cleanly despawn
-	# at the end of that movement.
+	# Rebalance exits and any future minion-despawn flows both resolve here:
+	# free the actor, then defer the next composition sync until tree-exit cleanup
+	# has removed the old reference from the live registries.
 	if minion_rat_ctrl != null and is_instance_valid(minion_rat_ctrl):
 		minion_rat_ctrl.queue_free()
+	call_deferred("_sync_minion_rat_population_to_cap")
 
 func _should_wild_rat_leave_shared_wander_for_species_logic(wild_rat_ctrl: Control) -> bool:
 	# Shared wandering is only appropriate for wild rats while their assigned
@@ -5831,7 +6075,11 @@ func _should_wild_rat_leave_shared_wander_for_species_logic(wild_rat_ctrl: Contr
 	return false
 
 func _choose_new_minion_rat_wander_route(minion_rat_ctrl: Control) -> void:
-	_choose_new_actor_wander_route(minion_rat_ctrl, MINION_RAT_STATE_WANDERING, Vector2(72.0, 36.0))
+	_choose_new_actor_wander_route(
+		minion_rat_ctrl,
+		MINION_RAT_STATE_WANDERING,
+		_get_minion_rat_size(minion_rat_ctrl)
+	)
 
 func _advance_minion_rat_along_route(minion_rat_ctrl: Control, delta: float) -> bool:
 	return _advance_actor_along_route(
@@ -6134,7 +6382,7 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 		if minion_rat_ctrl.has_method("get_eat_elapsed_seconds"):
 			eat_elapsed = float(minion_rat_ctrl.call("get_eat_elapsed_seconds"))
 
-		if eat_elapsed >= GameState.get_rat_eat_time_seconds():
+		if eat_elapsed >= _get_minion_rat_eat_time_seconds(minion_rat_ctrl):
 			_consume_fudge_with_minion_rat(minion_rat_ctrl, assigned_fudge)
 		return
 

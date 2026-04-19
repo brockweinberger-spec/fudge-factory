@@ -40,6 +40,7 @@ var _wander_target_global: Vector2 = Vector2.ZERO
 var _wander_retarget_remaining_seconds: float = 0.0
 var _wander_pause_remaining_seconds: float = 0.0
 var _job_display_name: String = ""
+var _display_title: String = "MINION RAT"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -98,6 +99,17 @@ func set_job_display_name(job_display_name: String) -> void:
 	if _job_display_name == normalized_name:
 		return
 	_job_display_name = normalized_name
+	_update_state_label()
+
+func set_display_title(display_title: String) -> void:
+	# Main owns subtype identity, but the scene owns how that identity is shown
+	# on the local debug label.
+	var normalized_title: String = display_title.strip_edges().to_upper()
+	if normalized_title == "":
+		normalized_title = "MINION RAT"
+	if _display_title == normalized_title:
+		return
+	_display_title = normalized_title
 	_update_state_label()
 
 func assign_fudge(fudge: Control) -> void:
@@ -207,4 +219,4 @@ func should_pause_quit_timer() -> bool:
 func _update_state_label() -> void:
 	if state_label == null or not is_instance_valid(state_label):
 		return
-	state_label.text = "MINION RAT\n%s" % get_state_name()
+	state_label.text = "%s\n%s" % [_display_title, get_state_name()]

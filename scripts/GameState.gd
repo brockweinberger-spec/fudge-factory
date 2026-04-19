@@ -178,6 +178,20 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
 var minion_rat_fa_cap: int = 0
+# Minion-rat subtype pool tuning.
+# MRKs and MRMs are optional members of the same shared minion population:
+# - all three subtypes count toward minion_rat_fa_cap
+# - MRKs fill first up to their cap
+# - MRMs fill next up to their cap
+# - standard minion rats fill any remaining space
+var minion_rat_mutant_enabled: bool = false
+var minion_rat_mutant_cap: int = 0
+var minion_rat_mutant_move_speed_px_per_second: float = 220.0
+var minion_rat_mutant_eat_time_seconds: float = 2.0
+var minion_rat_king_enabled: bool = false
+var minion_rat_king_cap: int = 0
+var minion_rat_king_move_speed_px_per_second: float = 220.0
+var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
@@ -274,6 +288,8 @@ const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"crumbs_min",
 	"crumbs_max",
 	"minion_rat_fa_cap",
+	"minion_rat_mutant_cap",
+	"minion_rat_king_cap",
 	"trad_animal_fa_cap",
 	"trad_animal_center_waypoints_min",
 	"trad_animal_center_waypoints_max",
@@ -310,6 +326,10 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 	"rat_eat_time_seconds",
 	"wild_rat_fudge_quit_seconds",
 	"rat_move_speed_px_per_second",
+	"minion_rat_mutant_move_speed_px_per_second",
+	"minion_rat_mutant_eat_time_seconds",
+	"minion_rat_king_move_speed_px_per_second",
+	"minion_rat_king_eat_time_seconds",
 	"rat_wander_retarget_min_seconds",
 	"rat_wander_retarget_max_seconds",
 	"trad_animal_spawn_min_seconds",
@@ -415,6 +435,7 @@ signal pathogen_changed(new_amount: int, delta: int)
 signal upgrade_rank_changed(node_id: String, new_rank: int, old_rank: int)
 signal first_unlocked_upgrade_changed(node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
+signal minion_rat_population_config_changed()
 
 enum AutoMode { NONE, FEED, SELL }
 
@@ -755,6 +776,7 @@ func clear_upgrade_effect_state() -> void:
 	# Clears all runtime effect aggregations derived from unlocked upgrades.
 	# Authored upgrade definitions and saved rank progress remain untouched.
 	var old_minion_rat_cap: int = get_minion_rat_cap()
+	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
 	_upgrade_flags.clear()
 	_upgrade_flag_sources.clear()
 	_tuning_int_bonus.clear()
@@ -768,6 +790,7 @@ func clear_upgrade_effect_state() -> void:
 	_resource_feed_bonus_sources.clear()
 	_resource_wallet_capacity_bonus_sources.clear()
 	_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
+	_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
 
 func set_upgrade_flag(flag_name: String, enabled: bool, sources: Array = []) -> void:
 	# Stores a persistent boolean flag derived from unlocked upgrades.
@@ -801,6 +824,7 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 	if clean_key == "":
 		return
 	var old_minion_rat_cap: int = get_minion_rat_cap()
+	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
 	if total == 0:
 		_tuning_int_bonus.erase(clean_key)
 		_tuning_int_sources.erase(clean_key)
@@ -809,12 +833,38 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 		_tuning_int_sources[clean_key] = sources.duplicate(true)
 	if clean_key == "minion_rat_fa_cap":
 		_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
+	if clean_key in ["minion_rat_fa_cap", "minion_rat_mutant_cap", "minion_rat_king_cap"]:
+		_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
 
 func _emit_minion_rat_cap_changed_if_needed(old_cap: int) -> void:
 	var new_cap: int = get_minion_rat_cap()
 	if new_cap == old_cap:
 		return
 	minion_rat_cap_changed.emit(new_cap, old_cap)
+
+func _get_minion_rat_population_config_signature() -> Dictionary:
+	# Captures the effective target mix for the shared minion pool so callers only
+	# emit the config-changed signal when live subtype composition may differ.
+	var fa_cap: int = get_minion_rat_cap()
+	var king_target: int = 0
+	if is_minion_rat_king_enabled():
+		king_target = mini(fa_cap, get_minion_rat_king_cap())
+	var remaining: int = maxi(0, fa_cap - king_target)
+	var mutant_target: int = 0
+	if is_minion_rat_mutant_enabled():
+		mutant_target = mini(remaining, get_minion_rat_mutant_cap())
+	remaining = maxi(0, remaining - mutant_target)
+	return {
+		"standard_target": remaining,
+		"mutant_target": mutant_target,
+		"king_target": king_target,
+	}
+
+func _emit_minion_rat_population_config_changed_if_needed(old_signature: Dictionary) -> void:
+	var new_signature: Dictionary = _get_minion_rat_population_config_signature()
+	if new_signature == old_signature:
+		return
+	minion_rat_population_config_changed.emit()
 
 func get_tuning_int_bonus(key: String) -> int:
 	return int(_tuning_int_bonus.get(String(key).strip_edges(), 0))
@@ -1074,6 +1124,88 @@ func get_minion_rat_cap() -> int:
 	# Semantic alias for callers that care about "how many minion rats should
 	# exist" rather than the older upgrade-key-oriented FA-cap name.
 	return get_minion_rat_fa_cap()
+
+func is_minion_rat_mutant_enabled() -> bool:
+	return minion_rat_mutant_enabled
+
+func get_minion_rat_mutant_cap() -> int:
+	return maxi(0, minion_rat_mutant_cap + get_tuning_int_bonus("minion_rat_mutant_cap"))
+
+func get_minion_rat_mutant_move_speed_px_per_second() -> float:
+	return maxf(
+		0.0,
+		minion_rat_mutant_move_speed_px_per_second
+		+ get_tuning_float_bonus("minion_rat_mutant_move_speed_px_per_second")
+	)
+
+func get_minion_rat_mutant_eat_time_seconds() -> float:
+	return maxf(
+		0.0,
+		minion_rat_mutant_eat_time_seconds
+		+ get_tuning_float_bonus("minion_rat_mutant_eat_time_seconds")
+	)
+
+func is_minion_rat_king_enabled() -> bool:
+	return minion_rat_king_enabled
+
+func get_minion_rat_king_cap() -> int:
+	return maxi(0, minion_rat_king_cap + get_tuning_int_bonus("minion_rat_king_cap"))
+
+func get_minion_rat_king_move_speed_px_per_second() -> float:
+	return maxf(
+		0.0,
+		minion_rat_king_move_speed_px_per_second
+		+ get_tuning_float_bonus("minion_rat_king_move_speed_px_per_second")
+	)
+
+func get_minion_rat_king_eat_time_seconds() -> float:
+	return maxf(
+		0.0,
+		minion_rat_king_eat_time_seconds
+		+ get_tuning_float_bonus("minion_rat_king_eat_time_seconds")
+	)
+
+func set_minion_rat_fa_cap(value: int) -> void:
+	var new_value: int = maxi(0, value)
+	if minion_rat_fa_cap == new_value:
+		return
+	var old_cap: int = get_minion_rat_cap()
+	var old_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	minion_rat_fa_cap = new_value
+	_emit_minion_rat_cap_changed_if_needed(old_cap)
+	_emit_minion_rat_population_config_changed_if_needed(old_population_signature)
+
+func set_minion_rat_mutant_enabled(enabled: bool) -> void:
+	var new_enabled: bool = bool(enabled)
+	if minion_rat_mutant_enabled == new_enabled:
+		return
+	var old_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	minion_rat_mutant_enabled = new_enabled
+	_emit_minion_rat_population_config_changed_if_needed(old_population_signature)
+
+func set_minion_rat_mutant_cap(value: int) -> void:
+	var new_value: int = maxi(0, value)
+	if minion_rat_mutant_cap == new_value:
+		return
+	var old_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	minion_rat_mutant_cap = new_value
+	_emit_minion_rat_population_config_changed_if_needed(old_population_signature)
+
+func set_minion_rat_king_enabled(enabled: bool) -> void:
+	var new_enabled: bool = bool(enabled)
+	if minion_rat_king_enabled == new_enabled:
+		return
+	var old_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	minion_rat_king_enabled = new_enabled
+	_emit_minion_rat_population_config_changed_if_needed(old_population_signature)
+
+func set_minion_rat_king_cap(value: int) -> void:
+	var new_value: int = maxi(0, value)
+	if minion_rat_king_cap == new_value:
+		return
+	var old_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	minion_rat_king_cap = new_value
+	_emit_minion_rat_population_config_changed_if_needed(old_population_signature)
 
 func get_trad_animal_fa_cap() -> int:
 	return maxi(0, trad_animal_fa_cap + get_tuning_int_bonus("trad_animal_fa_cap"))
