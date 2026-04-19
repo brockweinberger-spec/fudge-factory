@@ -117,8 +117,8 @@ var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
 var super_fudge_enabled: bool = true
 var mega_fudge_enabled: bool = true
-var super_fudge_spawn_chance_percent: float = 25.0
-var mega_fudge_spawn_chance_percent: float = 25.0
+var super_fudge_spawn_chance_percent: float = 35.0
+var mega_fudge_spawn_chance_percent: float = 35.0
 var super_fudge_value_in_fudges: int = 5
 var mega_fudge_value_in_fudges: int = 25
 
@@ -130,7 +130,7 @@ var mega_fudge_value_in_fudges: int = 25
 # -> ... -> threshold -> production -> (timer dormant) -> production done ->
 # wait full interval -> knock. There is no in-game UI for this yet; toggle
 # auto_knocker_enabled via the debugger / code.
-var auto_knocker_enabled: bool = true
+var auto_knocker_enabled: bool = false
 var auto_knocker_interval_seconds: float = 0.25
 
 # Hard ceiling on fudge that exists outside the container. Counts landed
@@ -139,7 +139,7 @@ var auto_knocker_interval_seconds: float = 0.25
 # overshoot by one while a knock cycle is already in flight). A value < 0
 # means "no cap". When the count reaches the cap, the door stops accepting
 # knocks from either the player or the auto-knocker until a slot frees up.
-var feeding_area_fudge_cap: int = -1
+var feeding_area_fudge_cap: int = 10
 
 # Fudge sizing (fallback only)
 # Normally we derive fudge size from the instantiated node at runtime.
@@ -168,11 +168,11 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 4
+var minion_rat_fa_cap: int = 0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 999
+var trad_animal_fa_cap: int = 15
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
