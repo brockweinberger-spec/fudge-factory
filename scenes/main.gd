@@ -6966,21 +6966,27 @@ func _spawn_regular_container_fudges_from_conversion(count: int, spawn_pos: Vect
 			contained_fudge_ctrl.call("mark_as_contained")
 		_contained_fudges.append(contained_fudge_ctrl)
 
-func _spawn_loose_regular_fudges_from_conversion(count: int, spawn_pos: Vector2) -> void:
-	# Splits overflow value back into ordinary loose fudge pieces so the feeding
-	# area, cap counting, and player drag behavior remain node-based.
-	if count <= 0:
+func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], spawn_pos: Vector2) -> void:
+	# Spawns a typed overflow sequence back into the feeding area. This keeps the
+	# spill path node-based while letting Mega overflow decompose into Super first
+	# and then Regular without inventing a new container-only representation.
+	if fudge_type_ids.is_empty():
 		return
 
-	var regular_preview := _instantiate_fudge_control_for_type_id(GameState.FUDGE_TYPE_REGULAR)
 	var spacing_size := GameState.fudge_fallback_size_px
-	if regular_preview != null:
-		spacing_size = _get_fudge_size_with_fallback(regular_preview)
-		regular_preview.queue_free()
+	for fudge_type_id in fudge_type_ids:
+		var preview_ctrl := _instantiate_fudge_control_for_type_id(fudge_type_id)
+		if preview_ctrl == null:
+			continue
+		spacing_size = Vector2(
+			maxf(spacing_size.x, _get_fudge_size_with_fallback(preview_ctrl).x),
+			maxf(spacing_size.y, _get_fudge_size_with_fallback(preview_ctrl).y)
+		)
+		preview_ctrl.queue_free()
 
-	var columns: int = maxi(1, ceili(sqrt(float(count))))
-	for i in range(count):
-		var loose_fudge_ctrl := _instantiate_fudge_control_for_type_id(GameState.FUDGE_TYPE_REGULAR)
+	var columns: int = maxi(1, ceili(sqrt(float(fudge_type_ids.size()))))
+	for i in range(fudge_type_ids.size()):
+		var loose_fudge_ctrl := _instantiate_fudge_control_for_type_id(fudge_type_ids[i])
 		if loose_fudge_ctrl == null:
 			continue
 
@@ -6991,9 +6997,31 @@ func _spawn_loose_regular_fudges_from_conversion(count: int, spawn_pos: Vector2)
 		loose_fudge_ctrl.global_position = spawn_pos + offset
 		call_deferred("_settle_fudge_into_feeding_area", loose_fudge_ctrl)
 
+func _build_loose_overflow_fudge_type_sequence(source_fudge_ctrl: Control, overflow_count: int) -> Array[String]:
+	# Resolves how rejected large-fudge value should re-enter the feeding area.
+	# Mega splits into as many authored Super pieces as possible first, then
+	# Regular pieces for any remainder. Other overflow stays Regular-only.
+	var out: Array[String] = []
+	if overflow_count <= 0:
+		return out
+
+	var source_type_id: String = _get_fudge_type_id(source_fudge_ctrl)
+	if source_type_id == GameState.FUDGE_TYPE_MEGA:
+		var super_value: int = GameState.get_super_fudge_value_in_fudges()
+		if super_value > 1:
+			var super_count: int = overflow_count / super_value
+			for _i in range(super_count):
+				out.append(GameState.FUDGE_TYPE_SUPER)
+			overflow_count -= super_count * super_value
+
+	for _i in range(overflow_count):
+		out.append(GameState.FUDGE_TYPE_REGULAR)
+
+	return out
+
 func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	# Moves loose fudge into the container system.
-	# Multi-value fudge converts into regular contained pieces plus regular loose
+	# Multi-value fudge converts into regular contained pieces plus typed loose
 	# overflow so the container never has to reason about non-standard node sizes.
 	if not _can_route_fudge_into_active_container(fudge_ctrl):
 		return
@@ -7019,7 +7047,10 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 		if accepted_count > 0:
 			_spawn_regular_container_fudges_from_conversion(accepted_count, intake_origin)
 		if overflow_count > 0:
-			_spawn_loose_regular_fudges_from_conversion(overflow_count, intake_origin)
+			_spawn_loose_fudge_sequence_from_conversion(
+				_build_loose_overflow_fudge_type_sequence(fudge_ctrl, overflow_count),
+				intake_origin
+			)
 
 		_sync_container_held_count()
 		_reflow_all_contained_fudges_clean_layout()
