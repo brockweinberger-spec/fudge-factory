@@ -7023,6 +7023,8 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	# Moves loose fudge into the container system.
 	# Multi-value fudge converts into regular contained pieces plus typed loose
 	# overflow so the container never has to reason about non-standard node sizes.
+	# If nothing can be accepted, the original large fudge rebounds intact rather
+	# than being decomposed purely for a full rejection.
 	if not _can_route_fudge_into_active_container(fudge_ctrl):
 		return
 
@@ -7040,6 +7042,13 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 		var remaining_capacity: int = max(0, active_container.get_capacity() - _contained_fudges.size())
 		var accepted_count: int = mini(fudge_value_in_fudges, remaining_capacity)
 		var overflow_count: int = maxi(0, fudge_value_in_fudges - accepted_count)
+
+		if accepted_count <= 0:
+			# Full rejection: keep the original Super/Mega node intact and send it
+			# back through the normal feeding-area settle flow.
+			call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
+			_request_minion_rat_overwatch_refresh()
+			return
 
 		if is_instance_valid(fudge_ctrl):
 			fudge_ctrl.queue_free()
