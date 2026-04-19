@@ -2691,6 +2691,11 @@ func _get_minion_rat_state_debug_name(state: int) -> String:
 			return "unknown"
 
 func _format_minion_trace_value(value: Variant) -> String:
+	if value is Array:
+		var parts: Array[String] = []
+		for item in value:
+			parts.append(_format_minion_trace_value(item))
+		return "[" + ", ".join(parts) + "]"
 	if value is Vector2:
 		var vec: Vector2 = value
 		return "(%.1f, %.1f)" % [vec.x, vec.y]
@@ -4699,6 +4704,8 @@ func _is_fudge_eligible_for_wild_rat_spawn(fudge_ctrl: Control) -> bool:
 		return false
 	if _feeding_in_motion.has(fudge_ctrl) and bool(_feeding_in_motion[fudge_ctrl]) == true:
 		return false
+	if not _is_control_fully_inside_feeding_area(fudge_ctrl):
+		return false
 	if _has_minion_rat_assignment_for_fudge(fudge_ctrl):
 		return false
 	if _is_fudge_claimable_by_available_minion_now(fudge_ctrl):
@@ -5569,6 +5576,8 @@ func _is_fudge_pursuable_for_wild_rat(fudge_ctrl: Control) -> bool:
 		return false
 	if _feeding_in_motion.has(fudge_ctrl) and bool(_feeding_in_motion[fudge_ctrl]) == true:
 		return false
+	if not _is_control_fully_inside_feeding_area(fudge_ctrl):
+		return false
 	return true
 
 func _is_fudge_pursuable_for_minion_rat(fudge_ctrl: Control) -> bool:
@@ -5591,6 +5600,8 @@ func _is_fudge_pursuable_for_minion_rat(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl.get_parent() != spawn_layer:
 		return false
 	if _feeding_in_motion.has(fudge_ctrl) and bool(_feeding_in_motion[fudge_ctrl]) == true:
+		return false
+	if not _is_control_fully_inside_feeding_area(fudge_ctrl):
 		return false
 	return true
 
@@ -5705,6 +5716,8 @@ func _is_resource_collectible_eligible_for_minion_rat_assignment(
 		return false
 	if not bool(resource_ctrl.call("can_collect")):
 		return false
+	if not _is_control_fully_inside_feeding_area(resource_ctrl):
+		return false
 
 	var assigned_minion_rat := _get_assigned_minion_rat_for_resource(resource_ctrl)
 	if assigned_minion_rat != null and assigned_minion_rat != requesting_minion_rat_ctrl:
@@ -5802,6 +5815,31 @@ func _remember_minion_rat_pursuit_target_pos(minion_rat_ctrl: Control, target_po
 		return
 	_minion_rat_last_pursuit_target_pos[minion_rat_ctrl] = target_pos
 
+func _set_minion_rat_pursuit_route(
+	minion_rat_ctrl: Control,
+	route: Array[Vector2],
+	target_ctrl: Control,
+	target_pos: Vector2,
+	reason: String
+) -> void:
+	# Centralizes typed-minion pursuit route updates so debug traces show the
+	# exact target and waypoint plan that the shared routing helpers produced.
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	_set_actor_route_waypoints(minion_rat_ctrl, route)
+	_remember_minion_rat_pursuit_target_pos(minion_rat_ctrl, target_pos)
+	_trace_typed_minion_rat(
+		"pursuit_route_set",
+		minion_rat_ctrl,
+		{
+			"reason": reason,
+			"target": target_ctrl,
+			"target_pos": target_pos,
+			"target_inside": _is_control_fully_inside_feeding_area(target_ctrl),
+			"route": route,
+		}
+	)
+
 func _should_refresh_wild_rat_pursuit_route(wild_rat_ctrl: Control, target_pos: Vector2) -> bool:
 	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
 		return false
@@ -5872,14 +5910,20 @@ func _is_minion_rat_in_resource_pickup_range(minion_rat_ctrl: Control, resource_
 	var resource_rect := resource_ctrl.get_global_rect()
 	return minion_rat_rect.intersects(resource_rect)
 
-func _is_minion_rat_inside_feeding_area(minion_rat_ctrl: Control) -> bool:
-	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+func _is_control_fully_inside_feeding_area(ctrl: Control) -> bool:
+	# Shared containment gate for passive targets and actors. This keeps route
+	# planning and assignment selection from chasing objects that have drifted
+	# outside the legal feeding-area union.
+	if ctrl == null or not is_instance_valid(ctrl):
 		return false
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
-		return false
+		return true
 	if feeding_guides.has_method("is_control_fully_inside_feeding_area"):
-		return bool(feeding_guides.call("is_control_fully_inside_feeding_area", minion_rat_ctrl))
-	return false
+		return bool(feeding_guides.call("is_control_fully_inside_feeding_area", ctrl))
+	return true
+
+func _is_minion_rat_inside_feeding_area(minion_rat_ctrl: Control) -> bool:
+	return _is_control_fully_inside_feeding_area(minion_rat_ctrl)
 
 func _is_fudge_carried_by_minion_rat(fudge_ctrl: Control, minion_rat_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
@@ -6556,8 +6600,13 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, assigned_resource.global_position):
 			var resource_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_resource.global_position)
-			_set_actor_route_waypoints(minion_rat_ctrl, resource_route)
-			_remember_minion_rat_pursuit_target_pos(minion_rat_ctrl, assigned_resource.global_position)
+			_set_minion_rat_pursuit_route(
+				minion_rat_ctrl,
+				resource_route,
+				assigned_resource,
+				assigned_resource.global_position,
+				"collect_resource"
+			)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 		_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 		return
@@ -6590,8 +6639,13 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, assigned_fudge.global_position):
 			var transport_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_fudge.global_position)
-			_set_actor_route_waypoints(minion_rat_ctrl, transport_route)
-			_remember_minion_rat_pursuit_target_pos(minion_rat_ctrl, assigned_fudge.global_position)
+			_set_minion_rat_pursuit_route(
+				minion_rat_ctrl,
+				transport_route,
+				assigned_fudge,
+				assigned_fudge.global_position,
+				"transport_fudge"
+			)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 		_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 		return
@@ -6650,8 +6704,13 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 			# Target moved enough that the minion rat should resume active pursuit.
 			_reset_minion_rat_eating_progress(minion_rat_ctrl)
 			var rejoin_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_fudge.global_position)
-			_set_actor_route_waypoints(minion_rat_ctrl, rejoin_route)
-			_remember_minion_rat_pursuit_target_pos(minion_rat_ctrl, assigned_fudge.global_position)
+			_set_minion_rat_pursuit_route(
+				minion_rat_ctrl,
+				rejoin_route,
+				assigned_fudge,
+				assigned_fudge.global_position,
+				"eat_rejoin"
+			)
 			_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 			_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 			return
@@ -6675,8 +6734,13 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, assigned_fudge.global_position):
 			var route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_fudge.global_position)
-			_set_actor_route_waypoints(minion_rat_ctrl, route)
-			_remember_minion_rat_pursuit_target_pos(minion_rat_ctrl, assigned_fudge.global_position)
+			_set_minion_rat_pursuit_route(
+				minion_rat_ctrl,
+				route,
+				assigned_fudge,
+				assigned_fudge.global_position,
+				"eat_fudge"
+			)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
 		_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 		return
@@ -7400,6 +7464,8 @@ func _release_fudge_from_carry_to_feeding_area(fudge_ctrl: Control) -> bool:
 	# - collect -> eat switch while still inside the feeding area
 	# - collect-mode overflow handling while still inside the feeding area
 	# - defensive recovery if carry ownership is lost unexpectedly
+	# - always re-enter through the normal settle flow so large fudge cannot be
+	#   re-registered at an unreachable carried offset
 	#
 	# Container delivery is intentionally NOT handled here. Successful delivery
 	# goes through the container-accept path instead of re-registering the fudge
@@ -7418,8 +7484,7 @@ func _release_fudge_from_carry_to_feeding_area(fudge_ctrl: Control) -> bool:
 
 	fudge_ctrl.z_index = 0
 	_reparent_keep_global(fudge_ctrl, spawn_layer)
-	_register_feeding_occupant(fudge_ctrl)
-	_on_feeding_object_placed(fudge_ctrl, "carry_release_inside")
+	call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
 	return true
 
 func _update_single_carried_fudge_position(fudge_ctrl: Control) -> void:
