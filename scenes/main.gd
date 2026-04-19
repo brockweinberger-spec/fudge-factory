@@ -7256,7 +7256,7 @@ func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], 
 			continue
 
 		var col: int = i % columns
-		var row: int = i / columns
+		var row: int = floori(float(i) / float(columns))
 		var offset := Vector2(float(col) * (spacing_size.x * 0.35), float(row) * (spacing_size.y * 0.20))
 		drag_layer.add_child(loose_fudge_ctrl)
 		loose_fudge_ctrl.global_position = spawn_pos + offset
@@ -7274,7 +7274,7 @@ func _build_loose_overflow_fudge_type_sequence(source_fudge_ctrl: Control, overf
 	if source_type_id == GameState.FUDGE_TYPE_MEGA:
 		var super_value: int = GameState.get_super_fudge_value_in_fudges()
 		if super_value > 1:
-			var super_count: int = overflow_count / super_value
+			var super_count: int = floori(float(overflow_count) / float(super_value))
 			for _i in range(super_count):
 				out.append(GameState.FUDGE_TYPE_SUPER)
 			overflow_count -= super_count * super_value
