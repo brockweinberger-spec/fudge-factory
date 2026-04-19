@@ -5722,26 +5722,15 @@ func _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl: Control) -> 
 		return Vector2.ZERO
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
 		return minion_rat_ctrl.global_position
-	var rat_size := _get_minion_rat_size(minion_rat_ctrl)
-	var return_target := minion_rat_ctrl.global_position
 
 	if feeding_guides.has_method("nearest_valid_pos_for_size_global"):
-		return_target = feeding_guides.call(
+		return feeding_guides.call(
 			"nearest_valid_pos_for_size_global",
 			minion_rat_ctrl.global_position,
-			rat_size
+			_get_minion_rat_size(minion_rat_ctrl)
 		)
 
-	# Larger minion variants can end up partly inside the container zone after a
-	# delivery. If the nearest-valid query collapses back to the current invalid
-	# position, fall back to a known-good random feeding-area position so the rat
-	# can break out of the pursue loop and resume normal jobs.
-	if return_target.distance_to(minion_rat_ctrl.global_position) <= 0.001:
-		var fallback_target := _get_random_feeding_pos_for_actor(minion_rat_ctrl, rat_size)
-		if fallback_target.distance_to(minion_rat_ctrl.global_position) > 0.001:
-			return fallback_target
-
-	return return_target
+	return minion_rat_ctrl.global_position
 	
 func _can_minion_rat_collect_into_active_container_now() -> bool:
 	# Planning-time guard for minion transport assignment.
