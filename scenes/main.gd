@@ -5907,15 +5907,42 @@ func _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl: Control) -> 
 		return Vector2.ZERO
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
 		return minion_rat_ctrl.global_position
+	var current_pos: Vector2 = minion_rat_ctrl.global_position
+	var rat_size: Vector2 = _get_minion_rat_size(minion_rat_ctrl)
+	var nearest_target := current_pos
 
 	if feeding_guides.has_method("nearest_valid_pos_for_size_global"):
-		return feeding_guides.call(
+		nearest_target = feeding_guides.call(
 			"nearest_valid_pos_for_size_global",
-			minion_rat_ctrl.global_position,
-			_get_minion_rat_size(minion_rat_ctrl)
+			current_pos,
+			rat_size
 		)
+		if nearest_target.distance_to(current_pos) > 0.1 or _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
+			return nearest_target
 
-	return minion_rat_ctrl.global_position
+	# If the generic clamp says "stay where you are" while the rat is still
+	# considered outside, force a legal edge-anchor re-entry target instead.
+	if feeding_guides.has_method("get_nearest_edge_exit_data_for_size_global"):
+		var entry_data: Dictionary = feeding_guides.call(
+			"get_nearest_edge_exit_data_for_size_global",
+			current_pos,
+			rat_size,
+			0.0
+		)
+		var edge_inside: Vector2 = entry_data.get("inside_pos", nearest_target)
+		if edge_inside.distance_to(current_pos) > 0.1:
+			_trace_typed_minion_rat(
+				"return_route_fallback",
+				minion_rat_ctrl,
+				{
+					"nearest_target": nearest_target,
+					"fallback_target": edge_inside,
+					"side": entry_data.get("side", ""),
+				}
+			)
+			return edge_inside
+
+	return nearest_target
 	
 func _can_minion_rat_collect_into_active_container_now() -> bool:
 	# Planning-time guard for minion transport assignment.
