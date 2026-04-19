@@ -6703,8 +6703,8 @@ func _count_active_fudge_for_cap() -> int:
 		if ctrl.has_method("is_carried"):
 			count += 1
 
-	for ctrl in _carried_fudges:
-		if ctrl != null and is_instance_valid(ctrl):
+	for carried_ref in _carried_fudges:
+		if carried_ref != null and is_instance_valid(carried_ref):
 			count += 1
 
 	# Player-held drags AND mid-settle freshly-spawned fudges both live under
@@ -7059,8 +7059,12 @@ func _is_fudge_carried(fudge_ctrl: Control) -> bool:
 
 func _prune_invalid_carried_fudges() -> void:
 	for i in range(_carried_fudges.size() - 1, -1, -1):
-		var fudge_ctrl := _carried_fudges[i] as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		var fudge_ref: Variant = _carried_fudges[i]
+		if fudge_ref == null or not is_instance_valid(fudge_ref):
+			_carried_fudges.remove_at(i)
+			continue
+		var fudge_ctrl := fudge_ref as Control
+		if fudge_ctrl == null:
 			_carried_fudges.remove_at(i)
 			continue
 		if not _is_fudge_carried(fudge_ctrl):
@@ -7158,8 +7162,12 @@ func _update_carried_fudge_follow_runtime() -> void:
 	_prune_invalid_carried_fudges()
 
 	for i in range(_carried_fudges.size() - 1, -1, -1):
-		var fudge_ctrl := _carried_fudges[i] as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		var fudge_ref: Variant = _carried_fudges[i]
+		if fudge_ref == null or not is_instance_valid(fudge_ref):
+			_carried_fudges.remove_at(i)
+			continue
+		var fudge_ctrl := fudge_ref as Control
+		if fudge_ctrl == null:
 			_carried_fudges.remove_at(i)
 			continue
 		if not _is_fudge_carried(fudge_ctrl):
@@ -7297,6 +7305,9 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	_unregister_feeding_occupant(fudge_ctrl)
 	_feeding_in_motion.erase(fudge_ctrl)
 	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
+	var carried_idx := _carried_fudges.find(fudge_ctrl)
+	if carried_idx != -1:
+		_carried_fudges.remove_at(carried_idx)
 
 	if _is_multi_value_fudge(fudge_ctrl):
 		var remaining_capacity: int = max(0, active_container.get_capacity() - _contained_fudges.size())
