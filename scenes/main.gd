@@ -5618,6 +5618,8 @@ func _is_fudge_available_for_minion_rat_assignment(fudge_ctrl: Control, requesti
 	var assigned_minion_rat := _get_assigned_minion_rat_for_fudge(fudge_ctrl)
 	if assigned_minion_rat != null and assigned_minion_rat != requesting_minion_rat_ctrl:
 		return false
+	if requesting_minion_rat_ctrl != null and not _can_minion_rat_reach_target_control(requesting_minion_rat_ctrl, fudge_ctrl):
+		return false
 	return true
 
 func _is_minion_rat_available_for_new_fudge_claim(minion_rat_ctrl: Control) -> bool:
@@ -5718,6 +5720,8 @@ func _is_resource_collectible_eligible_for_minion_rat_assignment(
 		return false
 	if not _is_control_fully_inside_feeding_area(resource_ctrl):
 		return false
+	if requesting_minion_rat_ctrl != null and not _can_minion_rat_reach_target_control(requesting_minion_rat_ctrl, resource_ctrl):
+		return false
 
 	var assigned_minion_rat := _get_assigned_minion_rat_for_resource(resource_ctrl)
 	if assigned_minion_rat != null and assigned_minion_rat != requesting_minion_rat_ctrl:
@@ -5805,6 +5809,117 @@ func _build_wild_rat_route_to_pos(wild_rat_ctrl: Control, target_pos: Vector2) -
 func _build_minion_rat_route_to_pos(minion_rat_ctrl: Control, target_pos: Vector2) -> Array[Vector2]:
 	return _build_actor_route_to_pos(minion_rat_ctrl, target_pos, _get_minion_rat_size(minion_rat_ctrl))
 
+func _get_rect_overlap_strict(a: Rect2, b: Rect2) -> Rect2:
+	var min_x: float = maxf(a.position.x, b.position.x)
+	var min_y: float = maxf(a.position.y, b.position.y)
+	var max_x: float = minf(a.position.x + a.size.x, b.position.x + b.size.x)
+	var max_y: float = minf(a.position.y + a.size.y, b.position.y + b.size.y)
+	return Rect2(
+		Vector2(min_x, min_y),
+		Vector2(maxf(0.0, max_x - min_x), maxf(0.0, max_y - min_y))
+	)
+
+func _get_actor_overlap_target_info(
+	preferred_from_pos: Vector2,
+	actor_size: Vector2,
+	target_rect: Rect2
+) -> Dictionary:
+	# Finds the nearest legal actor top-left position that still intersects the
+	# target rect. Larger rats use this so they only claim passive objects they
+	# can actually reach without leaving the feeding area.
+	var fallback_target: Vector2 = preferred_from_pos
+	if feeding_guides == null or not is_instance_valid(feeding_guides):
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+	if not feeding_guides.has_method("get_allowed_top_left_rects_global"):
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+
+	var allowed_any: Array = feeding_guides.call("get_allowed_top_left_rects_global", actor_size)
+	if allowed_any.is_empty():
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+
+	const INTERACTION_EPSILON: float = 0.001
+	var overlap_domain := Rect2(
+		Vector2(
+			target_rect.position.x - actor_size.x + INTERACTION_EPSILON,
+			target_rect.position.y - actor_size.y + INTERACTION_EPSILON
+		),
+		Vector2(
+			maxf(0.0, actor_size.x + target_rect.size.x - INTERACTION_EPSILON * 2.0),
+			maxf(0.0, actor_size.y + target_rect.size.y - INTERACTION_EPSILON * 2.0)
+		)
+	)
+
+	var best_target: Vector2 = fallback_target
+	var best_dist_sq: float = INF
+	for rect_any in allowed_any:
+		if not (rect_any is Rect2):
+			continue
+		var allowed_rect: Rect2 = rect_any
+		var reachable_rect := _get_rect_overlap_strict(allowed_rect, overlap_domain)
+		if reachable_rect.size.x <= 0.0 or reachable_rect.size.y <= 0.0:
+			continue
+
+		var candidate := Vector2(
+			clampf(
+				preferred_from_pos.x,
+				reachable_rect.position.x,
+				reachable_rect.position.x + reachable_rect.size.x
+			),
+			clampf(
+				preferred_from_pos.y,
+				reachable_rect.position.y,
+				reachable_rect.position.y + reachable_rect.size.y
+			)
+		)
+		var dist_sq: float = preferred_from_pos.distance_squared_to(candidate)
+		if dist_sq < best_dist_sq:
+			best_dist_sq = dist_sq
+			best_target = candidate
+
+	if best_dist_sq == INF:
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+
+	return {
+		"reachable": true,
+		"target_pos": best_target,
+	}
+
+func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return {
+			"reachable": false,
+			"target_pos": Vector2.ZERO,
+		}
+	if target_ctrl == null or not is_instance_valid(target_ctrl):
+		return {
+			"reachable": false,
+			"target_pos": minion_rat_ctrl.global_position,
+		}
+	return _get_actor_overlap_target_info(
+		minion_rat_ctrl.global_position,
+		_get_minion_rat_size(minion_rat_ctrl),
+		target_ctrl.get_global_rect()
+	)
+
+func _can_minion_rat_reach_target_control(minion_rat_ctrl: Control, target_ctrl: Control) -> bool:
+	return bool(_get_minion_rat_interaction_target_info(minion_rat_ctrl, target_ctrl).get("reachable", false))
+
+func _get_minion_rat_interaction_target_pos(minion_rat_ctrl: Control, target_ctrl: Control) -> Vector2:
+	var info := _get_minion_rat_interaction_target_info(minion_rat_ctrl, target_ctrl)
+	return Vector2(info.get("target_pos", minion_rat_ctrl.global_position))
+
 func _remember_wild_rat_pursuit_target_pos(wild_rat_ctrl: Control, target_pos: Vector2) -> void:
 	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
 		return
@@ -5835,6 +5950,7 @@ func _set_minion_rat_pursuit_route(
 			"reason": reason,
 			"target": target_ctrl,
 			"target_pos": target_pos,
+			"target_world_pos": target_ctrl.global_position if target_ctrl != null and is_instance_valid(target_ctrl) else target_pos,
 			"target_inside": _is_control_fully_inside_feeding_area(target_ctrl),
 			"route": route,
 		}
@@ -6598,13 +6714,14 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 		_reset_minion_rat_eating_progress(minion_rat_ctrl)
 
-		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, assigned_resource.global_position):
-			var resource_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_resource.global_position)
+		var resource_target_pos := _get_minion_rat_interaction_target_pos(minion_rat_ctrl, assigned_resource)
+		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, resource_target_pos):
+			var resource_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, resource_target_pos)
 			_set_minion_rat_pursuit_route(
 				minion_rat_ctrl,
 				resource_route,
 				assigned_resource,
-				assigned_resource.global_position,
+				resource_target_pos,
 				"collect_resource"
 			)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
@@ -6616,9 +6733,9 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 			_continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl, assigned_fudge, delta)
 			return
 
-		if not _is_fudge_pursuable_for_minion_rat(assigned_fudge):
+		if not _is_fudge_available_for_minion_rat_assignment(assigned_fudge, minion_rat_ctrl):
 			# Player pickup / drag-start makes this loose fudge temporarily
-			# non-pursuable. For transport jobs we do NOT want to keep a stale
+			# unavailable. For transport jobs we do NOT want to keep a stale
 			# assignment, because that blocks overwatch from selecting a new best
 			# target and can leave the rat appearing to "wander" with no route.
 			_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
@@ -6637,13 +6754,14 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 					minion_rat_ctrl.call("clear_route_waypoints")
 			return
 
-		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, assigned_fudge.global_position):
-			var transport_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_fudge.global_position)
+		var transport_target_pos := _get_minion_rat_interaction_target_pos(minion_rat_ctrl, assigned_fudge)
+		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, transport_target_pos):
+			var transport_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, transport_target_pos)
 			_set_minion_rat_pursuit_route(
 				minion_rat_ctrl,
 				transport_route,
 				assigned_fudge,
-				assigned_fudge.global_position,
+				transport_target_pos,
 				"transport_fudge"
 			)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
@@ -6686,9 +6804,9 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 		assigned_fudge = candidate_fudge
 
 	if state == MINION_RAT_STATE_EATING:
-		if not _is_fudge_pursuable_for_minion_rat(assigned_fudge):
+		if not _is_fudge_available_for_minion_rat_assignment(assigned_fudge, minion_rat_ctrl):
 			# Player pickup / drag-start makes this loose fudge temporarily
-			# non-pursuable. For eat jobs we also want to clear the stale
+			# unavailable. For eat jobs we also want to clear the stale
 			# assignment immediately so overwatch can pick a new best target
 			# instead of leaving the rat stuck on a no-longer-actionable fudge.
 			_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
@@ -6702,13 +6820,22 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 		if not _is_minion_rat_in_eating_range(minion_rat_ctrl, assigned_fudge):
 			# Target moved enough that the minion rat should resume active pursuit.
+			if not _is_fudge_available_for_minion_rat_assignment(assigned_fudge, minion_rat_ctrl):
+				_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
+				_clear_minion_rat_job(minion_rat_ctrl)
+				_reset_minion_rat_eating_progress(minion_rat_ctrl)
+				if not _assign_best_available_target_to_minion_rat(minion_rat_ctrl):
+					if _get_minion_rat_state(minion_rat_ctrl) != MINION_RAT_STATE_WANDERING:
+						_choose_new_minion_rat_wander_route(minion_rat_ctrl)
+				return
 			_reset_minion_rat_eating_progress(minion_rat_ctrl)
-			var rejoin_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_fudge.global_position)
+			var rejoin_target_pos := _get_minion_rat_interaction_target_pos(minion_rat_ctrl, assigned_fudge)
+			var rejoin_route := _build_minion_rat_route_to_pos(minion_rat_ctrl, rejoin_target_pos)
 			_set_minion_rat_pursuit_route(
 				minion_rat_ctrl,
 				rejoin_route,
 				assigned_fudge,
-				assigned_fudge.global_position,
+				rejoin_target_pos,
 				"eat_rejoin"
 			)
 			_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
@@ -6732,13 +6859,14 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 				_start_minion_rat_eating(minion_rat_ctrl)
 			return
 
-		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, assigned_fudge.global_position):
-			var route := _build_minion_rat_route_to_pos(minion_rat_ctrl, assigned_fudge.global_position)
+		var eat_target_pos := _get_minion_rat_interaction_target_pos(minion_rat_ctrl, assigned_fudge)
+		if _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl, eat_target_pos):
+			var route := _build_minion_rat_route_to_pos(minion_rat_ctrl, eat_target_pos)
 			_set_minion_rat_pursuit_route(
 				minion_rat_ctrl,
 				route,
 				assigned_fudge,
-				assigned_fudge.global_position,
+				eat_target_pos,
 				"eat_fudge"
 			)
 		_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_PURSUING)
