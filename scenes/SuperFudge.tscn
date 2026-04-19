@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://scenes/fudge.gd" id="1_3o83f"]
 
 [node name="SuperFudge" type="ColorRect"]
-offset_right = 134.4
-offset_bottom = 67.2
+offset_right = 115.2
+offset_bottom = 57.6
 color = Color(0.627451, 0.360784, 0.145098, 1)
 script = ExtResource("1_3o83f")
 fudge_type_id = "super"
