@@ -19,7 +19,7 @@ var _drag_offset: Vector2 = Vector2.ZERO
 var _is_contained: bool = false
 var _is_carried: bool = false
 var _carrier: Control = null
-var _carry_offset_local: Vector2 = Vector2.ZERO
+var _carry_anchor_offset: Vector2 = Vector2.ZERO
 
 # Drag gating: require a short hold (and/or small movement) before we "pick up"
 const HOLD_TO_DRAG_SECONDS: float = 0.18
@@ -100,7 +100,7 @@ func mark_as_contained() -> void:
 	_is_contained = true
 	_is_carried = false
 	_carrier = null
-	_carry_offset_local = Vector2.ZERO
+	_carry_anchor_offset = Vector2.ZERO
 	_pending_drag = false
 	_is_dragging = false
 	set_process(false)
@@ -123,16 +123,16 @@ func release_from_container_to_feeding_area() -> void:
 # While carried:
 # - player drag input is disabled
 # - the current carrier reference is stored
-# - the captured local carry offset is stored for later positioning
+# - the captured carry-anchor offset is stored for later positioning
 # - Main will treat this fudge as non-landed world state
 #   (not a normal feeding-area occupant, not a passive self-bounce target)
 # - the fudge may later either:
 #   - be released back into the feeding area, or
 #   - be accepted into the active container
-func mark_as_carried(carrier: Control, carry_offset_local: Vector2) -> void:
+func mark_as_carried(carrier: Control, carry_anchor_offset: Vector2) -> void:
 	_is_carried = true
 	_carrier = carrier
-	_carry_offset_local = carry_offset_local
+	_carry_anchor_offset = carry_anchor_offset
 	_pending_drag = false
 	_is_dragging = false
 	set_process(false)
@@ -143,7 +143,7 @@ func mark_as_carried(carrier: Control, carry_offset_local: Vector2) -> void:
 func release_from_carrier() -> void:
 	_is_carried = false
 	_carrier = null
-	_carry_offset_local = Vector2.ZERO
+	_carry_anchor_offset = Vector2.ZERO
 	_pending_drag = false
 	_is_dragging = false
 	set_process(false)
@@ -159,8 +159,8 @@ func is_carried() -> bool:
 func get_carrier() -> Control:
 	return _carrier
 
-func get_carry_offset_local() -> Vector2:
-	return _carry_offset_local
+func get_carry_anchor_offset() -> Vector2:
+	return _carry_anchor_offset
 
 func get_fudge_type_id() -> String:
 	# Exposes the authored runtime fudge category so gameplay systems can branch

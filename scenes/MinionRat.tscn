@@ -7,7 +7,7 @@ clip_contents = true
 offset_right = 72.0
 offset_bottom = 36.0
 mouse_filter = 2
-color = Color(0.5019608, 0.5019608, 0.5019608, 0)
+color = Color(0.5019608, 0.78039217, 0.5019608, 0.78431374)
 script = ExtResource("1_u0no7")
 
 [node name="BodySprite" type="TextureRect" parent="." unique_id=257527327]

@@ -33,6 +33,10 @@ enum MinionRatState {
 	EXITING,
 }
 
+@export var standard_mouth_anchor_left_px: Vector2 = Vector2(7.0, 19.0)
+@export var mutant_mouth_anchor_left_px: Vector2 = Vector2(6.0, 23.0)
+@export var king_mouth_anchor_left_px: Vector2 = Vector2(11.0, 71.0)
+
 @onready var body_sprite: TextureRect = $BodySprite
 @onready var state_label: Label = $StateLabel
 
@@ -141,6 +145,23 @@ func update_facing_from_motion(motion: Vector2) -> void:
 		return
 	_is_facing_left = should_face_left
 	_apply_visual_facing()
+
+func is_facing_left() -> bool:
+	return _is_facing_left
+
+func get_mouth_anchor_local_for_facing(face_left: bool) -> Vector2:
+	# Mouth anchors are authored for left-facing art and mirrored for right-facing
+	# movement so eat/carry interactions stay attached to the visible snout.
+	var mouth_anchor: Vector2 = _get_mouth_anchor_left_for_current_subtype()
+	if face_left:
+		return mouth_anchor
+	return Vector2(size.x - mouth_anchor.x, mouth_anchor.y)
+
+func get_mouth_anchor_global_for_facing(face_left: bool) -> Vector2:
+	return global_position + get_mouth_anchor_local_for_facing(face_left)
+
+func get_mouth_anchor_global() -> Vector2:
+	return get_mouth_anchor_global_for_facing(_is_facing_left)
 
 func assign_fudge(fudge: Control) -> void:
 	if _assigned_fudge == fudge:
@@ -277,6 +298,15 @@ func _get_texture_for_visual_subtype(subtype_id: String) -> Texture2D:
 	if texture_path == "":
 		return null
 	return load(texture_path) as Texture2D
+
+func _get_mouth_anchor_left_for_current_subtype() -> Vector2:
+	match _visual_subtype_id:
+		SPRITE_SUBTYPE_MUTANT:
+			return mutant_mouth_anchor_left_px
+		SPRITE_SUBTYPE_KING:
+			return king_mouth_anchor_left_px
+		_:
+			return standard_mouth_anchor_left_px
 
 func _get_minion_rat_sprite_paths_by_subtype() -> Dictionary:
 	# Auto-discovers minion sprite files so art can be swapped in the asset

@@ -5906,6 +5906,111 @@ func _get_actor_overlap_target_info(
 		"target_pos": best_target,
 	}
 
+func _get_actor_anchor_point_target_info(
+	preferred_from_pos: Vector2,
+	actor_size: Vector2,
+	anchor_local: Vector2,
+	target_rect: Rect2
+) -> Dictionary:
+	# Finds the nearest legal actor top-left position that places one authored
+	# anchor point inside the target rect. Minion rats use this to line up their
+	# visible mouth with fudge instead of relying on whole-rect overlap.
+	var fallback_target: Vector2 = preferred_from_pos
+	if feeding_guides == null or not is_instance_valid(feeding_guides):
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+	if not feeding_guides.has_method("get_allowed_top_left_rects_global"):
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+
+	var allowed_any: Array = feeding_guides.call("get_allowed_top_left_rects_global", actor_size)
+	if allowed_any.is_empty():
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+
+	const INTERACTION_MARGIN_PX: float = 2.0
+	var usable_target_rect: Rect2 = target_rect.grow(-INTERACTION_MARGIN_PX)
+	if usable_target_rect.size.x <= 0.0 or usable_target_rect.size.y <= 0.0:
+		usable_target_rect = target_rect
+
+	var anchor_domain := Rect2(usable_target_rect.position - anchor_local, usable_target_rect.size)
+	var best_target: Vector2 = fallback_target
+	var best_dist_sq: float = INF
+	for rect_any in allowed_any:
+		if not (rect_any is Rect2):
+			continue
+		var allowed_rect: Rect2 = rect_any
+		var reachable_rect := _get_rect_overlap_strict(allowed_rect, anchor_domain)
+		if reachable_rect.size.x <= 0.0 or reachable_rect.size.y <= 0.0:
+			continue
+
+		var candidate := Vector2(
+			clampf(
+				preferred_from_pos.x,
+				reachable_rect.position.x,
+				reachable_rect.position.x + reachable_rect.size.x
+			),
+			clampf(
+				preferred_from_pos.y,
+				reachable_rect.position.y,
+				reachable_rect.position.y + reachable_rect.size.y
+			)
+		)
+		var dist_sq: float = preferred_from_pos.distance_squared_to(candidate)
+		if dist_sq < best_dist_sq:
+			best_dist_sq = dist_sq
+			best_target = candidate
+
+	if best_dist_sq == INF:
+		return {
+			"reachable": false,
+			"target_pos": fallback_target,
+		}
+
+	return {
+		"reachable": true,
+		"target_pos": best_target,
+	}
+
+func _is_minion_rat_target_fudge(target_ctrl: Control) -> bool:
+	return target_ctrl != null and is_instance_valid(target_ctrl) and target_ctrl.has_method("get_fudge_type_id")
+
+func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ctrl: Control) -> bool:
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return true
+	if target_ctrl == null or not is_instance_valid(target_ctrl):
+		if minion_rat_ctrl.has_method("is_facing_left"):
+			return bool(minion_rat_ctrl.call("is_facing_left"))
+		return true
+
+	var target_center_x: float = target_ctrl.get_global_rect().get_center().x
+	var rat_center_x: float = minion_rat_ctrl.get_global_rect().get_center().x
+	if absf(target_center_x - rat_center_x) <= 0.001 and minion_rat_ctrl.has_method("is_facing_left"):
+		return bool(minion_rat_ctrl.call("is_facing_left"))
+	return target_center_x < rat_center_x
+
+func _get_minion_rat_mouth_anchor_global(minion_rat_ctrl: Control, face_left_override: Variant = null) -> Vector2:
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return Vector2.ZERO
+	if face_left_override != null and minion_rat_ctrl.has_method("get_mouth_anchor_global_for_facing"):
+		return Vector2(minion_rat_ctrl.call("get_mouth_anchor_global_for_facing", bool(face_left_override)))
+	if minion_rat_ctrl.has_method("get_mouth_anchor_global"):
+		return Vector2(minion_rat_ctrl.call("get_mouth_anchor_global"))
+	return minion_rat_ctrl.global_position
+
+func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
+	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
+		return Vector2.ZERO
+	if carrier_ctrl.has_method("get_mouth_anchor_global"):
+		return Vector2(carrier_ctrl.call("get_mouth_anchor_global"))
+	return carrier_ctrl.global_position
+
 func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return {
@@ -5917,6 +6022,15 @@ func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ct
 			"reachable": false,
 			"target_pos": minion_rat_ctrl.global_position,
 		}
+	if _is_minion_rat_target_fudge(target_ctrl) and minion_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
+		var face_left: bool = _should_minion_rat_face_left_for_target(minion_rat_ctrl, target_ctrl)
+		var mouth_anchor_local: Vector2 = minion_rat_ctrl.call("get_mouth_anchor_local_for_facing", face_left)
+		return _get_actor_anchor_point_target_info(
+			minion_rat_ctrl.global_position,
+			_get_minion_rat_size(minion_rat_ctrl),
+			mouth_anchor_local,
+			target_ctrl.get_global_rect()
+		)
 	return _get_actor_overlap_target_info(
 		minion_rat_ctrl.global_position,
 		_get_minion_rat_size(minion_rat_ctrl),
@@ -6022,8 +6136,13 @@ func _is_minion_rat_in_eating_range(minion_rat_ctrl: Control, fudge_ctrl: Contro
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 
-	var minion_rat_rect := minion_rat_ctrl.get_global_rect()
 	var fudge_rect := fudge_ctrl.get_global_rect()
+	if minion_rat_ctrl.has_method("get_mouth_anchor_global"):
+		const MOUTH_INTERACTION_PADDING_PX: float = 2.0
+		var mouth_anchor: Vector2 = _get_minion_rat_mouth_anchor_global(minion_rat_ctrl)
+		return fudge_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
+
+	var minion_rat_rect := minion_rat_ctrl.get_global_rect()
 	return minion_rat_rect.intersects(fudge_rect)
 
 func _is_minion_rat_in_resource_pickup_range(minion_rat_ctrl: Control, resource_ctrl: Control) -> bool:
@@ -6758,8 +6877,10 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 			return
 
 		if _is_minion_rat_in_eating_range(minion_rat_ctrl, assigned_fudge):
-			var carry_offset_local: Vector2 = assigned_fudge.global_position - minion_rat_ctrl.global_position
-			if _begin_fudge_carry(assigned_fudge, minion_rat_ctrl, carry_offset_local):
+			var carry_anchor_offset: Vector2 = (
+				assigned_fudge.global_position - _get_fudge_carry_anchor_global(minion_rat_ctrl)
+			)
+			if _begin_fudge_carry(assigned_fudge, minion_rat_ctrl, carry_anchor_offset):
 				if minion_rat_ctrl.has_method("clear_route_waypoints"):
 					minion_rat_ctrl.call("clear_route_waypoints")
 			return
@@ -7553,7 +7674,7 @@ func _prune_invalid_carried_fudges() -> void:
 		if not _is_fudge_carried(fudge_ctrl):
 			_carried_fudges.remove_at(i)
 
-func _begin_fudge_carry(fudge_ctrl: Control, carrier_ctrl: Control, carry_offset_local: Vector2) -> bool:
+func _begin_fudge_carry(fudge_ctrl: Control, carrier_ctrl: Control, carry_anchor_offset: Vector2) -> bool:
 	# Converts a loose feeding-area fudge into carried state.
 	#
 	# Responsibilities:
@@ -7577,7 +7698,7 @@ func _begin_fudge_carry(fudge_ctrl: Control, carrier_ctrl: Control, carry_offset
 	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
 
 	if fudge_ctrl.has_method("mark_as_carried"):
-		fudge_ctrl.call("mark_as_carried", carrier_ctrl, carry_offset_local)
+		fudge_ctrl.call("mark_as_carried", carrier_ctrl, carry_anchor_offset)
 
 	var target_parent: Control = carry_layer
 	if target_parent == null or not is_instance_valid(target_parent):
@@ -7632,15 +7753,15 @@ func _update_single_carried_fudge_position(fudge_ctrl: Control) -> void:
 		return
 	if not fudge_ctrl.has_method("get_carrier"):
 		return
-	if not fudge_ctrl.has_method("get_carry_offset_local"):
+	if not fudge_ctrl.has_method("get_carry_anchor_offset"):
 		return
 
 	var carrier_ctrl := fudge_ctrl.call("get_carrier") as Control
 	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
 		return
 
-	var carry_offset_local: Vector2 = fudge_ctrl.call("get_carry_offset_local")
-	fudge_ctrl.global_position = carrier_ctrl.global_position + carry_offset_local
+	var carry_anchor_offset: Vector2 = fudge_ctrl.call("get_carry_anchor_offset")
+	fudge_ctrl.global_position = _get_fudge_carry_anchor_global(carrier_ctrl) + carry_anchor_offset
 
 func _update_carried_fudge_follow_runtime() -> void:
 	_prune_invalid_carried_fudges()
