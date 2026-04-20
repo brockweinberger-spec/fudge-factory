@@ -149,6 +149,12 @@ func update_facing_from_motion(motion: Vector2) -> void:
 func is_facing_left() -> bool:
 	return _is_facing_left
 
+func set_facing_left(face_left: bool) -> void:
+	if _is_facing_left == face_left:
+		return
+	_is_facing_left = face_left
+	_apply_visual_facing()
+
 func get_mouth_anchor_local_for_facing(face_left: bool) -> Vector2:
 	# Mouth anchors are authored for left-facing art and mirrored for right-facing
 	# movement so eat/carry interactions stay attached to the visible snout.

@@ -6011,6 +6011,16 @@ func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
 		return Vector2(carrier_ctrl.call("get_mouth_anchor_global"))
 	return carrier_ctrl.global_position
 
+func _align_minion_rat_facing_for_fudge_target(minion_rat_ctrl: Control, fudge_ctrl: Control) -> void:
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return
+	if not _is_minion_rat_target_fudge(fudge_ctrl):
+		return
+	if minion_rat_ctrl.has_method("set_facing_left"):
+		minion_rat_ctrl.call("set_facing_left", _should_minion_rat_face_left_for_target(minion_rat_ctrl, fudge_ctrl))
+
 func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return {
@@ -6139,7 +6149,10 @@ func _is_minion_rat_in_eating_range(minion_rat_ctrl: Control, fudge_ctrl: Contro
 	var fudge_rect := fudge_ctrl.get_global_rect()
 	if minion_rat_ctrl.has_method("get_mouth_anchor_global"):
 		const MOUTH_INTERACTION_PADDING_PX: float = 2.0
-		var mouth_anchor: Vector2 = _get_minion_rat_mouth_anchor_global(minion_rat_ctrl)
+		var mouth_anchor: Vector2 = _get_minion_rat_mouth_anchor_global(
+			minion_rat_ctrl,
+			_should_minion_rat_face_left_for_target(minion_rat_ctrl, fudge_ctrl)
+		)
 		return fudge_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
 
 	var minion_rat_rect := minion_rat_ctrl.get_global_rect()
@@ -6877,6 +6890,7 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 			return
 
 		if _is_minion_rat_in_eating_range(minion_rat_ctrl, assigned_fudge):
+			_align_minion_rat_facing_for_fudge_target(minion_rat_ctrl, assigned_fudge)
 			var carry_anchor_offset: Vector2 = (
 				assigned_fudge.global_position - _get_fudge_carry_anchor_global(minion_rat_ctrl)
 			)
@@ -6986,6 +7000,7 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 	if _is_fudge_available_for_minion_rat_assignment(assigned_fudge, minion_rat_ctrl):
 		if _is_minion_rat_in_eating_range(minion_rat_ctrl, assigned_fudge):
+			_align_minion_rat_facing_for_fudge_target(minion_rat_ctrl, assigned_fudge)
 			if _get_minion_rat_state(minion_rat_ctrl) != MINION_RAT_STATE_EATING:
 				_start_minion_rat_eating(minion_rat_ctrl)
 			return
