@@ -49,6 +49,7 @@ var _wander_pause_remaining_seconds: float = 0.0
 var _job_display_name: String = ""
 var _display_title: String = "MINION RAT"
 var _visual_subtype_id: String = SPRITE_SUBTYPE_STANDARD
+var _is_facing_left: bool = true
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -129,6 +130,17 @@ func set_visual_subtype(subtype_id: String) -> void:
 		return
 	_visual_subtype_id = normalized_subtype
 	_apply_visual_subtype()
+
+func update_facing_from_motion(motion: Vector2) -> void:
+	# Keeps the rat sprite looking in its current travel direction while
+	# preserving the last meaningful horizontal facing during vertical/idling.
+	if absf(motion.x) <= 0.001:
+		return
+	var should_face_left: bool = motion.x < 0.0
+	if _is_facing_left == should_face_left:
+		return
+	_is_facing_left = should_face_left
+	_apply_visual_facing()
 
 func assign_fudge(fudge: Control) -> void:
 	if _assigned_fudge == fudge:
@@ -248,7 +260,14 @@ func _apply_visual_subtype() -> void:
 		return
 	var sprite_texture: Texture2D = _get_texture_for_visual_subtype(_visual_subtype_id)
 	body_sprite.texture = sprite_texture
+	_apply_visual_facing()
 	color = Color(0.5019608, 0.5019608, 0.5019608, 1.0 if sprite_texture == null else 0.0)
+
+func _apply_visual_facing() -> void:
+	if body_sprite == null or not is_instance_valid(body_sprite):
+		return
+	# Current rat art faces left by default, so only rightward travel needs a flip.
+	body_sprite.flip_h = not _is_facing_left
 
 func _get_texture_for_visual_subtype(subtype_id: String) -> Texture2D:
 	var sprite_paths: Dictionary = _get_minion_rat_sprite_paths_by_subtype()

@@ -5425,12 +5425,17 @@ func _advance_actor_along_route(
 			continue
 
 		if dist <= remaining_distance:
+			if actor_ctrl.has_method("update_facing_from_motion"):
+				actor_ctrl.call("update_facing_from_motion", to_waypoint)
 			actor_ctrl.global_position = waypoint
 			actor_ctrl.call("pop_route_waypoint")
 			remaining_distance -= dist
 			continue
 
-		actor_ctrl.global_position += to_waypoint.normalized() * remaining_distance
+		var movement_delta: Vector2 = to_waypoint.normalized() * remaining_distance
+		if actor_ctrl.has_method("update_facing_from_motion"):
+			actor_ctrl.call("update_facing_from_motion", movement_delta)
+		actor_ctrl.global_position += movement_delta
 		remaining_distance = 0.0
 
 	return not _actor_has_route_waypoints(actor_ctrl)
