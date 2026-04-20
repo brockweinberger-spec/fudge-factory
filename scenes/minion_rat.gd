@@ -3,6 +3,12 @@ extends ColorRect
 signal state_changed(minion_rat: Control, old_state: int, new_state: int)
 signal assigned_fudge_changed(minion_rat: Control, fudge: Control)
 
+const SPRITE_SUBTYPE_STANDARD: String = "standard"
+const SPRITE_SUBTYPE_MUTANT: String = "mutant"
+const SPRITE_SUBTYPE_KING: String = "king"
+const MINION_RAT_SPRITE_DIR: String = "res://assets/minion_rats"
+const MINION_RAT_SPRITE_EXTENSIONS: PackedStringArray = ["png", "webp", "jpg", "jpeg"]
+
 # MinionRat owns only its local actor state:
 # - current state enum
 # - currently assigned fudge reference
@@ -27,6 +33,7 @@ enum MinionRatState {
 	EXITING,
 }
 
+@onready var body_sprite: TextureRect = $BodySprite
 @onready var state_label: Label = $StateLabel
 
 var _state: int = MinionRatState.IDLE
@@ -41,9 +48,11 @@ var _wander_retarget_remaining_seconds: float = 0.0
 var _wander_pause_remaining_seconds: float = 0.0
 var _job_display_name: String = ""
 var _display_title: String = "MINION RAT"
+var _visual_subtype_id: String = SPRITE_SUBTYPE_STANDARD
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_visual_subtype()
 	_update_state_label()
 
 func is_feeding_active() -> bool:
@@ -111,6 +120,15 @@ func set_display_title(display_title: String) -> void:
 		return
 	_display_title = normalized_title
 	_update_state_label()
+
+func set_visual_subtype(subtype_id: String) -> void:
+	# Keeps the visible sprite in sync with Main's shared subtype/runtime sizing
+	# decisions without requiring separate minion scene variants.
+	var normalized_subtype: String = _normalize_visual_subtype_id(subtype_id)
+	if _visual_subtype_id == normalized_subtype:
+		return
+	_visual_subtype_id = normalized_subtype
+	_apply_visual_subtype()
 
 func assign_fudge(fudge: Control) -> void:
 	if _assigned_fudge == fudge:
@@ -215,6 +233,59 @@ func should_pause_quit_timer() -> bool:
 	# orchestration simpler and leaves a clean seam if minion-specific timeout
 	# behavior is ever introduced later.
 	return _state == MinionRatState.PURSUING or _state == MinionRatState.EATING
+
+func _normalize_visual_subtype_id(subtype_id: String) -> String:
+	match String(subtype_id).strip_edges().to_lower():
+		SPRITE_SUBTYPE_MUTANT, SPRITE_SUBTYPE_KING:
+			return String(subtype_id).strip_edges().to_lower()
+		_:
+			return SPRITE_SUBTYPE_STANDARD
+
+func _apply_visual_subtype() -> void:
+	# The sprite stretches to the rat node's existing runtime size, so visual
+	# swaps never bypass Main's subtype size math.
+	if body_sprite == null or not is_instance_valid(body_sprite):
+		return
+	var sprite_texture: Texture2D = _get_texture_for_visual_subtype(_visual_subtype_id)
+	body_sprite.texture = sprite_texture
+	color = Color(0.5019608, 0.5019608, 0.5019608, 1.0 if sprite_texture == null else 0.0)
+
+func _get_texture_for_visual_subtype(subtype_id: String) -> Texture2D:
+	var sprite_paths: Dictionary = _get_minion_rat_sprite_paths_by_subtype()
+	var texture_path: String = String(
+		sprite_paths.get(_normalize_visual_subtype_id(subtype_id), "")
+	).strip_edges()
+	if texture_path == "":
+		return null
+	return load(texture_path) as Texture2D
+
+func _get_minion_rat_sprite_paths_by_subtype() -> Dictionary:
+	# Auto-discovers minion sprite files so art can be swapped in the asset
+	# folder without hardcoding importer-generated filenames here.
+	var sprite_paths: Dictionary = {
+		SPRITE_SUBTYPE_STANDARD: "",
+		SPRITE_SUBTYPE_MUTANT: "",
+		SPRITE_SUBTYPE_KING: "",
+	}
+	var dir := DirAccess.open(MINION_RAT_SPRITE_DIR)
+	if dir == null:
+		return sprite_paths
+
+	var files: PackedStringArray = dir.get_files()
+	files.sort()
+	for file_name in files:
+		var extension: String = file_name.get_extension().to_lower()
+		if not MINION_RAT_SPRITE_EXTENSIONS.has(extension):
+			continue
+		var base_name: String = file_name.get_basename().to_lower()
+		var file_path: String = "%s/%s" % [MINION_RAT_SPRITE_DIR, file_name]
+		if base_name.contains(SPRITE_SUBTYPE_KING):
+			sprite_paths[SPRITE_SUBTYPE_KING] = file_path
+		elif base_name.contains(SPRITE_SUBTYPE_MUTANT):
+			sprite_paths[SPRITE_SUBTYPE_MUTANT] = file_path
+		elif base_name.contains(SPRITE_SUBTYPE_STANDARD) or sprite_paths[SPRITE_SUBTYPE_STANDARD] == "":
+			sprite_paths[SPRITE_SUBTYPE_STANDARD] = file_path
+	return sprite_paths
 
 func _update_state_label() -> void:
 	if state_label == null or not is_instance_valid(state_label):

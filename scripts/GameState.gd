@@ -139,7 +139,7 @@ var mega_fudge_value_in_fudges: int = 25
 # -> ... -> threshold -> production -> (timer dormant) -> production done ->
 # wait full interval -> knock. There is no in-game UI for this yet; toggle
 # auto_knocker_enabled via the debugger / code.
-var auto_knocker_enabled: bool = false
+var auto_knocker_enabled: bool = true
 var auto_knocker_interval_seconds: float = 0.25
 
 # Hard ceiling on fudge that exists outside the container. Counts landed

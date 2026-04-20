@@ -2629,6 +2629,8 @@ func _apply_minion_rat_subtype_presentation(minion_rat_ctrl: Control) -> void:
 			minion_rat_ctrl.name = "MinionRatKing_%d" % minion_rat_ctrl.get_instance_id()
 		_:
 			minion_rat_ctrl.name = "MinionRat_%d" % minion_rat_ctrl.get_instance_id()
+	if minion_rat_ctrl.has_method("set_visual_subtype"):
+		minion_rat_ctrl.call("set_visual_subtype", subtype_id)
 	if minion_rat_ctrl.has_method("set_display_title"):
 		minion_rat_ctrl.call("set_display_title", _get_minion_rat_display_title_for_subtype(subtype_id))
 
