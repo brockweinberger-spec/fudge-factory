@@ -207,6 +207,9 @@ var _fudge_to_wild_rat: Dictionary = {}
 var _wild_rat_to_fudge: Dictionary = {}
 var _unattended_fudge_elapsed_seconds: Dictionary = {}
 var _wild_rat_last_pursuit_target_pos: Dictionary = {}
+# Remembers which side of the current assigned fudge a wild rat is committed to
+# approaching, so the solver does not thrash between left/right every frame.
+var _wild_rat_fudge_face_left: Dictionary = {}
 
 # Minion-rat runtime registries.
 # Main owns the world-level minion lifecycle and one-to-one fudge ownership here
@@ -229,6 +232,8 @@ var _resource_to_minion_rat: Dictionary = {}
 var _minion_rat_to_resource: Dictionary = {}
 var _minion_rat_job: Dictionary = {}
 var _minion_rat_last_pursuit_target_pos: Dictionary = {}
+# Same stabilization as wild rats, but for minion fudge jobs.
+var _minion_rat_fudge_face_left: Dictionary = {}
 var _minion_rat_subtype_id: Dictionary = {}
 var _minion_rat_overwatch_refresh_requested: bool = true
 
@@ -3887,6 +3892,7 @@ func _clear_minion_rat_assignment_for_fudge(fudge_ctrl: Control) -> void:
 
 	if minion_rat_ctrl != null and _minion_rat_to_fudge.get(minion_rat_ctrl, null) == fudge_ctrl:
 		_minion_rat_to_fudge.erase(minion_rat_ctrl)
+		_clear_remembered_rat_fudge_face_left(_minion_rat_fudge_face_left, minion_rat_ctrl)
 
 	if minion_rat_ctrl != null and is_instance_valid(minion_rat_ctrl) and minion_rat_ctrl.has_method("clear_assigned_fudge"):
 		minion_rat_ctrl.call("clear_assigned_fudge")
@@ -3902,6 +3908,7 @@ func _clear_minion_rat_assignment_for_rat(minion_rat_ctrl: Control) -> void:
 
 	var fudge_ctrl := _minion_rat_to_fudge.get(minion_rat_ctrl, null) as Control
 	_minion_rat_to_fudge.erase(minion_rat_ctrl)
+	_clear_remembered_rat_fudge_face_left(_minion_rat_fudge_face_left, minion_rat_ctrl)
 
 	if fudge_ctrl != null and _fudge_to_minion_rat.get(fudge_ctrl, null) == minion_rat_ctrl:
 		_fudge_to_minion_rat.erase(fudge_ctrl)
@@ -4210,6 +4217,7 @@ func _clear_wild_rat_assignment_for_fudge(fudge_ctrl: Control) -> void:
 
 	if wild_rat_ctrl != null and _wild_rat_to_fudge.get(wild_rat_ctrl, null) == fudge_ctrl:
 		_wild_rat_to_fudge.erase(wild_rat_ctrl)
+		_clear_remembered_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl)
 
 	if wild_rat_ctrl != null and is_instance_valid(wild_rat_ctrl) and wild_rat_ctrl.has_method("clear_assigned_fudge"):
 		wild_rat_ctrl.call("clear_assigned_fudge")
@@ -4223,6 +4231,7 @@ func _clear_wild_rat_assignment_for_rat(wild_rat_ctrl: Control) -> void:
 
 	var fudge_ctrl := _wild_rat_to_fudge.get(wild_rat_ctrl, null) as Control
 	_wild_rat_to_fudge.erase(wild_rat_ctrl)
+	_clear_remembered_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl)
 
 	if fudge_ctrl != null and _fudge_to_wild_rat.get(fudge_ctrl, null) == wild_rat_ctrl:
 		_fudge_to_wild_rat.erase(fudge_ctrl)
@@ -6047,6 +6056,29 @@ func _get_current_rat_facing_left(rat_ctrl: Control, default_face_left: bool = t
 		return bool(rat_ctrl.call("is_facing_left"))
 	return default_face_left
 
+func _get_remembered_rat_fudge_face_left(
+	side_memory: Dictionary,
+	rat_ctrl: Control,
+	default_face_left: bool
+) -> bool:
+	# Returns the side this rat is already committed to for its current fudge,
+	# falling back to a caller-provided preference when nothing is pinned yet.
+	if rat_ctrl == null or not is_instance_valid(rat_ctrl):
+		return default_face_left
+	if side_memory.has(rat_ctrl):
+		return bool(side_memory.get(rat_ctrl, default_face_left))
+	return default_face_left
+
+func _remember_rat_fudge_face_left(side_memory: Dictionary, rat_ctrl: Control, face_left: bool) -> void:
+	if rat_ctrl == null or not is_instance_valid(rat_ctrl):
+		return
+	side_memory[rat_ctrl] = face_left
+
+func _clear_remembered_rat_fudge_face_left(side_memory: Dictionary, rat_ctrl: Control) -> void:
+	if rat_ctrl == null:
+		return
+	side_memory.erase(rat_ctrl)
+
 func _get_actor_fudge_side_target_info(
 	preferred_from_pos: Vector2,
 	actor_size: Vector2,
@@ -6294,9 +6326,13 @@ func _get_wild_rat_interaction_target_info(wild_rat_ctrl: Control, target_ctrl: 
 			"face_left": _get_current_rat_facing_left(wild_rat_ctrl),
 		}
 	if wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
-		var preferred_face_left: bool = _get_current_rat_facing_left(
+		var preferred_face_left: bool = _get_remembered_rat_fudge_face_left(
+			_wild_rat_fudge_face_left,
 			wild_rat_ctrl,
-			_should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
+			_get_current_rat_facing_left(
+				wild_rat_ctrl,
+				_should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
+			)
 		)
 		var preferred_info := _build_wild_rat_interaction_target_info_for_facing(
 			wild_rat_ctrl,
@@ -6304,6 +6340,7 @@ func _get_wild_rat_interaction_target_info(wild_rat_ctrl: Control, target_ctrl: 
 			preferred_face_left
 		)
 		if bool(preferred_info.get("reachable", false)):
+			_remember_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl, preferred_face_left)
 			return preferred_info
 
 		var alternate_info := _build_wild_rat_interaction_target_info_for_facing(
@@ -6312,6 +6349,7 @@ func _get_wild_rat_interaction_target_info(wild_rat_ctrl: Control, target_ctrl: 
 			not preferred_face_left
 		)
 		if bool(alternate_info.get("reachable", false)):
+			_remember_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl, not preferred_face_left)
 			return alternate_info
 		return preferred_info
 
@@ -6370,9 +6408,13 @@ func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ct
 			"face_left": _get_current_rat_facing_left(minion_rat_ctrl),
 		}
 	if _is_minion_rat_target_fudge(target_ctrl) and minion_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
-		var preferred_face_left: bool = _get_current_rat_facing_left(
+		var preferred_face_left: bool = _get_remembered_rat_fudge_face_left(
+			_minion_rat_fudge_face_left,
 			minion_rat_ctrl,
-			_should_minion_rat_face_left_for_target(minion_rat_ctrl, target_ctrl)
+			_get_current_rat_facing_left(
+				minion_rat_ctrl,
+				_should_minion_rat_face_left_for_target(minion_rat_ctrl, target_ctrl)
+			)
 		)
 		var preferred_info := _build_minion_rat_interaction_target_info_for_facing(
 			minion_rat_ctrl,
@@ -6380,6 +6422,7 @@ func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ct
 			preferred_face_left
 		)
 		if bool(preferred_info.get("reachable", false)):
+			_remember_rat_fudge_face_left(_minion_rat_fudge_face_left, minion_rat_ctrl, preferred_face_left)
 			return preferred_info
 
 		var alternate_info := _build_minion_rat_interaction_target_info_for_facing(
@@ -6388,6 +6431,7 @@ func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ct
 			not preferred_face_left
 		)
 		if bool(alternate_info.get("reachable", false)):
+			_remember_rat_fudge_face_left(_minion_rat_fudge_face_left, minion_rat_ctrl, not preferred_face_left)
 			return alternate_info
 		return preferred_info
 	var overlap_info := _get_actor_overlap_target_info(
