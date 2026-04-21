@@ -3,6 +3,9 @@ extends ColorRect
 signal state_changed(wild_rat: Control, old_state: int, new_state: int)
 signal assigned_fudge_changed(wild_rat: Control, fudge: Control)
 
+const WILD_RAT_SPRITE_DIR: String = "res://assets/trad_animals_and_wild_rats"
+const WILD_RAT_SPRITE_EXTENSIONS: PackedStringArray = ["png", "webp", "jpg", "jpeg"]
+
 # WildRat owns only its local actor state:
 # - current state enum
 # - currently assigned fudge reference
@@ -20,6 +23,7 @@ enum WildRatState {
 	EXITING,
 }
 
+@onready var body_sprite: TextureRect = get_node_or_null("BodySprite") as TextureRect
 @onready var state_label: Label = $StateLabel
 
 var _state: int = WildRatState.IDLE
@@ -32,9 +36,11 @@ var _eat_elapsed_seconds: float = 0.0
 var _wander_target_global: Vector2 = Vector2.ZERO
 var _wander_retarget_remaining_seconds: float = 0.0
 var _wander_pause_remaining_seconds: float = 0.0
+var _is_facing_left: bool = true
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_visual_sprite()
 	_update_state_label()
 
 func is_feeding_active() -> bool:
@@ -168,9 +174,53 @@ func add_eat_elapsed_seconds(delta: float) -> void:
 func get_eat_elapsed_seconds() -> float:
 	return _eat_elapsed_seconds
 
+func update_facing_from_motion(motion: Vector2) -> void:
+	# Keeps wild-rat sprite orientation consistent with the shared actor movement
+	# helpers so textured rats face the direction they are actively traveling.
+	if absf(motion.x) <= 0.001:
+		return
+	var should_face_left: bool = motion.x < 0.0
+	if _is_facing_left == should_face_left:
+		return
+	_is_facing_left = should_face_left
+	_apply_visual_facing()
+
 func should_pause_quit_timer() -> bool:
 	# Per spec: pursuing/eating pause the quit timer rather than resetting it.
 	return _state == WildRatState.PURSUING or _state == WildRatState.EATING
+
+func _apply_visual_sprite() -> void:
+	# Wild rats share one scene, so art is discovered from the asset folder
+	# instead of hardcoding importer-generated texture resource ids here.
+	if body_sprite == null or not is_instance_valid(body_sprite):
+		return
+	var sprite_texture: Texture2D = _get_wild_rat_texture()
+	body_sprite.texture = sprite_texture
+	_apply_visual_facing()
+	color = Color(0.5019608, 0.5019608, 0.5019608, 1.0 if sprite_texture == null else 0.0)
+
+func _apply_visual_facing() -> void:
+	if body_sprite == null or not is_instance_valid(body_sprite):
+		return
+	# Current wild-rat art faces left by default, so only rightward travel flips.
+	body_sprite.flip_h = not _is_facing_left
+
+func _get_wild_rat_texture() -> Texture2D:
+	var dir := DirAccess.open(WILD_RAT_SPRITE_DIR)
+	if dir == null:
+		return null
+
+	var files: PackedStringArray = dir.get_files()
+	files.sort()
+	for file_name in files:
+		var extension: String = file_name.get_extension().to_lower()
+		if not WILD_RAT_SPRITE_EXTENSIONS.has(extension):
+			continue
+		var base_name: String = file_name.get_basename().to_lower()
+		if not base_name.contains("wild"):
+			continue
+		return load("%s/%s" % [WILD_RAT_SPRITE_DIR, file_name]) as Texture2D
+	return null
 
 func _update_state_label() -> void:
 	if state_label == null or not is_instance_valid(state_label):
