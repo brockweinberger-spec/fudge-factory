@@ -5981,6 +5981,26 @@ func _get_actor_anchor_point_target_info(
 func _is_minion_rat_target_fudge(target_ctrl: Control) -> bool:
 	return target_ctrl != null and is_instance_valid(target_ctrl) and target_ctrl.has_method("get_fudge_type_id")
 
+func _get_fudge_mouth_interaction_rect(fudge_ctrl: Control, face_left: bool) -> Rect2:
+	# Narrows rat/fudge contact to a bite strip: centered vertically within the
+	# middle 25% of the fudge, and 5% in from the edge the rat is approaching.
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return Rect2()
+
+	var fudge_rect := fudge_ctrl.get_global_rect()
+	if fudge_rect.size.x <= 0.0 or fudge_rect.size.y <= 0.0:
+		return fudge_rect
+
+	const MOUTH_Y_BAND_FRACTION: float = 0.25
+	const MOUTH_EDGE_INSET_FRACTION: float = 0.05
+	var band_height: float = maxf(1.0, fudge_rect.size.y * MOUTH_Y_BAND_FRACTION)
+	var band_top: float = fudge_rect.position.y + (fudge_rect.size.y - band_height) * 0.5
+	var interaction_x: float = fudge_rect.position.x + fudge_rect.size.x * MOUTH_EDGE_INSET_FRACTION
+	if face_left:
+		interaction_x = fudge_rect.position.x + fudge_rect.size.x * (1.0 - MOUTH_EDGE_INSET_FRACTION)
+
+	return Rect2(Vector2(interaction_x, band_top), Vector2(1.0, band_height))
+
 func _should_wild_rat_face_left_for_target(wild_rat_ctrl: Control, target_ctrl: Control) -> bool:
 	# Wild-rat pursuit and range checks must agree on which side contains the
 	# mouth so textured eating lines up with the same target-facing assumption.
@@ -6075,11 +6095,14 @@ func _get_wild_rat_interaction_target_pos(wild_rat_ctrl: Control, target_ctrl: C
 	if wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
 		var face_left: bool = _should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
 		var mouth_anchor_local: Vector2 = wild_rat_ctrl.call("get_mouth_anchor_local_for_facing", face_left)
+		var target_rect: Rect2 = target_ctrl.get_global_rect()
+		if _is_minion_rat_target_fudge(target_ctrl):
+			target_rect = _get_fudge_mouth_interaction_rect(target_ctrl, face_left)
 		var info := _get_actor_anchor_point_target_info(
 			wild_rat_ctrl.global_position,
 			_get_wild_rat_size(wild_rat_ctrl),
 			mouth_anchor_local,
-			target_ctrl.get_global_rect()
+			target_rect
 		)
 		return Vector2(info.get("target_pos", wild_rat_ctrl.global_position))
 	return target_ctrl.global_position
@@ -6102,7 +6125,7 @@ func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ct
 			minion_rat_ctrl.global_position,
 			_get_minion_rat_size(minion_rat_ctrl),
 			mouth_anchor_local,
-			target_ctrl.get_global_rect()
+			_get_fudge_mouth_interaction_rect(target_ctrl, face_left)
 		)
 	return _get_actor_overlap_target_info(
 		minion_rat_ctrl.global_position,
@@ -6202,11 +6225,13 @@ func _is_wild_rat_in_eating_range(wild_rat_ctrl: Control, fudge_ctrl: Control) -
 	var fudge_rect := fudge_ctrl.get_global_rect()
 	if wild_rat_ctrl.has_method("get_mouth_anchor_global"):
 		const MOUTH_INTERACTION_PADDING_PX: float = 2.0
+		var face_left: bool = _should_wild_rat_face_left_for_target(wild_rat_ctrl, fudge_ctrl)
+		var interaction_rect := _get_fudge_mouth_interaction_rect(fudge_ctrl, face_left)
 		var mouth_anchor: Vector2 = _get_wild_rat_mouth_anchor_global(
 			wild_rat_ctrl,
-			_should_wild_rat_face_left_for_target(wild_rat_ctrl, fudge_ctrl)
+			face_left
 		)
-		return fudge_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
+		return interaction_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
 
 	var wild_rat_rect := wild_rat_ctrl.get_global_rect()
 	return wild_rat_rect.intersects(fudge_rect)
@@ -6220,11 +6245,13 @@ func _is_minion_rat_in_eating_range(minion_rat_ctrl: Control, fudge_ctrl: Contro
 	var fudge_rect := fudge_ctrl.get_global_rect()
 	if minion_rat_ctrl.has_method("get_mouth_anchor_global"):
 		const MOUTH_INTERACTION_PADDING_PX: float = 2.0
+		var face_left: bool = _should_minion_rat_face_left_for_target(minion_rat_ctrl, fudge_ctrl)
+		var interaction_rect := _get_fudge_mouth_interaction_rect(fudge_ctrl, face_left)
 		var mouth_anchor: Vector2 = _get_minion_rat_mouth_anchor_global(
 			minion_rat_ctrl,
-			_should_minion_rat_face_left_for_target(minion_rat_ctrl, fudge_ctrl)
+			face_left
 		)
-		return fudge_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
+		return interaction_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
 
 	var minion_rat_rect := minion_rat_ctrl.get_global_rect()
 	return minion_rat_rect.intersects(fudge_rect)
