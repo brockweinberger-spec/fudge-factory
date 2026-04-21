@@ -54,17 +54,19 @@ supplying the tunable knobs and signals.
 
 - **Wild rats** — enter automatically, eat loose fudge, leave cheese
   crumbs. Bail out if a minion rat has already claimed the target fudge.
-- **Minion rats** — job priority: 1) transport fudge to container,
-  2) pick up loose resources, 3) eat fudge if container is full,
-  4) wander. Resource pickups respect wallet capacity.
+- **Minion rats** 
+  — job priority: 1) transport fudge to container,
+    2) pick up loose resources, 3) eat fudge if container is full,
+    4) wander. Resource pickups respect wallet capacity.
+  - sub types: standard minion rats, minion rat mutants (MRMs), & Minion Rat Kings (MRKs). Each has subtype-specific size, mouth anchors, move-speed/eat-time tuning. All three share the same core minion job system, though only MRMs and MRKs can transport super fudge, and only MRKs can transport mega fudge. 
 - **Trad animals** (trash panda, more later) — spawn up to a species cap,
   assigned a home side (left/right) with occasional center excursions. Eat
   from the container (not loose fudge) up to their eat capacity, drop species-specific resources
   into the Feeding Area, grant 1 pathogen on exit when eat capacity full.
 
 ### Fudge Types
-- Regular Fudge is the standard loose fudge: worth 1, spawnable normally, edible by wild/minion rats, and directly transportable into the container. In code, it uses the default single-fudge path.
-- Super and Mega Fudge are larger player-draggable special variants worth 5 and 25 regular fudges. Wild rats ignore them, minion rats cannot transport or eat them, and dropping them on the container converts them into regular contained fudges plus regular loose overflow if needed.
+- Regular Fudge is the standard loose fudge: worth 1, spawnable normally, edible by wild/minion rats, and directly transportable into the container by all minion rats. In code, it uses the default single-fudge path.
+- Super and Mega Fudge are larger special variants worth 5 and 25 regular fudges. Wild rats ignore them, and dropping them on the container converts them into regular contained fudges plus overflow if needed.
 
 ### Resources
 Can be clicked by the player or picked up by minion rats, at which point the resources chart gains an entry for that resource (showing resource name, quantity held, sell button, feed button, automation toggles). Helper functions are implemented for adding money, formatting money for UI, adding satiety, checking whether a resource wallet can accept more. 
