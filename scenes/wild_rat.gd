@@ -5,6 +5,7 @@ signal assigned_fudge_changed(wild_rat: Control, fudge: Control)
 
 const WILD_RAT_SPRITE_DIR: String = "res://assets/trad_animals_and_wild_rats"
 const WILD_RAT_SPRITE_EXTENSIONS: PackedStringArray = ["png", "webp", "jpg", "jpeg"]
+const MOUTH_ANCHOR_DEBUG_ENABLED: bool = false
 const MOUTH_ANCHOR_DEBUG_SIZE_PX: float = 6.0
 const MOUTH_ANCHOR_DEBUG_COLOR: Color = Color(1.0, 0.2, 0.2, 0.95)
 
@@ -254,9 +255,14 @@ func _get_wild_rat_texture() -> Texture2D:
 	return null
 
 func _ensure_mouth_anchor_debug_marker() -> void:
-	# Creates a tiny overlay marker so mouth-anchor tuning can happen in-game
-	# without editing scenes or mentally converting local offsets by hand.
+	# Creates the optional mouth-anchor overlay marker used for in-game tuning
+	# when the local debug toggle is enabled.
+	if not MOUTH_ANCHOR_DEBUG_ENABLED:
+		if _mouth_anchor_debug_rect != null and is_instance_valid(_mouth_anchor_debug_rect):
+			_mouth_anchor_debug_rect.visible = false
+		return
 	if _mouth_anchor_debug_rect != null and is_instance_valid(_mouth_anchor_debug_rect):
+		_mouth_anchor_debug_rect.visible = true
 		return
 	_mouth_anchor_debug_rect = ColorRect.new()
 	_mouth_anchor_debug_rect.name = "MouthAnchorDebug"
@@ -268,8 +274,13 @@ func _ensure_mouth_anchor_debug_marker() -> void:
 	_update_mouth_anchor_debug_marker()
 
 func _update_mouth_anchor_debug_marker() -> void:
+	if not MOUTH_ANCHOR_DEBUG_ENABLED:
+		if _mouth_anchor_debug_rect != null and is_instance_valid(_mouth_anchor_debug_rect):
+			_mouth_anchor_debug_rect.visible = false
+		return
 	if _mouth_anchor_debug_rect == null or not is_instance_valid(_mouth_anchor_debug_rect):
 		return
+	_mouth_anchor_debug_rect.visible = true
 	var marker_half: Vector2 = _mouth_anchor_debug_rect.size * 0.5
 	_mouth_anchor_debug_rect.position = get_mouth_anchor_local_for_facing(_is_facing_left) - marker_half
 
