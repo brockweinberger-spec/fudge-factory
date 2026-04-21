@@ -5,6 +5,8 @@ signal assigned_fudge_changed(wild_rat: Control, fudge: Control)
 
 const WILD_RAT_SPRITE_DIR: String = "res://assets/trad_animals_and_wild_rats"
 const WILD_RAT_SPRITE_EXTENSIONS: PackedStringArray = ["png", "webp", "jpg", "jpeg"]
+const MOUTH_ANCHOR_DEBUG_SIZE_PX: float = 6.0
+const MOUTH_ANCHOR_DEBUG_COLOR: Color = Color(1.0, 0.2, 0.2, 0.95)
 
 # WildRat owns only its local actor state:
 # - current state enum
@@ -39,9 +41,11 @@ var _wander_target_global: Vector2 = Vector2.ZERO
 var _wander_retarget_remaining_seconds: float = 0.0
 var _wander_pause_remaining_seconds: float = 0.0
 var _is_facing_left: bool = true
+var _mouth_anchor_debug_rect: ColorRect = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ensure_mouth_anchor_debug_marker()
 	_apply_visual_sprite()
 	_update_state_label()
 
@@ -223,13 +227,14 @@ func _apply_visual_sprite() -> void:
 	var sprite_texture: Texture2D = _get_wild_rat_texture()
 	body_sprite.texture = sprite_texture
 	_apply_visual_facing()
+	_update_mouth_anchor_debug_marker()
 	color = Color(0.5019608, 0.5019608, 0.5019608, 1.0 if sprite_texture == null else 0.0)
 
 func _apply_visual_facing() -> void:
-	if body_sprite == null or not is_instance_valid(body_sprite):
-		return
-	# Current wild-rat art faces left by default, so only rightward travel flips.
-	body_sprite.flip_h = not _is_facing_left
+	if body_sprite != null and is_instance_valid(body_sprite):
+		# Current wild-rat art faces left by default, so only rightward travel flips.
+		body_sprite.flip_h = not _is_facing_left
+	_update_mouth_anchor_debug_marker()
 
 func _get_wild_rat_texture() -> Texture2D:
 	var dir := DirAccess.open(WILD_RAT_SPRITE_DIR)
@@ -247,6 +252,26 @@ func _get_wild_rat_texture() -> Texture2D:
 			continue
 		return load("%s/%s" % [WILD_RAT_SPRITE_DIR, file_name]) as Texture2D
 	return null
+
+func _ensure_mouth_anchor_debug_marker() -> void:
+	# Creates a tiny overlay marker so mouth-anchor tuning can happen in-game
+	# without editing scenes or mentally converting local offsets by hand.
+	if _mouth_anchor_debug_rect != null and is_instance_valid(_mouth_anchor_debug_rect):
+		return
+	_mouth_anchor_debug_rect = ColorRect.new()
+	_mouth_anchor_debug_rect.name = "MouthAnchorDebug"
+	_mouth_anchor_debug_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mouth_anchor_debug_rect.color = MOUTH_ANCHOR_DEBUG_COLOR
+	_mouth_anchor_debug_rect.size = Vector2.ONE * MOUTH_ANCHOR_DEBUG_SIZE_PX
+	_mouth_anchor_debug_rect.z_index = 50
+	add_child(_mouth_anchor_debug_rect)
+	_update_mouth_anchor_debug_marker()
+
+func _update_mouth_anchor_debug_marker() -> void:
+	if _mouth_anchor_debug_rect == null or not is_instance_valid(_mouth_anchor_debug_rect):
+		return
+	var marker_half: Vector2 = _mouth_anchor_debug_rect.size * 0.5
+	_mouth_anchor_debug_rect.position = get_mouth_anchor_local_for_facing(_is_facing_left) - marker_half
 
 func _update_state_label() -> void:
 	if state_label == null or not is_instance_valid(state_label):
