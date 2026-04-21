@@ -5982,6 +5982,9 @@ func _is_minion_rat_target_fudge(target_ctrl: Control) -> bool:
 	return target_ctrl != null and is_instance_valid(target_ctrl) and target_ctrl.has_method("get_fudge_type_id")
 
 func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ctrl: Control) -> bool:
+	# Mouth-anchor pursuit/range checks must agree on which side of the rat is
+	# the active mouth. We derive that from the target's horizontal relation and
+	# fall back to the current facing when both centers line up.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return true
 	if target_ctrl == null or not is_instance_valid(target_ctrl):
@@ -5996,6 +5999,9 @@ func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ct
 	return target_center_x < rat_center_x
 
 func _get_minion_rat_mouth_anchor_global(minion_rat_ctrl: Control, face_left_override: Variant = null) -> Vector2:
+	# Optional facing override lets pursuit/range logic query the mouth position
+	# for the orientation the rat should use against a specific fudge target,
+	# even before the sprite has visibly flipped there.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return Vector2.ZERO
 	if face_left_override != null and minion_rat_ctrl.has_method("get_mouth_anchor_global_for_facing"):
@@ -6012,6 +6018,8 @@ func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
 	return carrier_ctrl.global_position
 
 func _align_minion_rat_facing_for_fudge_target(minion_rat_ctrl: Control, fudge_ctrl: Control) -> void:
+	# Zero-length pursuit routes can reach a valid mouth-anchor target without any
+	# movement step, so we explicitly snap facing before carry/eat transitions.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):

@@ -150,6 +150,9 @@ func is_facing_left() -> bool:
 	return _is_facing_left
 
 func set_facing_left(face_left: bool) -> void:
+	# Main sometimes needs to snap the facing immediately for mouth-anchor
+	# interactions even when the route delta is zero and motion-based facing
+	# updates would not fire.
 	if _is_facing_left == face_left:
 		return
 	_is_facing_left = face_left
@@ -306,6 +309,8 @@ func _get_texture_for_visual_subtype(subtype_id: String) -> Texture2D:
 	return load(texture_path) as Texture2D
 
 func _get_mouth_anchor_left_for_current_subtype() -> Vector2:
+	# Each subtype keeps its own authored mouth point because the shared scene is
+	# resized at runtime and the art proportions differ across standard/MRM/MRK.
 	match _visual_subtype_id:
 		SPRITE_SUBTYPE_MUTANT:
 			return mutant_mouth_anchor_left_px
