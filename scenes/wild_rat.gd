@@ -25,7 +25,7 @@ enum WildRatState {
 	EXITING,
 }
 
-@export var mouth_anchor_left_px: Vector2 = Vector2(7.0, 18.0)
+@export var mouth_anchor_left_px: Vector2 = Vector2(7.0, 23.0)
 
 @onready var body_sprite: TextureRect = get_node_or_null("BodySprite") as TextureRect
 @onready var state_label: Label = $StateLabel

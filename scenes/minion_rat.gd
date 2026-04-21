@@ -35,8 +35,8 @@ enum MinionRatState {
 	EXITING,
 }
 
-@export var standard_mouth_anchor_left_px: Vector2 = Vector2(7.0, 19.0)
-@export var mutant_mouth_anchor_left_px: Vector2 = Vector2(6.0, 23.0)
+@export var standard_mouth_anchor_left_px: Vector2 = Vector2(7.0, 22.0)
+@export var mutant_mouth_anchor_left_px: Vector2 = Vector2(6.0, 29.0)
 @export var king_mouth_anchor_left_px: Vector2 = Vector2(11.0, 71.0)
 
 @onready var body_sprite: TextureRect = $BodySprite
