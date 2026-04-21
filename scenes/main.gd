@@ -6049,6 +6049,24 @@ func _get_fudge_mouth_interaction_rect(fudge_ctrl: Control, face_left: bool) -> 
 
 	return Rect2(Vector2(interaction_x, band_top), Vector2(1.0, band_height))
 
+func _get_fudge_mouth_interaction_local_point(fudge_ctrl: Control, face_left: bool) -> Vector2:
+	# Carried fudge uses the same side-specific bite point as loose-fudge
+	# interaction so the fudge can visually swap sides when a rat turns.
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return Vector2.ZERO
+
+	var fudge_size: Vector2 = fudge_ctrl.size
+	if fudge_size.x <= 0.0 or fudge_size.y <= 0.0:
+		fudge_size = fudge_ctrl.get_global_rect().size
+	if fudge_size.x <= 0.0 or fudge_size.y <= 0.0:
+		return Vector2.ZERO
+
+	const MOUTH_EDGE_INSET_FRACTION: float = 0.05
+	var interaction_x: float = fudge_size.x * MOUTH_EDGE_INSET_FRACTION
+	if face_left:
+		interaction_x = fudge_size.x * (1.0 - MOUTH_EDGE_INSET_FRACTION)
+	return Vector2(interaction_x, fudge_size.y * 0.5)
+
 func _get_current_rat_facing_left(rat_ctrl: Control, default_face_left: bool = true) -> bool:
 	if rat_ctrl == null or not is_instance_valid(rat_ctrl):
 		return default_face_left
@@ -6234,6 +6252,27 @@ func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
 	if carrier_ctrl.has_method("get_mouth_anchor_global"):
 		return Vector2(carrier_ctrl.call("get_mouth_anchor_global"))
 	return carrier_ctrl.global_position
+
+func _get_dynamic_rat_fudge_carry_anchor_offset(fudge_ctrl: Control, carrier_ctrl: Control) -> Dictionary:
+	# Rat carriers keep carried fudge attached to the side-specific bite point,
+	# so turning during transport also flips which side of the fudge meets the mouth.
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return {"available": false, "offset": Vector2.ZERO}
+	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
+		return {"available": false, "offset": Vector2.ZERO}
+	if not carrier_ctrl.has_method("is_facing_left"):
+		return {"available": false, "offset": Vector2.ZERO}
+	if not carrier_ctrl.has_method("get_mouth_anchor_global"):
+		return {"available": false, "offset": Vector2.ZERO}
+
+	var bite_local := _get_fudge_mouth_interaction_local_point(
+		fudge_ctrl,
+		_get_current_rat_facing_left(carrier_ctrl)
+	)
+	return {
+		"available": true,
+		"offset": -bite_local,
+	}
 
 func _align_minion_rat_facing_for_fudge_target(minion_rat_ctrl: Control, fudge_ctrl: Control) -> void:
 	# Zero-length pursuit routes can reach a valid mouth-anchor target without any
@@ -8209,6 +8248,9 @@ func _update_single_carried_fudge_position(fudge_ctrl: Control) -> void:
 		return
 
 	var carry_anchor_offset: Vector2 = fudge_ctrl.call("get_carry_anchor_offset")
+	var dynamic_offset_info := _get_dynamic_rat_fudge_carry_anchor_offset(fudge_ctrl, carrier_ctrl)
+	if bool(dynamic_offset_info.get("available", false)):
+		carry_anchor_offset = Vector2(dynamic_offset_info.get("offset", carry_anchor_offset))
 	fudge_ctrl.global_position = _get_fudge_carry_anchor_global(carrier_ctrl) + carry_anchor_offset
 
 func _update_carried_fudge_follow_runtime() -> void:
