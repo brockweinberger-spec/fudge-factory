@@ -169,6 +169,7 @@ const RESOURCE_TOOLTIP_TARGET_AUTO_FEED := "auto_feed"
 const RESOURCE_TOOLTIP_MIN_WIDTH: float = 144.0
 const BAR_TOOLTIP_FIXED_WIDTH: float = 360.0
 const BAR_TOOLTIP_BODY_WIDTH: float = BAR_TOOLTIP_FIXED_WIDTH - 20.0
+const MINION_RAT_POPULATION_SYNC_INTERVAL_SECONDS: float = 1.0
 
 # Wandering-only pause behavior:
 # - 75% chance to pause when first entering wander mode
@@ -192,6 +193,7 @@ var _carried_fudges: Array[Control] = []
 # (timer dormant) -> production done -> wait one full interval -> knock"
 # rather than banking time during production and instant-firing on reopen.
 var _auto_knocker_elapsed: float = 0.0
+var _minion_rat_population_sync_elapsed_seconds: float = 0.0
 
 # Wild-rat runtime registries.
 # Main owns the world-level relationships so wild-rat behavior can stay
@@ -1124,6 +1126,7 @@ func _process(delta: float) -> void:
 	_update_door_production(delta)
 	_update_door_decay_wait(delta)
 	_tick_auto_knocker(delta)
+	_tick_minion_rat_population_sync(delta)
 	_update_unattended_wild_rat_fudge_runtime(delta)
 	_update_resource_hold_repeat_runtime(delta)
 	_update_resource_tooltip_hover()
@@ -1138,6 +1141,17 @@ func _process(delta: float) -> void:
 	_update_carried_fudge_follow_runtime()
 	if DEBUG_READOUT_ENABLED:
 		_update_readout()
+
+func _tick_minion_rat_population_sync(delta: float) -> void:
+	# Drives a real-time heartbeat for minion population reconciliation so
+	# replacement spawns still happen even if no other sync-triggering event fires.
+	if delta <= 0.0:
+		return
+
+	_minion_rat_population_sync_elapsed_seconds += delta
+	while _minion_rat_population_sync_elapsed_seconds >= MINION_RAT_POPULATION_SYNC_INTERVAL_SECONDS:
+		_minion_rat_population_sync_elapsed_seconds -= MINION_RAT_POPULATION_SYNC_INTERVAL_SECONDS
+		_sync_minion_rat_population_to_cap()
 
 func _setup_upgrade_backend() -> void:
 	# Builds the upgrade registry/service for real runtime use.
