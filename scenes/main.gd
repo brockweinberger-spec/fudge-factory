@@ -5981,6 +5981,22 @@ func _get_actor_anchor_point_target_info(
 func _is_minion_rat_target_fudge(target_ctrl: Control) -> bool:
 	return target_ctrl != null and is_instance_valid(target_ctrl) and target_ctrl.has_method("get_fudge_type_id")
 
+func _should_wild_rat_face_left_for_target(wild_rat_ctrl: Control, target_ctrl: Control) -> bool:
+	# Wild-rat pursuit and range checks must agree on which side contains the
+	# mouth so textured eating lines up with the same target-facing assumption.
+	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
+		return true
+	if target_ctrl == null or not is_instance_valid(target_ctrl):
+		if wild_rat_ctrl.has_method("is_facing_left"):
+			return bool(wild_rat_ctrl.call("is_facing_left"))
+		return true
+
+	var target_center_x: float = target_ctrl.get_global_rect().get_center().x
+	var rat_center_x: float = wild_rat_ctrl.get_global_rect().get_center().x
+	if absf(target_center_x - rat_center_x) <= 0.001 and wild_rat_ctrl.has_method("is_facing_left"):
+		return bool(wild_rat_ctrl.call("is_facing_left"))
+	return target_center_x < rat_center_x
+
 func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ctrl: Control) -> bool:
 	# Mouth-anchor pursuit/range checks must agree on which side of the rat is
 	# the active mouth. We derive that from the target's horizontal relation and
@@ -6010,6 +6026,17 @@ func _get_minion_rat_mouth_anchor_global(minion_rat_ctrl: Control, face_left_ove
 		return Vector2(minion_rat_ctrl.call("get_mouth_anchor_global"))
 	return minion_rat_ctrl.global_position
 
+func _get_wild_rat_mouth_anchor_global(wild_rat_ctrl: Control, face_left_override: Variant = null) -> Vector2:
+	# Optional facing override lets wild-rat pursuit/range query the mouth
+	# position for the orientation the rat should use against its target fudge.
+	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
+		return Vector2.ZERO
+	if face_left_override != null and wild_rat_ctrl.has_method("get_mouth_anchor_global_for_facing"):
+		return Vector2(wild_rat_ctrl.call("get_mouth_anchor_global_for_facing", bool(face_left_override)))
+	if wild_rat_ctrl.has_method("get_mouth_anchor_global"):
+		return Vector2(wild_rat_ctrl.call("get_mouth_anchor_global"))
+	return wild_rat_ctrl.global_position
+
 func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
 	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
 		return Vector2.ZERO
@@ -6028,6 +6055,34 @@ func _align_minion_rat_facing_for_fudge_target(minion_rat_ctrl: Control, fudge_c
 		return
 	if minion_rat_ctrl.has_method("set_facing_left"):
 		minion_rat_ctrl.call("set_facing_left", _should_minion_rat_face_left_for_target(minion_rat_ctrl, fudge_ctrl))
+
+func _align_wild_rat_facing_for_fudge_target(wild_rat_ctrl: Control, fudge_ctrl: Control) -> void:
+	# Zero-length pursuit routes can reach a valid mouth-anchor target without
+	# any movement step, so wild rats also need an explicit facing snap before
+	# they transition into eating.
+	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
+		return
+	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+		return
+	if wild_rat_ctrl.has_method("set_facing_left"):
+		wild_rat_ctrl.call("set_facing_left", _should_wild_rat_face_left_for_target(wild_rat_ctrl, fudge_ctrl))
+
+func _get_wild_rat_interaction_target_pos(wild_rat_ctrl: Control, target_ctrl: Control) -> Vector2:
+	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
+		return Vector2.ZERO
+	if target_ctrl == null or not is_instance_valid(target_ctrl):
+		return wild_rat_ctrl.global_position
+	if wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
+		var face_left: bool = _should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
+		var mouth_anchor_local: Vector2 = wild_rat_ctrl.call("get_mouth_anchor_local_for_facing", face_left)
+		var info := _get_actor_anchor_point_target_info(
+			wild_rat_ctrl.global_position,
+			_get_wild_rat_size(wild_rat_ctrl),
+			mouth_anchor_local,
+			target_ctrl.get_global_rect()
+		)
+		return Vector2(info.get("target_pos", wild_rat_ctrl.global_position))
+	return target_ctrl.global_position
 
 func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -6144,8 +6199,16 @@ func _is_wild_rat_in_eating_range(wild_rat_ctrl: Control, fudge_ctrl: Control) -
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 
-	var wild_rat_rect := wild_rat_ctrl.get_global_rect()
 	var fudge_rect := fudge_ctrl.get_global_rect()
+	if wild_rat_ctrl.has_method("get_mouth_anchor_global"):
+		const MOUTH_INTERACTION_PADDING_PX: float = 2.0
+		var mouth_anchor: Vector2 = _get_wild_rat_mouth_anchor_global(
+			wild_rat_ctrl,
+			_should_wild_rat_face_left_for_target(wild_rat_ctrl, fudge_ctrl)
+		)
+		return fudge_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
+
+	var wild_rat_rect := wild_rat_ctrl.get_global_rect()
 	return wild_rat_rect.intersects(fudge_rect)
 
 func _is_minion_rat_in_eating_range(minion_rat_ctrl: Control, fudge_ctrl: Control) -> bool:
@@ -7117,8 +7180,10 @@ func _update_single_wild_rat_behavior(wild_rat_ctrl: Control, delta: float) -> v
 		if not _is_wild_rat_in_eating_range(wild_rat_ctrl, assigned_fudge):
 			# Target moved enough that the rat should resume active pursuit.
 			_reset_wild_rat_eating_progress(wild_rat_ctrl)
-			var rejoin_route := _build_wild_rat_route_to_pos(wild_rat_ctrl, assigned_fudge.global_position)
+			var rejoin_target_pos := _get_wild_rat_interaction_target_pos(wild_rat_ctrl, assigned_fudge)
+			var rejoin_route := _build_wild_rat_route_to_pos(wild_rat_ctrl, rejoin_target_pos)
 			_set_actor_route_waypoints(wild_rat_ctrl, rejoin_route)
+			_remember_wild_rat_pursuit_target_pos(wild_rat_ctrl, rejoin_target_pos)
 			_set_wild_rat_state(wild_rat_ctrl, WILD_RAT_STATE_PURSUING)
 			_advance_wild_rat_along_route(wild_rat_ctrl, delta)
 			return
@@ -7136,14 +7201,16 @@ func _update_single_wild_rat_behavior(wild_rat_ctrl: Control, delta: float) -> v
 
 	if _is_fudge_pursuable_for_wild_rat(assigned_fudge):
 		if _is_wild_rat_in_eating_range(wild_rat_ctrl, assigned_fudge):
+			_align_wild_rat_facing_for_fudge_target(wild_rat_ctrl, assigned_fudge)
 			if _get_wild_rat_state(wild_rat_ctrl) != WILD_RAT_STATE_EATING:
 				_start_wild_rat_eating(wild_rat_ctrl)
 			return
 
-		if _should_refresh_wild_rat_pursuit_route(wild_rat_ctrl, assigned_fudge.global_position):
-			var route := _build_wild_rat_route_to_pos(wild_rat_ctrl, assigned_fudge.global_position)
+		var target_pos := _get_wild_rat_interaction_target_pos(wild_rat_ctrl, assigned_fudge)
+		if _should_refresh_wild_rat_pursuit_route(wild_rat_ctrl, target_pos):
+			var route := _build_wild_rat_route_to_pos(wild_rat_ctrl, target_pos)
 			_set_actor_route_waypoints(wild_rat_ctrl, route)
-			_remember_wild_rat_pursuit_target_pos(wild_rat_ctrl, assigned_fudge.global_position)
+			_remember_wild_rat_pursuit_target_pos(wild_rat_ctrl, target_pos)
 		_set_wild_rat_state(wild_rat_ctrl, WILD_RAT_STATE_PURSUING)
 		# Shared movement runtime does not own PURSUING, so pursuit movement must
 		# still advance here in the wild-rat-specific code path.

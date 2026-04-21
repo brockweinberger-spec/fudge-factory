@@ -23,6 +23,8 @@ enum WildRatState {
 	EXITING,
 }
 
+@export var mouth_anchor_left_px: Vector2 = Vector2(7.0, 18.0)
+
 @onready var body_sprite: TextureRect = get_node_or_null("BodySprite") as TextureRect
 @onready var state_label: Label = $StateLabel
 
@@ -184,6 +186,30 @@ func update_facing_from_motion(motion: Vector2) -> void:
 		return
 	_is_facing_left = should_face_left
 	_apply_visual_facing()
+
+func is_facing_left() -> bool:
+	return _is_facing_left
+
+func set_facing_left(face_left: bool) -> void:
+	# Main sometimes needs to snap wild-rat facing for mouth-anchor checks even
+	# when the route delta is zero and motion-based facing does not run.
+	if _is_facing_left == face_left:
+		return
+	_is_facing_left = face_left
+	_apply_visual_facing()
+
+func get_mouth_anchor_local_for_facing(face_left: bool) -> Vector2:
+	# Wild-rat art is authored facing left, so the mouth anchor mirrors across
+	# the runtime-sized scene rect when the rat turns right.
+	if face_left:
+		return mouth_anchor_left_px
+	return Vector2(size.x - mouth_anchor_left_px.x, mouth_anchor_left_px.y)
+
+func get_mouth_anchor_global_for_facing(face_left: bool) -> Vector2:
+	return global_position + get_mouth_anchor_local_for_facing(face_left)
+
+func get_mouth_anchor_global() -> Vector2:
+	return get_mouth_anchor_global_for_facing(_is_facing_left)
 
 func should_pause_quit_timer() -> bool:
 	# Per spec: pursuing/eating pause the quit timer rather than resetting it.
