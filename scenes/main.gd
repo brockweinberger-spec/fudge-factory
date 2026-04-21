@@ -1109,12 +1109,14 @@ func _on_test_button_pressed() -> void:
 	# - grants a large sample of every resource
 	# - advances pathogen to the next authored threshold minimum, or to cap when
 	#   already in the final threshold band
+	# - advances minion-rat population config through FA-cap/subtype unlock steps
 	_dev_grant_resource(GameState.RES_CHEESE_CRUMBS, 100)
 	_dev_grant_resource(GameState.RES_NUTS, 100)
 	_dev_grant_resource(GameState.RES_SHINY_OBJECTS, 100)
 	_dev_grant_resource(GameState.RES_BONES, 100)
 	_dev_grant_resource(GameState.RES_CAT_NIP, 100)
 	_dev_grant_resource(GameState.RES_STINK_GLANDS, 100)
+	_dev_advance_minion_rat_test_population()
 	GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
 
 func _process(delta: float) -> void:
@@ -1364,6 +1366,29 @@ func _dev_grant_resource(resource_key: String, amount: int) -> void:
 		return
 
 	GameState.add_resource(resource_key, amount)
+
+func _dev_advance_minion_rat_test_population() -> void:
+	# Steps the shared minion-rat population config through a predictable debug
+	# unlock ladder so the test button can reveal subtype behavior incrementally.
+	if not DEBUG_READOUT_ENABLED:
+		return
+
+	if GameState.minion_rat_fa_cap == 0:
+		GameState.set_minion_rat_fa_cap(GameState.minion_rat_fa_cap + 1)
+		return
+
+	if not GameState.is_minion_rat_mutant_enabled():
+		GameState.set_minion_rat_mutant_enabled(true)
+		GameState.set_minion_rat_mutant_cap(1)
+		return
+
+	if not GameState.is_minion_rat_king_enabled():
+		GameState.set_minion_rat_king_enabled(true)
+		GameState.set_minion_rat_king_cap(1)
+		return
+
+	GameState.set_minion_rat_mutant_cap(GameState.minion_rat_mutant_cap + 1)
+	GameState.set_minion_rat_king_cap(GameState.minion_rat_king_cap + 1)
 
 func _register_resource_rows() -> void:
 	# Rebuilds the resource-row registry by scanning the chart list for
