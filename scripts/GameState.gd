@@ -177,7 +177,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 4
+var minion_rat_fa_cap: int = 6
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -185,11 +185,11 @@ var minion_rat_fa_cap: int = 4
 # - MRMs fill next up to their cap
 # - standard minion rats fill any remaining space
 var minion_rat_mutant_enabled: bool = true
-var minion_rat_mutant_cap: int = 1
+var minion_rat_mutant_cap: int = 5
 var minion_rat_mutant_move_speed_px_per_second: float = 220.0
 var minion_rat_mutant_eat_time_seconds: float = 2.0
 var minion_rat_king_enabled: bool = true
-var minion_rat_king_cap: int = 1
+var minion_rat_king_cap: int = 5
 var minion_rat_king_move_speed_px_per_second: float = 220.0
 var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
