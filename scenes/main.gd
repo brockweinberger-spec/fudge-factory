@@ -6127,24 +6127,85 @@ func _align_wild_rat_facing_for_fudge_target(wild_rat_ctrl: Control, fudge_ctrl:
 		wild_rat_ctrl.call("set_facing_left", _should_wild_rat_face_left_for_target(wild_rat_ctrl, fudge_ctrl))
 
 func _get_wild_rat_interaction_target_pos(wild_rat_ctrl: Control, target_ctrl: Control) -> Vector2:
+	var info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, target_ctrl)
+	return Vector2(info.get("target_pos", wild_rat_ctrl.global_position))
+
+func _build_wild_rat_interaction_target_info_for_facing(
+	wild_rat_ctrl: Control,
+	target_ctrl: Control,
+	face_left: bool
+) -> Dictionary:
 	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return Vector2.ZERO
+		return {
+			"reachable": false,
+			"target_pos": Vector2.ZERO,
+			"face_left": face_left,
+		}
 	if target_ctrl == null or not is_instance_valid(target_ctrl):
-		return wild_rat_ctrl.global_position
+		return {
+			"reachable": false,
+			"target_pos": wild_rat_ctrl.global_position,
+			"face_left": face_left,
+		}
+	if not wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
+		return {
+			"reachable": false,
+			"target_pos": wild_rat_ctrl.global_position,
+			"face_left": face_left,
+		}
+
+	var mouth_anchor_local: Vector2 = wild_rat_ctrl.call("get_mouth_anchor_local_for_facing", face_left)
+	var target_rect: Rect2 = target_ctrl.get_global_rect()
+	if _is_minion_rat_target_fudge(target_ctrl):
+		target_rect = _get_fudge_mouth_interaction_rect(target_ctrl, face_left)
+	var info := _get_actor_anchor_point_target_info(
+		wild_rat_ctrl.global_position,
+		_get_wild_rat_size(wild_rat_ctrl),
+		mouth_anchor_local,
+		target_rect
+	)
+	info["face_left"] = face_left
+	return info
+
+func _get_wild_rat_interaction_target_info(wild_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
+	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
+		return {
+			"reachable": false,
+			"target_pos": Vector2.ZERO,
+			"face_left": true,
+		}
+	if target_ctrl == null or not is_instance_valid(target_ctrl):
+		return {
+			"reachable": false,
+			"target_pos": wild_rat_ctrl.global_position,
+			"face_left": true,
+		}
 	if wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
-		var face_left: bool = _should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
-		var mouth_anchor_local: Vector2 = wild_rat_ctrl.call("get_mouth_anchor_local_for_facing", face_left)
-		var target_rect: Rect2 = target_ctrl.get_global_rect()
-		if _is_minion_rat_target_fudge(target_ctrl):
-			target_rect = _get_fudge_mouth_interaction_rect(target_ctrl, face_left)
-		var info := _get_actor_anchor_point_target_info(
-			wild_rat_ctrl.global_position,
-			_get_wild_rat_size(wild_rat_ctrl),
-			mouth_anchor_local,
-			target_rect
+		var preferred_face_left: bool = _should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
+		var preferred_info := _build_wild_rat_interaction_target_info_for_facing(
+			wild_rat_ctrl,
+			target_ctrl,
+			preferred_face_left
 		)
-		return Vector2(info.get("target_pos", wild_rat_ctrl.global_position))
-	return target_ctrl.global_position
+		if bool(preferred_info.get("reachable", false)):
+			return preferred_info
+
+		var alternate_info := _build_wild_rat_interaction_target_info_for_facing(
+			wild_rat_ctrl,
+			target_ctrl,
+			not preferred_face_left
+		)
+		if bool(alternate_info.get("reachable", false)):
+			return alternate_info
+		return preferred_info
+
+	var overlap_info := _get_actor_overlap_target_info(
+		wild_rat_ctrl.global_position,
+		_get_wild_rat_size(wild_rat_ctrl),
+		target_ctrl.get_global_rect()
+	)
+	overlap_info["face_left"] = _should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
+	return overlap_info
 
 func _get_minion_rat_interaction_target_info(minion_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -6183,6 +6244,18 @@ func _remember_wild_rat_pursuit_target_pos(wild_rat_ctrl: Control, target_pos: V
 	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
 		return
 	_wild_rat_last_pursuit_target_pos[wild_rat_ctrl] = target_pos
+
+func _abort_wild_rat_unreachable_target(wild_rat_ctrl: Control, fudge_ctrl: Control, delta: float) -> void:
+	# If a bite target cannot be reached from either mouth-facing approach, clear
+	# the assignment and exit instead of leaving the rat stuck in PURSUE forever.
+	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
+		return
+	if fudge_ctrl != null and is_instance_valid(fudge_ctrl):
+		_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
+	_clear_wild_rat_assignment_for_rat(wild_rat_ctrl)
+	_reset_wild_rat_eating_progress(wild_rat_ctrl)
+	_begin_wild_rat_exit(wild_rat_ctrl)
+	_advance_wild_rat_along_route(wild_rat_ctrl, delta)
 
 func _remember_minion_rat_pursuit_target_pos(minion_rat_ctrl: Control, target_pos: Vector2) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -7246,7 +7319,11 @@ func _update_single_wild_rat_behavior(wild_rat_ctrl: Control, delta: float) -> v
 		if not _is_wild_rat_in_eating_range(wild_rat_ctrl, assigned_fudge):
 			# Target moved enough that the rat should resume active pursuit.
 			_reset_wild_rat_eating_progress(wild_rat_ctrl)
-			var rejoin_target_pos := _get_wild_rat_interaction_target_pos(wild_rat_ctrl, assigned_fudge)
+			var rejoin_info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, assigned_fudge)
+			if not bool(rejoin_info.get("reachable", false)):
+				_abort_wild_rat_unreachable_target(wild_rat_ctrl, assigned_fudge, delta)
+				return
+			var rejoin_target_pos: Vector2 = Vector2(rejoin_info.get("target_pos", wild_rat_ctrl.global_position))
 			var rejoin_route := _build_wild_rat_route_to_pos(wild_rat_ctrl, rejoin_target_pos)
 			_set_actor_route_waypoints(wild_rat_ctrl, rejoin_route)
 			_remember_wild_rat_pursuit_target_pos(wild_rat_ctrl, rejoin_target_pos)
@@ -7272,7 +7349,11 @@ func _update_single_wild_rat_behavior(wild_rat_ctrl: Control, delta: float) -> v
 				_start_wild_rat_eating(wild_rat_ctrl)
 			return
 
-		var target_pos := _get_wild_rat_interaction_target_pos(wild_rat_ctrl, assigned_fudge)
+		var target_info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, assigned_fudge)
+		if not bool(target_info.get("reachable", false)):
+			_abort_wild_rat_unreachable_target(wild_rat_ctrl, assigned_fudge, delta)
+			return
+		var target_pos: Vector2 = Vector2(target_info.get("target_pos", wild_rat_ctrl.global_position))
 		if _should_refresh_wild_rat_pursuit_route(wild_rat_ctrl, target_pos):
 			var route := _build_wild_rat_route_to_pos(wild_rat_ctrl, target_pos)
 			_set_actor_route_waypoints(wild_rat_ctrl, route)
