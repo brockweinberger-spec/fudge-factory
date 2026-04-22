@@ -3,6 +3,10 @@ extends ColorRect
 signal drag_started(fudge: Control)
 signal drag_released(fudge: Control)
 
+const TEMP_FUDGE_TEXTURE_DIR := "res://assets/fudge"
+const TEMP_FUDGE_TEXTURE_CHILD := "FudgeTexture"
+const SUPPORTED_TEMP_FUDGE_EXTENSIONS := ["png", "webp", "jpg", "jpeg"]
+
 # Authored typed-fudge metadata.
 # Main reads these fields through the helpers below so gameplay can branch on:
 # - which variant this node represents
@@ -20,6 +24,7 @@ var _is_contained: bool = false
 var _is_carried: bool = false
 var _carrier: Control = null
 var _carry_anchor_offset: Vector2 = Vector2.ZERO
+var _fallback_color: Color = Color.WHITE
 
 # Drag gating: require a short hold (and/or small movement) before we "pick up"
 const HOLD_TO_DRAG_SECONDS: float = 0.18
@@ -31,7 +36,51 @@ var _press_mouse_pos: Vector2 = Vector2.ZERO
 func _ready() -> void:
 	# We need to receive mouse input for dragging.
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_fallback_color = color
+	_apply_temp_test_texture()
 	set_process(false) # only process while pending/dragging
+
+func _apply_temp_test_texture() -> void:
+	# Reuses the first temp art file in res://assets/fudge for every fudge subtype
+	# so regular/super/mega can all share one quick test graphic.
+	var texture: Texture2D = _load_temp_test_texture()
+	if texture == null:
+		color = _fallback_color
+		return
+
+	var texture_rect := get_node_or_null(TEMP_FUDGE_TEXTURE_CHILD) as TextureRect
+	if texture_rect == null:
+		texture_rect = TextureRect.new()
+		texture_rect.name = TEMP_FUDGE_TEXTURE_CHILD
+		texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_rect.anchors_preset = Control.PRESET_FULL_RECT
+		texture_rect.offset_left = 0.0
+		texture_rect.offset_top = 0.0
+		texture_rect.offset_right = 0.0
+		texture_rect.offset_bottom = 0.0
+		texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
+		add_child(texture_rect)
+
+	texture_rect.texture = texture
+	color = Color(1, 1, 1, 0)
+
+func _load_temp_test_texture() -> Texture2D:
+	var directory := DirAccess.open(TEMP_FUDGE_TEXTURE_DIR)
+	if directory == null:
+		return null
+
+	var image_files: Array[String] = []
+	for file_name in directory.get_files():
+		var extension := file_name.get_extension().to_lower()
+		if SUPPORTED_TEMP_FUDGE_EXTENSIONS.has(extension):
+			image_files.append(file_name)
+	if image_files.is_empty():
+		return null
+
+	image_files.sort()
+	var texture_path := "%s/%s" % [TEMP_FUDGE_TEXTURE_DIR, image_files[0]]
+	return load(texture_path) as Texture2D
 	
 func _gui_input(event: InputEvent) -> void:
 	if _is_contained or _is_carried:
