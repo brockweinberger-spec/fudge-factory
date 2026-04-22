@@ -16,10 +16,20 @@ const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 @export var mega_fudge_scene: PackedScene
 @export var cheese_crumb_scene: PackedScene
 @export var shiny_object_scene: PackedScene
+@export var super_shiny_object_scene: PackedScene
+@export var mega_shiny_object_scene: PackedScene
 @export var nut_scene: PackedScene
+@export var super_nut_scene: PackedScene
+@export var mega_nut_scene: PackedScene
 @export var bone_scene: PackedScene
+@export var super_bone_scene: PackedScene
+@export var mega_bone_scene: PackedScene
 @export var cat_nip_scene: PackedScene
+@export var super_cat_nip_scene: PackedScene
+@export var mega_cat_nip_scene: PackedScene
 @export var stink_gland_scene: PackedScene
+@export var super_stink_gland_scene: PackedScene
+@export var mega_stink_gland_scene: PackedScene
 @export var resource_row_scene: PackedScene
 @export var wild_rat_scene: PackedScene
 @export var minion_rat_scene: PackedScene
@@ -133,6 +143,9 @@ const TRAD_ANIMAL_STATE_WANDERING: int = 2
 const TRAD_ANIMAL_STATE_PURSUING: int = 3
 const TRAD_ANIMAL_STATE_EATING: int = 4
 const TRAD_ANIMAL_STATE_EXITING: int = 5
+const TRAD_ANIMAL_VARIANT_STANDARD: String = "standard"
+const TRAD_ANIMAL_VARIANT_SUPER: String = "super"
+const TRAD_ANIMAL_VARIANT_MEGA: String = "mega"
 const WILD_RAT_STATE_IDLE: int = 0
 const WILD_RAT_STATE_ENTERING: int = 1
 const WILD_RAT_STATE_WANDERING: int = 2
@@ -269,6 +282,7 @@ var _fudge_to_trad_animal: Dictionary = {}
 var _trad_animal_to_fudges: Dictionary = {}
 var _trad_animal_remaining_consumption_capacity: Dictionary = {}
 var _trad_animal_species_id: Dictionary = {}
+var _trad_animal_variant_id: Dictionary = {}
 var _trad_animal_consumed_fudge_count: Dictionary = {}
 var _trad_animal_home_side: Dictionary = {}
 var _trad_animal_assigned_feed_side: Dictionary = {}
@@ -1026,13 +1040,15 @@ func _spawn_one_passive_trad_animal() -> bool:
 	if species_id == "":
 		return false
 
-	var initial_capacity: int = _get_initial_trad_animal_fudge_capacity_for_species_id(species_id)
+	var variant_id: String = GameState.get_active_trad_animal_variant_for_species(species_id)
+	var initial_capacity: int = _get_initial_trad_animal_fudge_capacity_for_species_id(species_id, variant_id)
 	var trad_animal_ctrl := scene_to_spawn.instantiate() as Control
 	if trad_animal_ctrl == null:
 		return false
 
 	animal_layer.add_child(trad_animal_ctrl)
 	_set_trad_animal_species_id(trad_animal_ctrl, species_id)
+	_set_trad_animal_variant_id(trad_animal_ctrl, variant_id)
 	_register_trad_animal(trad_animal_ctrl)
 	_set_trad_animal_home_side(trad_animal_ctrl, home_side)
 	_set_trad_animal_remaining_consumption_capacity(
@@ -1443,14 +1459,37 @@ func _get_resource_row_data(resource_key: String) -> Dictionary:
 	return _resource_rows.get(resource_key, {})
 
 func _register_collectible_scenes() -> void:
-	# Registers which world collectible scene belongs to each resource key.
+	# Registers which world collectible scenes belong to each resource key +
+	# resource-variant pairing.
 	_collectible_scenes_by_resource.clear()
-	_collectible_scenes_by_resource[GameState.RES_CHEESE_CRUMBS] = cheese_crumb_scene
-	_collectible_scenes_by_resource[GameState.RES_BONES] = bone_scene
-	_collectible_scenes_by_resource[GameState.RES_SHINY_OBJECTS] = shiny_object_scene
-	_collectible_scenes_by_resource[GameState.RES_NUTS] = nut_scene
-	_collectible_scenes_by_resource[GameState.RES_CAT_NIP] = cat_nip_scene
-	_collectible_scenes_by_resource[GameState.RES_STINK_GLANDS] = stink_gland_scene
+	_collectible_scenes_by_resource[GameState.RES_CHEESE_CRUMBS] = {
+		GameState.RESOURCE_VARIANT_BASE: cheese_crumb_scene,
+	}
+	_collectible_scenes_by_resource[GameState.RES_BONES] = {
+		GameState.RESOURCE_VARIANT_BASE: bone_scene,
+		GameState.RESOURCE_VARIANT_SUPER: super_bone_scene,
+		GameState.RESOURCE_VARIANT_MEGA: mega_bone_scene,
+	}
+	_collectible_scenes_by_resource[GameState.RES_SHINY_OBJECTS] = {
+		GameState.RESOURCE_VARIANT_BASE: shiny_object_scene,
+		GameState.RESOURCE_VARIANT_SUPER: super_shiny_object_scene,
+		GameState.RESOURCE_VARIANT_MEGA: mega_shiny_object_scene,
+	}
+	_collectible_scenes_by_resource[GameState.RES_NUTS] = {
+		GameState.RESOURCE_VARIANT_BASE: nut_scene,
+		GameState.RESOURCE_VARIANT_SUPER: super_nut_scene,
+		GameState.RESOURCE_VARIANT_MEGA: mega_nut_scene,
+	}
+	_collectible_scenes_by_resource[GameState.RES_CAT_NIP] = {
+		GameState.RESOURCE_VARIANT_BASE: cat_nip_scene,
+		GameState.RESOURCE_VARIANT_SUPER: super_cat_nip_scene,
+		GameState.RESOURCE_VARIANT_MEGA: mega_cat_nip_scene,
+	}
+	_collectible_scenes_by_resource[GameState.RES_STINK_GLANDS] = {
+		GameState.RESOURCE_VARIANT_BASE: stink_gland_scene,
+		GameState.RESOURCE_VARIANT_SUPER: super_stink_gland_scene,
+		GameState.RESOURCE_VARIANT_MEGA: mega_stink_gland_scene,
+	}
 
 func _connect_registered_resource_row_signals() -> void:
 	# Connects button/toggle signals for every currently registered ResourceRow.
@@ -1479,9 +1518,34 @@ func _connect_registered_resource_row_signals() -> void:
 			row.auto_feed_toggled.connect(_on_resource_auto_feed_toggled)
 
 func _get_collectible_scene_for_resource(resource_key: String) -> PackedScene:
-	# Returns the collectible scene registered for this resource key, or null if
-	# no scene has been assigned yet.
-	return _collectible_scenes_by_resource.get(resource_key, null) as PackedScene
+	return _get_collectible_scene_for_resource_variant(resource_key, GameState.RESOURCE_VARIANT_BASE)
+
+func _get_collectible_scene_for_resource_variant(resource_key: String, resource_variant_id: String) -> PackedScene:
+	# Resolves the collectible scene for one resource + variant pairing.
+	var resource_scenes: Variant = _collectible_scenes_by_resource.get(resource_key, {})
+	if not (resource_scenes is Dictionary):
+		return null
+
+	var variant_scenes: Dictionary = resource_scenes
+	var clean_variant: String = GameState.normalize_resource_variant_id(resource_variant_id)
+	var scene_to_spawn := variant_scenes.get(clean_variant, null) as PackedScene
+	if scene_to_spawn != null:
+		return scene_to_spawn
+	return variant_scenes.get(GameState.RESOURCE_VARIANT_BASE, null) as PackedScene
+
+func _configure_resource_collectible_instance(
+	collectible_ctrl: Control,
+	resource_key: String,
+	resource_variant_id: String
+) -> void:
+	# Keep variant collectibles on the existing resource wallets while letting
+	# super/mega scenes override visuals and collect_amount.
+	if collectible_ctrl == null or not is_instance_valid(collectible_ctrl):
+		return
+	if collectible_ctrl.get("resource_key") != null:
+		collectible_ctrl.set("resource_key", resource_key)
+	if collectible_ctrl.get("collect_amount") != null:
+		collectible_ctrl.set("collect_amount", GameState.get_resource_variant_collect_amount(resource_variant_id))
 
 func _refresh_registered_resource_row(resource_key: String) -> void:
 	# Refreshes a registered resource row by key.
@@ -2873,6 +2937,76 @@ func _get_live_minion_rat_counts_by_subtype(include_exiting: bool = false) -> Di
 		counts[subtype_id] = int(counts.get(subtype_id, 0)) + 1
 	return counts
 
+func _normalize_trad_animal_variant_id(variant_id: String) -> String:
+	return GameState.normalize_trad_animal_variant_id(variant_id)
+
+func _get_trad_animal_display_title_for_variant(species_id: String, variant_id: String) -> String:
+	var clean_species: String = GameState.normalize_trad_animal_species_id(species_id)
+	var base_title: String = ""
+	match clean_species:
+		"trash_panda":
+			base_title = "TRASH PANDA"
+		"squirrel":
+			base_title = "SQUIRREL"
+		"mutt":
+			base_title = "MUTT"
+		"cat":
+			base_title = "CAT"
+		"skunk":
+			base_title = "SKUNK"
+		_:
+			base_title = "TRAD ANIMAL"
+
+	match _normalize_trad_animal_variant_id(variant_id):
+		TRAD_ANIMAL_VARIANT_SUPER:
+			return "SUPER %s" % base_title
+		TRAD_ANIMAL_VARIANT_MEGA:
+			return "MEGA %s" % base_title
+		_:
+			return base_title
+
+func _get_trad_animal_name_token_for_species(species_id: String) -> String:
+	match GameState.normalize_trad_animal_species_id(species_id):
+		"trash_panda":
+			return "TrashPanda"
+		"squirrel":
+			return "Squirrel"
+		"mutt":
+			return "Mutt"
+		"cat":
+			return "Cat"
+		"skunk":
+			return "Skunk"
+		_:
+			return "TradAnimal"
+
+func _apply_trad_animal_variant_presentation(trad_animal_ctrl: Control) -> void:
+	# Keeps one reused trad-animal scene visually/routingly aligned with the
+	# spawned species + variant identity without needing variant-specific scenes.
+	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return
+
+	var species_id: String = _get_trad_animal_species_id(trad_animal_ctrl)
+	if species_id == "":
+		return
+	var variant_id: String = _get_trad_animal_variant_id(trad_animal_ctrl)
+	var trad_size: Vector2 = GameState.get_trad_animal_size_for_variant(species_id, variant_id)
+	if trad_size != Vector2.ZERO:
+		trad_animal_ctrl.custom_minimum_size = trad_size
+		trad_animal_ctrl.size = trad_size
+
+	var name_prefix: String = _get_trad_animal_name_token_for_species(species_id)
+	match variant_id:
+		TRAD_ANIMAL_VARIANT_SUPER:
+			trad_animal_ctrl.name = "Super%s_%d" % [name_prefix, trad_animal_ctrl.get_instance_id()]
+		TRAD_ANIMAL_VARIANT_MEGA:
+			trad_animal_ctrl.name = "Mega%s_%d" % [name_prefix, trad_animal_ctrl.get_instance_id()]
+		_:
+			trad_animal_ctrl.name = "%s_%d" % [name_prefix, trad_animal_ctrl.get_instance_id()]
+
+	if trad_animal_ctrl.has_method("set_display_title"):
+		trad_animal_ctrl.call("set_display_title", _get_trad_animal_display_title_for_variant(species_id, variant_id))
+
 func _register_trad_animal(trad_animal_ctrl: Control) -> void:
 	# Registers a live trad animal with Main's central world registry.
 	# We also register it as a feeding occupant so overlap/blocker logic can
@@ -2886,6 +3020,8 @@ func _register_trad_animal(trad_animal_ctrl: Control) -> void:
 		return
 
 	_trad_animals.append(trad_animal_ctrl)
+	if not _trad_animal_variant_id.has(trad_animal_ctrl):
+		_set_trad_animal_variant_id(trad_animal_ctrl, TRAD_ANIMAL_VARIANT_STANDARD)
 	_register_feeding_occupant(trad_animal_ctrl)
 	_trad_animal_consumed_fudge_count[trad_animal_ctrl] = 0
 	_set_trad_animal_center_waypoints_remaining(trad_animal_ctrl, 0)
@@ -2907,6 +3043,7 @@ func _unregister_trad_animal(trad_animal_ctrl: Control) -> void:
 	_release_trad_animal_container_feed_slot(trad_animal_ctrl)
 	_trad_animal_remaining_consumption_capacity.erase(trad_animal_ctrl)
 	_trad_animal_species_id.erase(trad_animal_ctrl)
+	_trad_animal_variant_id.erase(trad_animal_ctrl)
 	_trad_animal_consumed_fudge_count.erase(trad_animal_ctrl)
 	_trad_animal_center_waypoints_remaining.erase(trad_animal_ctrl)
 
@@ -2933,60 +3070,70 @@ func _set_trad_animal_species_id(trad_animal_ctrl: Control, species_id: String) 
 	# from this rather than inferring species from scene structure everywhere.
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
 		return
-	_trad_animal_species_id[trad_animal_ctrl] = species_id.strip_edges()
+	_trad_animal_species_id[trad_animal_ctrl] = GameState.normalize_trad_animal_species_id(species_id)
+	_apply_trad_animal_variant_presentation(trad_animal_ctrl)
+
+func _set_trad_animal_variant_id(trad_animal_ctrl: Control, variant_id: String) -> void:
+	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return
+	_trad_animal_variant_id[trad_animal_ctrl] = _normalize_trad_animal_variant_id(variant_id)
+	_apply_trad_animal_variant_presentation(trad_animal_ctrl)
 
 func _get_trad_animal_species_id(trad_animal_ctrl: Control) -> String:
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
 		return ""
 
-	var stored: String = String(_trad_animal_species_id.get(trad_animal_ctrl, "")).strip_edges()
+	var stored: String = GameState.normalize_trad_animal_species_id(String(_trad_animal_species_id.get(trad_animal_ctrl, "")))
 	if stored != "":
 		return stored
 
 	# Fallback for robustness if a live trad animal exists before this registry
 	# was populated. The registry path above is the primary path.
 	var lowered_name: String = String(trad_animal_ctrl.name).to_lower()
-	if lowered_name.begins_with("trashpanda") or lowered_name.begins_with("trash_panda"):
+	if lowered_name.find("trashpanda") != -1 or lowered_name.find("trash_panda") != -1:
 		return "trash_panda"
-	if lowered_name.begins_with("squirrel"):
+	if lowered_name.find("squirrel") != -1:
 		return "squirrel"
-	if lowered_name.begins_with("mutt"):
+	if lowered_name.find("mutt") != -1:
 		return "mutt"
-	if lowered_name.begins_with("cat"):
+	if lowered_name.find("cat") != -1:
 		return "cat"
-	if lowered_name.begins_with("skunk"):
+	if lowered_name.find("skunk") != -1:
 		return "skunk"
 	return ""
 
-func _get_initial_trad_animal_fudge_capacity_for_species_id(species_id: String) -> int:
-	match species_id:
-		"trash_panda":
-			return GameState.get_trash_panda_fudge_capacity()
-		"squirrel":
-			return GameState.get_squirrel_fudge_capacity()
-		"mutt":
-			return GameState.get_mutt_fudge_capacity()
-		"cat":
-			return GameState.get_cat_fudge_capacity()
-		"skunk":
-			return GameState.get_skunk_fudge_capacity()
-		_:
-			return 0
+func _get_trad_animal_variant_id(trad_animal_ctrl: Control) -> String:
+	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return ""
+
+	var stored: String = String(_trad_animal_variant_id.get(trad_animal_ctrl, "")).strip_edges().to_lower()
+	if stored != "":
+		return _normalize_trad_animal_variant_id(stored)
+
+	var lowered_name: String = String(trad_animal_ctrl.name).to_lower()
+	if lowered_name.find("mega") != -1:
+		return TRAD_ANIMAL_VARIANT_MEGA
+	if lowered_name.find("super") != -1:
+		return TRAD_ANIMAL_VARIANT_SUPER
+	return TRAD_ANIMAL_VARIANT_STANDARD
+
+func _get_initial_trad_animal_fudge_capacity_for_species_id(
+	species_id: String,
+	variant_id: String = TRAD_ANIMAL_VARIANT_STANDARD
+) -> int:
+	return GameState.get_trad_animal_fudge_capacity_for_variant(species_id, variant_id)
+
+func _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl: Control) -> int:
+	return _get_initial_trad_animal_fudge_capacity_for_species_id(
+		_get_trad_animal_species_id(trad_animal_ctrl),
+		_get_trad_animal_variant_id(trad_animal_ctrl)
+	)
 
 func _get_trad_animal_eat_time_seconds(trad_animal_ctrl: Control) -> float:
-	match _get_trad_animal_species_id(trad_animal_ctrl):
-		"trash_panda":
-			return GameState.get_trash_panda_eat_time_seconds()
-		"squirrel":
-			return GameState.get_squirrel_eat_time_seconds()
-		"mutt":
-			return GameState.get_mutt_eat_time_seconds()
-		"cat":
-			return GameState.get_cat_eat_time_seconds()
-		"skunk":
-			return GameState.get_skunk_eat_time_seconds()
-		_:
-			return GameState.get_trash_panda_eat_time_seconds()
+	return GameState.get_trad_animal_eat_time_seconds_for_variant(
+		_get_trad_animal_species_id(trad_animal_ctrl),
+		_get_trad_animal_variant_id(trad_animal_ctrl)
+	)
 
 func _get_trad_animal_consumed_fudge_count(trad_animal_ctrl: Control) -> int:
 	if trad_animal_ctrl == null:
@@ -3560,38 +3707,19 @@ func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control) -> void:
 	# Narrow reward seam:
 	# - consume-time species reward branching lives here
 	# - pathing / pursuit / eating-state code stays species-agnostic
-	# - each trad species resolves to one resource key plus a min/max drop range
+	# - each spawned species+variant resolves to one resource key, one resource
+	#   variant, and one min/max drop range
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
 		return
 
 	var species_id: String = _get_trad_animal_species_id(trad_animal_ctrl)
-	var resource_key: String = ""
-	var min_count: int = 0
-	var max_count: int = 0
-
-	match species_id:
-		"trash_panda":
-			resource_key = GameState.RES_SHINY_OBJECTS
-			min_count = GameState.get_trash_panda_shiny_objects_min_per_fudge()
-			max_count = GameState.get_trash_panda_shiny_objects_max_per_fudge()
-		"squirrel":
-			resource_key = GameState.RES_NUTS
-			min_count = GameState.get_squirrel_nuts_min_per_fudge()
-			max_count = GameState.get_squirrel_nuts_max_per_fudge()
-		"mutt":
-			resource_key = GameState.RES_BONES
-			min_count = GameState.get_mutt_bones_min_per_fudge()
-			max_count = GameState.get_mutt_bones_max_per_fudge()
-		"cat":
-			resource_key = GameState.RES_CAT_NIP
-			min_count = GameState.get_cat_cat_nip_min_per_fudge()
-			max_count = GameState.get_cat_cat_nip_max_per_fudge()
-		"skunk":
-			resource_key = GameState.RES_STINK_GLANDS
-			min_count = GameState.get_skunk_stink_glands_min_per_fudge()
-			max_count = GameState.get_skunk_stink_glands_max_per_fudge()
-		_:
-			return
+	var variant_id: String = _get_trad_animal_variant_id(trad_animal_ctrl)
+	var resource_key: String = GameState.get_trad_animal_resource_key_for_species(species_id)
+	if resource_key == "":
+		return
+	var resource_variant_id: String = GameState.get_trad_animal_resource_variant_id_for_variant(species_id, variant_id)
+	var min_count: int = GameState.get_trad_animal_drop_min_per_fudge_for_variant(species_id, variant_id)
+	var max_count: int = GameState.get_trad_animal_drop_max_per_fudge_for_variant(species_id, variant_id)
 
 	var drop_count: int = _rng.randi_range(min_count, max_count)
 	if drop_count <= 0:
@@ -3600,7 +3728,8 @@ func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control) -> void:
 	_spawn_resource_collectible_group_above_actor(
 		resource_key,
 		drop_count,
-		trad_animal_ctrl.get_global_rect()
+		trad_animal_ctrl.get_global_rect(),
+		resource_variant_id
 	)
 
 func _should_grant_pathogen_for_trad_animal_exit(trad_animal_ctrl: Control) -> bool:
@@ -3613,7 +3742,7 @@ func _should_grant_pathogen_for_trad_animal_exit(trad_animal_ctrl: Control) -> b
 	if species_id == "":
 		return false
 
-	var required_fudge_count: int = _get_initial_trad_animal_fudge_capacity_for_species_id(species_id)
+	var required_fudge_count: int = _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl)
 	if required_fudge_count <= 0:
 		return false
 
@@ -4500,6 +4629,13 @@ func _prune_invalid_trad_animal_runtime_state() -> void:
 	for trad_animal_ctrl in stale_species_keys:
 		_trad_animal_species_id.erase(trad_animal_ctrl)
 
+	var stale_variant_keys: Array = []
+	for trad_animal_ctrl in _trad_animal_variant_id.keys():
+		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+			stale_variant_keys.append(trad_animal_ctrl)
+	for trad_animal_ctrl in stale_variant_keys:
+		_trad_animal_variant_id.erase(trad_animal_ctrl)
+
 	var stale_home_side_keys: Array = []
 	for trad_animal_ctrl in _trad_animal_home_side.keys():
 		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
@@ -5292,37 +5428,18 @@ func _get_minion_rat_eat_time_seconds(minion_rat_ctrl: Control) -> float:
 			return GameState.get_rat_eat_time_seconds()
 
 func _get_trad_animal_move_speed_px_per_second(trad_animal_ctrl: Control) -> float:
-	match _get_trad_animal_species_id(trad_animal_ctrl):
-		"trash_panda":
-			return GameState.get_trash_panda_move_speed_px_per_second()
-		"squirrel":
-			return GameState.get_squirrel_move_speed_px_per_second()
-		"mutt":
-			return GameState.get_mutt_move_speed_px_per_second()
-		"cat":
-			return GameState.get_cat_move_speed_px_per_second()
-		"skunk":
-			return GameState.get_skunk_move_speed_px_per_second()
-		_:
-			return GameState.get_trash_panda_move_speed_px_per_second()
+	return GameState.get_trad_animal_move_speed_px_per_second_for_variant(
+		_get_trad_animal_species_id(trad_animal_ctrl),
+		_get_trad_animal_variant_id(trad_animal_ctrl)
+	)
 
 func _get_trad_animal_size(trad_animal_ctrl: Control) -> Vector2:
-	# This is the main size seam for trad species.
-	# If placeholder rects or future textured sprite footprints change, update
-	# the per-species fallback sizes here first.
-	match _get_trad_animal_species_id(trad_animal_ctrl):
-		"trash_panda":
-			return _get_actor_size(trad_animal_ctrl, Vector2(96.0, 48.0))
-		"squirrel":
-			return _get_actor_size(trad_animal_ctrl, Vector2(72.0, 36.0))
-		"mutt":
-			return _get_actor_size(trad_animal_ctrl, Vector2(96.0, 48.0))
-		"cat":
-			return _get_actor_size(trad_animal_ctrl, Vector2(84.0, 42.0))
-		"skunk":
-			return _get_actor_size(trad_animal_ctrl, Vector2(84.0, 42.0))
-		_:
-			return _get_actor_size(trad_animal_ctrl, Vector2(96.0, 48.0))
+	# Trad-animal size is now authored in GameState per species + variant.
+	var authored_size := GameState.get_trad_animal_size_for_variant(
+		_get_trad_animal_species_id(trad_animal_ctrl),
+		_get_trad_animal_variant_id(trad_animal_ctrl)
+	)
+	return _get_actor_size(trad_animal_ctrl, authored_size)
 
 func _begin_trad_animal_home_side_entry(trad_animal_ctrl: Control, home_side: String) -> void:
 	# Generic trad-animal home-side entry:
@@ -9227,7 +9344,12 @@ func _tween_move_passive_feeding_group_to(
 		_request_minion_rat_overwatch_refresh()
 	)
 
-func _spawn_resource_collectible_group_above_actor(resource_key: String, count: int, actor_rect: Rect2) -> void:
+func _spawn_resource_collectible_group_above_actor(
+	resource_key: String,
+	count: int,
+	actor_rect: Rect2,
+	resource_variant_id: String = GameState.RESOURCE_VARIANT_BASE
+) -> void:
 	# Spawns a collectible row as a group:
 	# - starts directly above the actor on the x axis
 	# - lands in the nearest y-valid place in the feeding area
@@ -9236,9 +9358,9 @@ func _spawn_resource_collectible_group_above_actor(resource_key: String, count: 
 	if count <= 0:
 		return
 
-	var scene_to_spawn: PackedScene = _get_collectible_scene_for_resource(resource_key)
+	var scene_to_spawn: PackedScene = _get_collectible_scene_for_resource_variant(resource_key, resource_variant_id)
 	if scene_to_spawn == null:
-		push_error("Main: no collectible scene is registered for resource '%s'." % resource_key)
+		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
 		return
 
 	var preview := scene_to_spawn.instantiate() as Control
@@ -9275,6 +9397,7 @@ func _spawn_resource_collectible_group_above_actor(resource_key: String, count: 
 		var collectible_ctrl := collectible as Control
 		if collectible_ctrl == null:
 			continue
+		_configure_resource_collectible_instance(collectible_ctrl, resource_key, resource_variant_id)
 
 		spawn_layer.add_child(collectible)
 		_active_collectibles += 1
@@ -9301,25 +9424,39 @@ func _spawn_resource_collectible_group_above_actor(resource_key: String, count: 
 	# instead of waiting for some unrelated later event.
 	_request_minion_rat_overwatch_refresh()
 
-func _spawn_resource_collectibles_at(resource_key: String, count: int, start_pos: Vector2) -> void:
+func _spawn_resource_collectibles_at(
+	resource_key: String,
+	count: int,
+	start_pos: Vector2,
+	resource_variant_id: String = GameState.RESOURCE_VARIANT_BASE
+) -> void:
 	# Spawns world collectibles for a specific resource key using the registered
 	# collectible scene for that resource.
 	#
 	# This makes the spawn path explicitly resource-driven instead of scene-name-
 	# driven
-	var scene_to_spawn := _get_collectible_scene_for_resource(resource_key)
+	var scene_to_spawn := _get_collectible_scene_for_resource_variant(resource_key, resource_variant_id)
 	if scene_to_spawn == null:
-		push_error("Main: no collectible scene is registered for resource '%s'." % resource_key)
+		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
 		return
 
 	_spawn_collectible_row(
 		scene_to_spawn,
+		resource_key,
+		resource_variant_id,
 		count,
 		start_pos,
-		"Main: collectible scene lookup failed for resource '%s'." % resource_key
+		"Main: collectible scene lookup failed for resource '%s' variant '%s'." % [resource_key, resource_variant_id]
 	)
 
-func _spawn_collectible_row(scene_to_spawn: PackedScene, count: int, start_pos: Vector2, missing_scene_error: String) -> void:
+func _spawn_collectible_row(
+	scene_to_spawn: PackedScene,
+	resource_key: String,
+	resource_variant_id: String,
+	count: int,
+	start_pos: Vector2,
+	missing_scene_error: String
+) -> void:
 	# Spawns a left-to-right row of collectible scenes, registers them with the
 	# Feeding Area systems, and applies the normal overlap-placement handling.
 	#
@@ -9337,6 +9474,8 @@ func _spawn_collectible_row(scene_to_spawn: PackedScene, count: int, start_pos: 
 	for i in range(count):
 		var collectible = scene_to_spawn.instantiate()
 		var collectible_ctrl := collectible as Control
+		if collectible_ctrl != null:
+			_configure_resource_collectible_instance(collectible_ctrl, resource_key, resource_variant_id)
 		spawn_layer.add_child(collectible)
 
 		_active_collectibles += 1

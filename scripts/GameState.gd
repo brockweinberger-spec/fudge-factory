@@ -112,6 +112,19 @@ func advance_active_container_idx() -> int:
 const FUDGE_TYPE_REGULAR: String = "regular"
 const FUDGE_TYPE_SUPER: String = "super"
 const FUDGE_TYPE_MEGA: String = "mega"
+const TRAD_ANIMAL_VARIANT_STANDARD: String = "standard"
+const TRAD_ANIMAL_VARIANT_SUPER: String = "super"
+const TRAD_ANIMAL_VARIANT_MEGA: String = "mega"
+const RESOURCE_VARIANT_BASE: String = "base"
+const RESOURCE_VARIANT_SUPER: String = "super"
+const RESOURCE_VARIANT_MEGA: String = "mega"
+const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
+	"trash_panda",
+	"squirrel",
+	"mutt",
+	"cat",
+	"skunk",
+]
 
 var knocks_per_fudge: int = 1
 var knock_bar_fill_speed: float = 0.05
@@ -207,47 +220,152 @@ var trad_animal_center_waypoints_min: int = 2
 var trad_animal_center_waypoints_max: int = 5
 
 # Per-trad-species authored tuning.
-# Generic trad-animal framework will use shared container-edge assignment/motion,
-# while these values cover what is unique to each trad species.
+# Standard values remain the base variant, while super/mega fields below fork
+# only the subtype-specific attributes that should diverge later.
 #
 # NOTE:
 # "spawn weight" here means the weight used when a trad-animal spawn event has
 # already occurred and we are selecting WHICH species to spawn.
 # It does not affect whether a spawn event happens in the first place.
+var trash_panda_size_width_px: float = 96.0
+var trash_panda_size_height_px: float = 48.0
 var trash_panda_spawn_weight: int = 50
 var trash_panda_move_speed_px_per_second: float = 220.0
 var trash_panda_eat_time_seconds: float = 2.0
 var trash_panda_fudge_capacity: int = 3
 var trash_panda_shiny_objects_min_per_fudge: int = 1
 var trash_panda_shiny_objects_max_per_fudge: int = 2
+var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
+var trash_panda_super_enabled: bool = false
+var trash_panda_super_size_width_px: float = 96.0
+var trash_panda_super_size_height_px: float = 48.0
+var trash_panda_super_move_speed_px_per_second: float = 220.0
+var trash_panda_super_eat_time_seconds: float = 2.0
+var trash_panda_super_fudge_capacity: int = 3
+var trash_panda_super_drop_min_per_fudge: int = 1
+var trash_panda_super_drop_max_per_fudge: int = 2
+var trash_panda_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
+var trash_panda_mega_enabled: bool = false
+var trash_panda_mega_size_width_px: float = 96.0
+var trash_panda_mega_size_height_px: float = 48.0
+var trash_panda_mega_move_speed_px_per_second: float = 220.0
+var trash_panda_mega_eat_time_seconds: float = 2.0
+var trash_panda_mega_fudge_capacity: int = 3
+var trash_panda_mega_drop_min_per_fudge: int = 1
+var trash_panda_mega_drop_max_per_fudge: int = 2
+var trash_panda_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
+var squirrel_size_width_px: float = 72.0
+var squirrel_size_height_px: float = 36.0
 var squirrel_spawn_weight: int = 25
 var squirrel_move_speed_px_per_second: float = 220.0
 var squirrel_eat_time_seconds: float = 2.0
 var squirrel_fudge_capacity: int = 1
 var squirrel_nuts_min_per_fudge: int = 1
 var squirrel_nuts_max_per_fudge: int = 3
+var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
+var squirrel_super_enabled: bool = false
+var squirrel_super_size_width_px: float = 72.0
+var squirrel_super_size_height_px: float = 36.0
+var squirrel_super_move_speed_px_per_second: float = 220.0
+var squirrel_super_eat_time_seconds: float = 2.0
+var squirrel_super_fudge_capacity: int = 1
+var squirrel_super_drop_min_per_fudge: int = 1
+var squirrel_super_drop_max_per_fudge: int = 3
+var squirrel_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
+var squirrel_mega_enabled: bool = false
+var squirrel_mega_size_width_px: float = 72.0
+var squirrel_mega_size_height_px: float = 36.0
+var squirrel_mega_move_speed_px_per_second: float = 220.0
+var squirrel_mega_eat_time_seconds: float = 2.0
+var squirrel_mega_fudge_capacity: int = 1
+var squirrel_mega_drop_min_per_fudge: int = 1
+var squirrel_mega_drop_max_per_fudge: int = 3
+var squirrel_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
+var mutt_size_width_px: float = 96.0
+var mutt_size_height_px: float = 48.0
 var mutt_spawn_weight: int = 10
 var mutt_move_speed_px_per_second: float = 220.0
 var mutt_eat_time_seconds: float = 2.0
 var mutt_fudge_capacity: int = 3
 var mutt_bones_min_per_fudge: int = 1
 var mutt_bones_max_per_fudge: int = 1
+var mutt_resource_variant_id: String = RESOURCE_VARIANT_BASE
+var mutt_super_enabled: bool = false
+var mutt_super_size_width_px: float = 96.0
+var mutt_super_size_height_px: float = 48.0
+var mutt_super_move_speed_px_per_second: float = 220.0
+var mutt_super_eat_time_seconds: float = 2.0
+var mutt_super_fudge_capacity: int = 3
+var mutt_super_drop_min_per_fudge: int = 1
+var mutt_super_drop_max_per_fudge: int = 1
+var mutt_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
+var mutt_mega_enabled: bool = false
+var mutt_mega_size_width_px: float = 96.0
+var mutt_mega_size_height_px: float = 48.0
+var mutt_mega_move_speed_px_per_second: float = 220.0
+var mutt_mega_eat_time_seconds: float = 2.0
+var mutt_mega_fudge_capacity: int = 3
+var mutt_mega_drop_min_per_fudge: int = 1
+var mutt_mega_drop_max_per_fudge: int = 1
+var mutt_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
+var cat_size_width_px: float = 84.0
+var cat_size_height_px: float = 42.0
 var cat_spawn_weight: int = 10
 var cat_move_speed_px_per_second: float = 220.0
 var cat_eat_time_seconds: float = 2.0
 var cat_fudge_capacity: int = 1
 var cat_cat_nip_min_per_fudge: int = 2
 var cat_cat_nip_max_per_fudge: int = 3
+var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
+var cat_super_enabled: bool = false
+var cat_super_size_width_px: float = 84.0
+var cat_super_size_height_px: float = 42.0
+var cat_super_move_speed_px_per_second: float = 220.0
+var cat_super_eat_time_seconds: float = 2.0
+var cat_super_fudge_capacity: int = 1
+var cat_super_drop_min_per_fudge: int = 2
+var cat_super_drop_max_per_fudge: int = 3
+var cat_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
+var cat_mega_enabled: bool = false
+var cat_mega_size_width_px: float = 84.0
+var cat_mega_size_height_px: float = 42.0
+var cat_mega_move_speed_px_per_second: float = 220.0
+var cat_mega_eat_time_seconds: float = 2.0
+var cat_mega_fudge_capacity: int = 1
+var cat_mega_drop_min_per_fudge: int = 2
+var cat_mega_drop_max_per_fudge: int = 3
+var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
+var skunk_size_width_px: float = 84.0
+var skunk_size_height_px: float = 42.0
 var skunk_spawn_weight: int = 5
 var skunk_move_speed_px_per_second: float = 220.0
 var skunk_eat_time_seconds: float = 2.0
 var skunk_fudge_capacity: int = 2
 var skunk_stink_glands_min_per_fudge: int = 1
 var skunk_stink_glands_max_per_fudge: int = 3
+var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
+var skunk_super_enabled: bool = false
+var skunk_super_size_width_px: float = 84.0
+var skunk_super_size_height_px: float = 42.0
+var skunk_super_move_speed_px_per_second: float = 220.0
+var skunk_super_eat_time_seconds: float = 2.0
+var skunk_super_fudge_capacity: int = 2
+var skunk_super_drop_min_per_fudge: int = 1
+var skunk_super_drop_max_per_fudge: int = 3
+var skunk_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
+var skunk_mega_enabled: bool = false
+var skunk_mega_size_width_px: float = 84.0
+var skunk_mega_size_height_px: float = 42.0
+var skunk_mega_move_speed_px_per_second: float = 220.0
+var skunk_mega_eat_time_seconds: float = 2.0
+var skunk_mega_fudge_capacity: int = 2
+var skunk_mega_drop_min_per_fudge: int = 1
+var skunk_mega_drop_max_per_fudge: int = 3
+var skunk_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 # Minion pickup timing for loose resource collectibles.
 # This is kept in GameState as authored tuning so future upgrades, temporary
@@ -681,35 +799,210 @@ func get_resource_feed_optimal_benchmark() -> float:
 	# Authored feed benchmark used by the resource tooltip recommendation logic.
 	return maxf(0.0, resource_feed_optimal_benchmark)
 
+func normalize_trad_animal_species_id(species_id: String) -> String:
+	match String(species_id).strip_edges().to_lower():
+		"trash_panda", "squirrel", "mutt", "cat", "skunk":
+			return String(species_id).strip_edges().to_lower()
+		"mitt":
+			return "mutt"
+		_:
+			return ""
+
+func normalize_trad_animal_variant_id(variant_id: String) -> String:
+	match String(variant_id).strip_edges().to_lower():
+		TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA:
+			return String(variant_id).strip_edges().to_lower()
+		_:
+			return TRAD_ANIMAL_VARIANT_STANDARD
+
+func normalize_resource_variant_id(variant_id: String) -> String:
+	match String(variant_id).strip_edges().to_lower():
+		RESOURCE_VARIANT_SUPER, RESOURCE_VARIANT_MEGA:
+			return String(variant_id).strip_edges().to_lower()
+		_:
+			return RESOURCE_VARIANT_BASE
+
+func _get_trad_animal_variant_property_name(species_id: String, variant_id: String, suffix: String) -> String:
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return ""
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
+		return "%s_%s" % [clean_species, suffix]
+	return "%s_%s_%s" % [clean_species, clean_variant, suffix]
+
+func _get_supported_trad_variant_tuning_int_keys() -> Array[String]:
+	var keys: Array[String] = []
+	for species_id in TRAD_ANIMAL_SPECIES_IDS:
+		for variant_id in [TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA]:
+			var prefix: String = "%s_%s" % [species_id, variant_id]
+			keys.append("%s_fudge_capacity" % prefix)
+			keys.append("%s_drop_min_per_fudge" % prefix)
+			keys.append("%s_drop_max_per_fudge" % prefix)
+	return keys
+
+func _get_supported_trad_variant_tuning_float_keys() -> Array[String]:
+	var keys: Array[String] = []
+	for species_id in TRAD_ANIMAL_SPECIES_IDS:
+		for variant_id in [TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA]:
+			var prefix: String = "%s_%s" % [species_id, variant_id]
+			keys.append("%s_move_speed_px_per_second" % prefix)
+			keys.append("%s_eat_time_seconds" % prefix)
+	return keys
+
+func get_trad_animal_resource_key_for_species(species_id: String) -> String:
+	match normalize_trad_animal_species_id(species_id):
+		"trash_panda":
+			return RES_SHINY_OBJECTS
+		"squirrel":
+			return RES_NUTS
+		"mutt":
+			return RES_BONES
+		"cat":
+			return RES_CAT_NIP
+		"skunk":
+			return RES_STINK_GLANDS
+		_:
+			return ""
+
+func get_active_trad_animal_variant_for_species(species_id: String) -> String:
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return TRAD_ANIMAL_VARIANT_STANDARD
+
+	if bool(get("%s_mega_enabled" % clean_species)):
+		return TRAD_ANIMAL_VARIANT_MEGA
+	if bool(get("%s_super_enabled" % clean_species)):
+		return TRAD_ANIMAL_VARIANT_SUPER
+	return TRAD_ANIMAL_VARIANT_STANDARD
+
+func get_trad_animal_size_for_variant(species_id: String, variant_id: String) -> Vector2:
+	var width_property: String = _get_trad_animal_variant_property_name(species_id, variant_id, "size_width_px")
+	var height_property: String = _get_trad_animal_variant_property_name(species_id, variant_id, "size_height_px")
+	if width_property == "" or height_property == "":
+		return Vector2.ZERO
+
+	return Vector2(
+		maxf(0.0, float(get(width_property))),
+		maxf(0.0, float(get(height_property)))
+	)
+
+func get_trad_animal_move_speed_px_per_second_for_variant(species_id: String, variant_id: String) -> float:
+	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "move_speed_px_per_second")
+	if property_name == "":
+		return 0.0
+	return maxf(0.0, float(get(property_name)) + get_tuning_float_bonus(property_name))
+
+func get_trad_animal_eat_time_seconds_for_variant(species_id: String, variant_id: String) -> float:
+	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "eat_time_seconds")
+	if property_name == "":
+		return 0.0
+	return maxf(0.0, float(get(property_name)) + get_tuning_float_bonus(property_name))
+
+func get_trad_animal_fudge_capacity_for_variant(species_id: String, variant_id: String) -> int:
+	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "fudge_capacity")
+	if property_name == "":
+		return 0
+	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
+
+func get_trad_animal_drop_min_per_fudge_for_variant(species_id: String, variant_id: String) -> int:
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
+		match clean_species:
+			"trash_panda":
+				return get_trash_panda_shiny_objects_min_per_fudge()
+			"squirrel":
+				return get_squirrel_nuts_min_per_fudge()
+			"mutt":
+				return get_mutt_bones_min_per_fudge()
+			"cat":
+				return get_cat_cat_nip_min_per_fudge()
+			"skunk":
+				return get_skunk_stink_glands_min_per_fudge()
+			_:
+				return 0
+
+	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_min_per_fudge")
+	if property_name == "":
+		return 0
+	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
+
+func get_trad_animal_drop_max_per_fudge_for_variant(species_id: String, variant_id: String) -> int:
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
+		match clean_species:
+			"trash_panda":
+				return get_trash_panda_shiny_objects_max_per_fudge()
+			"squirrel":
+				return get_squirrel_nuts_max_per_fudge()
+			"mutt":
+				return get_mutt_bones_max_per_fudge()
+			"cat":
+				return get_cat_cat_nip_max_per_fudge()
+			"skunk":
+				return get_skunk_stink_glands_max_per_fudge()
+			_:
+				return 0
+
+	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_max_per_fudge")
+	if property_name == "":
+		return 0
+	return maxi(
+		get_trad_animal_drop_min_per_fudge_for_variant(clean_species, clean_variant),
+		int(get(property_name)) + get_tuning_int_bonus(property_name)
+	)
+
+func get_trad_animal_resource_variant_id_for_variant(species_id: String, variant_id: String) -> String:
+	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "resource_variant_id")
+	if property_name == "":
+		return RESOURCE_VARIANT_BASE
+	return normalize_resource_variant_id(String(get(property_name)))
+
+func get_resource_variant_collect_amount(variant_id: String) -> int:
+	match normalize_resource_variant_id(variant_id):
+		RESOURCE_VARIANT_SUPER:
+			return 5
+		RESOURCE_VARIANT_MEGA:
+			return 25
+		_:
+			return 1
+
 func get_resource_average_drop_rate(resource_key: String) -> float:
 	# Returns the authored average drop amount for this resource so tooltip
 	# recommendation scoring can factor in how many units a typical drop yields.
 	var min_drop: int = 0
 	var max_drop: int = 0
+	var collect_multiplier: int = 1
 
 	match resource_key:
 		RES_CHEESE_CRUMBS:
 			min_drop = get_crumbs_min()
 			max_drop = get_crumbs_max()
-		RES_SHINY_OBJECTS:
-			min_drop = get_trash_panda_shiny_objects_min_per_fudge()
-			max_drop = get_trash_panda_shiny_objects_max_per_fudge()
-		RES_NUTS:
-			min_drop = get_squirrel_nuts_min_per_fudge()
-			max_drop = get_squirrel_nuts_max_per_fudge()
-		RES_BONES:
-			min_drop = get_mutt_bones_min_per_fudge()
-			max_drop = get_mutt_bones_max_per_fudge()
-		RES_CAT_NIP:
-			min_drop = get_cat_cat_nip_min_per_fudge()
-			max_drop = get_cat_cat_nip_max_per_fudge()
-		RES_STINK_GLANDS:
-			min_drop = get_skunk_stink_glands_min_per_fudge()
-			max_drop = get_skunk_stink_glands_max_per_fudge()
 		_:
-			return 1.0
+			var species_id: String = ""
+			match resource_key:
+				RES_SHINY_OBJECTS:
+					species_id = "trash_panda"
+				RES_NUTS:
+					species_id = "squirrel"
+				RES_BONES:
+					species_id = "mutt"
+				RES_CAT_NIP:
+					species_id = "cat"
+				RES_STINK_GLANDS:
+					species_id = "skunk"
+				_:
+					return 1.0
 
-	return (float(min_drop) + float(max_drop)) / 2.0
+			var active_variant: String = get_active_trad_animal_variant_for_species(species_id)
+			min_drop = get_trad_animal_drop_min_per_fudge_for_variant(species_id, active_variant)
+			max_drop = get_trad_animal_drop_max_per_fudge_for_variant(species_id, active_variant)
+			var resource_variant_id: String = get_trad_animal_resource_variant_id_for_variant(species_id, active_variant)
+			collect_multiplier = get_resource_variant_collect_amount(resource_variant_id)
+
+	return ((float(min_drop) + float(max_drop)) / 2.0) * float(collect_multiplier)
 
 func _get_resource_drop_rate_adjusted_sell_value(resource_key: String) -> float:
 	# Sell-side tooltip scoring compares the current effective sell value scaled
@@ -953,7 +1246,9 @@ func get_resource_bonus_sources(resource_key: String, field: String) -> Array:
 func get_supported_upgrade_tuning_int_keys() -> Array[String]:
 	# Returns a duplicated list so validators/callers do not mutate the shared
 	# authoritative key list in place.
-	return SUPPORTED_UPGRADE_TUNING_INT_KEYS.duplicate()
+	var keys := SUPPORTED_UPGRADE_TUNING_INT_KEYS.duplicate()
+	keys.append_array(_get_supported_trad_variant_tuning_int_keys())
+	return keys
 
 func get_supported_upgrade_tuning_int_keys_text() -> String:
 	# Debug helper for printing the authoritative supported int tuning keys from
@@ -968,13 +1263,15 @@ func get_supported_upgrade_tuning_float_keys_text() -> String:
 func get_supported_upgrade_tuning_float_keys() -> Array[String]:
 	# Returns a duplicated list so validators/callers do not mutate the shared
 	# authoritative key list in place.
-	return SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS.duplicate()
+	var keys := SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS.duplicate()
+	keys.append_array(_get_supported_trad_variant_tuning_float_keys())
+	return keys
 
 func is_supported_upgrade_tuning_int_key(key: String) -> bool:
-	return SUPPORTED_UPGRADE_TUNING_INT_KEYS.has(String(key).strip_edges())
+	return get_supported_upgrade_tuning_int_keys().has(String(key).strip_edges())
 
 func is_supported_upgrade_tuning_float_key(key: String) -> bool:
-	return SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS.has(String(key).strip_edges())
+	return get_supported_upgrade_tuning_float_keys().has(String(key).strip_edges())
 
 func get_knocks_per_fudge() -> int:
 	# Effective knock threshold after upgrade-derived tuning modifiers.

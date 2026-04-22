@@ -37,6 +37,7 @@ var _eat_elapsed_seconds: float = 0.0
 var _wander_target_global: Vector2 = Vector2.ZERO
 var _wander_retarget_remaining_seconds: float = 0.0
 var _wander_pause_remaining_seconds: float = 0.0
+var _display_title: String = "SKUNK"
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -75,6 +76,17 @@ static func skunk_state_to_string(state: int) -> String:
 			return "EXIT"
 		_:
 			return "UNKNOWN"
+
+func set_display_title(display_title: String) -> void:
+	# Main owns species/variant identity; this shell only owns how the title is
+	# rendered alongside the current trad-animal state label.
+	var normalized_title: String = display_title.strip_edges().to_upper()
+	if normalized_title == "":
+		normalized_title = "SKUNK"
+	if _display_title == normalized_title:
+		return
+	_display_title = normalized_title
+	_update_state_label()
 
 func assign_target(target: Control) -> void:
 	if _assigned_target == target:
@@ -180,4 +192,4 @@ func get_eat_elapsed_seconds() -> float:
 func _update_state_label() -> void:
 	if state_label == null or not is_instance_valid(state_label):
 		return
-	state_label.text = "SKUNK\n%s" % get_state_name()
+	state_label.text = "%s\n%s" % [_display_title, get_state_name()]
