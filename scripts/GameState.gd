@@ -221,8 +221,27 @@ var trad_animal_center_waypoints_max: int = 5
 # Master trad-variant overrides. These force future trad spawns to use the
 # chosen subtype for every species, regardless of the per-species bools below.
 # Mega wins over super if both are enabled at once.
-var all_trad_animals_super_enabled: bool = false
-var all_trad_animals_mega_enabled: bool = false
+var all_trad_animals_super_enabled: bool = true
+var all_trad_animals_mega_enabled: bool = true
+# Universal subtype-stat overrides. These apply one shared value to every
+# species currently spawning as super or mega, but only for the specific stat
+# whose paired enable flag is turned on.
+var all_super_trad_animals_spawn_weight_override_enabled: bool = false
+var all_super_trad_animals_spawn_weight_override: int = 10
+var all_super_trad_animals_move_speed_px_per_second_override_enabled: bool = false
+var all_super_trad_animals_move_speed_px_per_second_override: float = 220.0
+var all_super_trad_animals_eat_time_seconds_override_enabled: bool = false
+var all_super_trad_animals_eat_time_seconds_override: float = 2.0
+var all_super_trad_animals_fudge_capacity_override_enabled: bool = false
+var all_super_trad_animals_fudge_capacity_override: int = 1
+var all_mega_trad_animals_spawn_weight_override_enabled: bool = false
+var all_mega_trad_animals_spawn_weight_override: int = 10
+var all_mega_trad_animals_move_speed_px_per_second_override_enabled: bool = false
+var all_mega_trad_animals_move_speed_px_per_second_override: float = 220.0
+var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = false
+var all_mega_trad_animals_eat_time_seconds_override: float = 2.0
+var all_mega_trad_animals_fudge_capacity_override_enabled: bool = false
+var all_mega_trad_animals_fudge_capacity_override: int = 1
 
 # Per-trad-species authored tuning.
 # Standard values remain the base variant, while super/mega fields below fork
@@ -836,6 +855,43 @@ func _get_trad_animal_variant_property_name(species_id: String, variant_id: Stri
 		return "%s_%s" % [clean_species, suffix]
 	return "%s_%s_%s" % [clean_species, clean_variant, suffix]
 
+func _get_universal_trad_animal_variant_property_name(variant_id: String, suffix: String) -> String:
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	match clean_variant:
+		TRAD_ANIMAL_VARIANT_SUPER:
+			return "all_super_trad_animals_%s" % suffix
+		TRAD_ANIMAL_VARIANT_MEGA:
+			return "all_mega_trad_animals_%s" % suffix
+		_:
+			return ""
+
+func _is_universal_trad_animal_variant_override_enabled(variant_id: String, stat_suffix: String) -> bool:
+	var property_name: String = _get_universal_trad_animal_variant_property_name(
+		variant_id,
+		"%s_override_enabled" % stat_suffix
+	)
+	if property_name == "":
+		return false
+	return bool(get(property_name))
+
+func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
+	# Returns the live spawn weight for a species after its currently active
+	# variant and any universal super/mega override have been applied.
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return 0
+
+	var active_variant: String = get_active_trad_animal_variant_for_species(clean_species)
+	if _is_universal_trad_animal_variant_override_enabled(active_variant, "spawn_weight"):
+		var override_property: String = _get_universal_trad_animal_variant_property_name(
+			active_variant,
+			"spawn_weight_override"
+		)
+		return maxi(0, int(get(override_property)))
+
+	var property_name := "%s_spawn_weight" % clean_species
+	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
+
 func _get_supported_trad_variant_tuning_int_keys() -> Array[String]:
 	var keys: Array[String] = []
 	for species_id in TRAD_ANIMAL_SPECIES_IDS:
@@ -897,18 +953,39 @@ func get_trad_animal_size_for_variant(species_id: String, variant_id: String) ->
 	)
 
 func get_trad_animal_move_speed_px_per_second_for_variant(species_id: String, variant_id: String) -> float:
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if _is_universal_trad_animal_variant_override_enabled(clean_variant, "move_speed_px_per_second"):
+		var override_property: String = _get_universal_trad_animal_variant_property_name(
+			clean_variant,
+			"move_speed_px_per_second_override"
+		)
+		return maxf(0.0, float(get(override_property)))
 	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "move_speed_px_per_second")
 	if property_name == "":
 		return 0.0
 	return maxf(0.0, float(get(property_name)) + get_tuning_float_bonus(property_name))
 
 func get_trad_animal_eat_time_seconds_for_variant(species_id: String, variant_id: String) -> float:
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if _is_universal_trad_animal_variant_override_enabled(clean_variant, "eat_time_seconds"):
+		var override_property: String = _get_universal_trad_animal_variant_property_name(
+			clean_variant,
+			"eat_time_seconds_override"
+		)
+		return maxf(0.0, float(get(override_property)))
 	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "eat_time_seconds")
 	if property_name == "":
 		return 0.0
 	return maxf(0.0, float(get(property_name)) + get_tuning_float_bonus(property_name))
 
 func get_trad_animal_fudge_capacity_for_variant(species_id: String, variant_id: String) -> int:
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if _is_universal_trad_animal_variant_override_enabled(clean_variant, "fudge_capacity"):
+		var override_property: String = _get_universal_trad_animal_variant_property_name(
+			clean_variant,
+			"fudge_capacity_override"
+		)
+		return maxi(0, int(get(override_property)))
 	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "fudge_capacity")
 	if property_name == "":
 		return 0
@@ -1566,10 +1643,10 @@ func get_trash_panda_shiny_objects_max_per_fudge() -> int:
 	)
 
 func get_trash_panda_spawn_weight() -> int:
-	return maxi(0, trash_panda_spawn_weight + get_tuning_int_bonus("trash_panda_spawn_weight"))
+	return get_trad_animal_spawn_weight_for_species("trash_panda")
 
 func get_squirrel_spawn_weight() -> int:
-	return maxi(0, squirrel_spawn_weight + get_tuning_int_bonus("squirrel_spawn_weight"))
+	return get_trad_animal_spawn_weight_for_species("squirrel")
 
 func get_squirrel_move_speed_px_per_second() -> float:
 	return maxf(0.0, squirrel_move_speed_px_per_second + get_tuning_float_bonus("squirrel_move_speed_px_per_second"))
@@ -1590,7 +1667,7 @@ func get_squirrel_nuts_max_per_fudge() -> int:
 	)
 
 func get_mutt_spawn_weight() -> int:
-	return maxi(0, mutt_spawn_weight + get_tuning_int_bonus("mutt_spawn_weight"))
+	return get_trad_animal_spawn_weight_for_species("mutt")
 
 func get_mutt_move_speed_px_per_second() -> float:
 	return maxf(0.0, mutt_move_speed_px_per_second + get_tuning_float_bonus("mutt_move_speed_px_per_second"))
@@ -1611,7 +1688,7 @@ func get_mutt_bones_max_per_fudge() -> int:
 	)
 
 func get_cat_spawn_weight() -> int:
-	return maxi(0, cat_spawn_weight + get_tuning_int_bonus("cat_spawn_weight"))
+	return get_trad_animal_spawn_weight_for_species("cat")
 
 func get_cat_move_speed_px_per_second() -> float:
 	return maxf(0.0, cat_move_speed_px_per_second + get_tuning_float_bonus("cat_move_speed_px_per_second"))
@@ -1632,7 +1709,7 @@ func get_cat_cat_nip_max_per_fudge() -> int:
 	)
 
 func get_skunk_spawn_weight() -> int:
-	return maxi(0, skunk_spawn_weight + get_tuning_int_bonus("skunk_spawn_weight"))
+	return get_trad_animal_spawn_weight_for_species("skunk")
 
 func get_skunk_move_speed_px_per_second() -> float:
 	return maxf(0.0, skunk_move_speed_px_per_second + get_tuning_float_bonus("skunk_move_speed_px_per_second"))
