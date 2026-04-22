@@ -218,6 +218,11 @@ var trad_animal_spawn_max_seconds: float = 3.0
 var trad_animal_center_wander_chance: float = 0.08
 var trad_animal_center_waypoints_min: int = 2
 var trad_animal_center_waypoints_max: int = 5
+# Master trad-variant overrides. These force future trad spawns to use the
+# chosen subtype for every species, regardless of the per-species bools below.
+# Mega wins over super if both are enabled at once.
+var all_trad_animals_super_enabled: bool = false
+var all_trad_animals_mega_enabled: bool = false
 
 # Per-trad-species authored tuning.
 # Standard values remain the base variant, while super/mega fields below fork
@@ -870,6 +875,10 @@ func get_active_trad_animal_variant_for_species(species_id: String) -> String:
 	if clean_species == "":
 		return TRAD_ANIMAL_VARIANT_STANDARD
 
+	if all_trad_animals_mega_enabled:
+		return TRAD_ANIMAL_VARIANT_MEGA
+	if all_trad_animals_super_enabled:
+		return TRAD_ANIMAL_VARIANT_SUPER
 	if bool(get("%s_mega_enabled" % clean_species)):
 		return TRAD_ANIMAL_VARIANT_MEGA
 	if bool(get("%s_super_enabled" % clean_species)):
