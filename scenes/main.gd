@@ -1129,18 +1129,32 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 
 func _on_test_button_pressed() -> void:
 	# Dev-only test button:
+	# Current behavior:
+	# - raises every resource wallet cap to a large dev-testing ceiling
+	#
+	# Previous behavior intentionally kept here, commented out for later reuse:
 	# - grants a large sample of every resource
 	# - advances pathogen to the next authored threshold minimum, or to cap when
 	#   already in the final threshold band
 	# - advances minion-rat population config through FA-cap/subtype unlock steps
-	_dev_grant_resource(GameState.RES_CHEESE_CRUMBS, 100)
-	_dev_grant_resource(GameState.RES_NUTS, 100)
-	_dev_grant_resource(GameState.RES_SHINY_OBJECTS, 100)
-	_dev_grant_resource(GameState.RES_BONES, 100)
-	_dev_grant_resource(GameState.RES_CAT_NIP, 100)
-	_dev_grant_resource(GameState.RES_STINK_GLANDS, 100)
-	_dev_advance_minion_rat_test_population()
-	GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
+	# _dev_grant_resource(GameState.RES_CHEESE_CRUMBS, 100)
+	# _dev_grant_resource(GameState.RES_NUTS, 100)
+	# _dev_grant_resource(GameState.RES_SHINY_OBJECTS, 100)
+	# _dev_grant_resource(GameState.RES_BONES, 100)
+	# _dev_grant_resource(GameState.RES_CAT_NIP, 100)
+	# _dev_grant_resource(GameState.RES_STINK_GLANDS, 100)
+	# _dev_advance_minion_rat_test_population()
+	# GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
+	_dev_set_all_resource_wallet_caps(10000)
+
+func _dev_set_all_resource_wallet_caps(target_capacity: int) -> void:
+	# Raises every tracked resource wallet to the same effective cap using the
+	# existing runtime bonus path, so the resource rows update immediately.
+	var clamped_target: int = maxi(0, target_capacity)
+	for resource_key in GameState.get_resource_keys_for_chart():
+		var base_capacity: int = GameState.get_resource_base_wallet_capacity(resource_key)
+		var needed_bonus: int = maxi(0, clamped_target - base_capacity)
+		GameState.apply_resource_bonus_int(resource_key, "wallet_capacity", needed_bonus, ["test_button"])
 
 func _process(delta: float) -> void:
 	_handle_knocks_per_fudge_change()
