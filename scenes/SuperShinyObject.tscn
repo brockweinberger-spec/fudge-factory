@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/shiny_object.gd" id="1_75e5u"]
+
+[node name="SuperShinyObject" type="ColorRect"]
+offset_right = 18.0
+offset_bottom = 18.0
+color = Color(0.9411765, 0.7882353, 0.21960784, 1)
+script = ExtResource("1_75e5u")
+collect_amount = 5
+
+[node name="DespawnTimer" type="Timer" parent="."]
+one_shot = true

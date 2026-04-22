@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/bone.gd" id="1_yfj1v"]
+
+[node name="MegaBone" type="ColorRect"]
+offset_right = 72.0
+offset_bottom = 18.0
+color = Color(1, 0.77254903, 0.87058824, 1)
+script = ExtResource("1_yfj1v")
+collect_amount = 25
+
+[node name="DespawnTimer" type="Timer" parent="."]
+one_shot = true

@@ -12,13 +12,23 @@
 [ext_resource type="Script" uid="uid://27gf412ugr75" path="res://scripts/FeedingGuides.gd" id="5_vcsgt"]
 [ext_resource type="PackedScene" uid="uid://tpalxvi4l63i" path="res://scenes/WildRat.tscn" id="6_q8u5g"]
 [ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
+[ext_resource type="PackedScene" path="res://scenes/SuperShinyObject.tscn" id="6_wxpr4"]
+[ext_resource type="PackedScene" path="res://scenes/MegaShinyObject.tscn" id="6_xs2lc"]
 [ext_resource type="PackedScene" uid="uid://dxjvodmmk5pyp" path="res://scenes/Nut.tscn" id="7_1iba3"]
+[ext_resource type="PackedScene" path="res://scenes/SuperNut.tscn" id="7_8n6gx"]
+[ext_resource type="PackedScene" path="res://scenes/MegaNut.tscn" id="7_fbgd4"]
 [ext_resource type="PackedScene" uid="uid://c2fljtpl2gn4r" path="res://scenes/MinionRat.tscn" id="7_lhr70"]
 [ext_resource type="Script" uid="uid://bq86bybagi2tm" path="res://scripts/upgrades/upgrade_tree_view.gd" id="8_jlsqs"]
 [ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
+[ext_resource type="PackedScene" path="res://scenes/SuperBone.tscn" id="8_yw3h1"]
+[ext_resource type="PackedScene" path="res://scenes/MegaBone.tscn" id="8_z2tv8"]
 [ext_resource type="PackedScene" uid="uid://bpecsohjpt6bs" path="res://scenes/TrashPanda.tscn" id="9_bjd11"]
 [ext_resource type="PackedScene" uid="uid://hqhgaxwgbdk0" path="res://scenes/CatNip.tscn" id="9_ebg2g"]
+[ext_resource type="PackedScene" path="res://scenes/SuperCatNip.tscn" id="9_npkcl"]
+[ext_resource type="PackedScene" path="res://scenes/MegaCatNip.tscn" id="9_x8ckw"]
 [ext_resource type="PackedScene" uid="uid://bneojlvqh1lgy" path="res://scenes/StinkGland.tscn" id="10_2ofn6"]
+[ext_resource type="PackedScene" path="res://scenes/SuperStinkGland.tscn" id="10_hcw8n"]
+[ext_resource type="PackedScene" path="res://scenes/MegaStinkGland.tscn" id="10_m2iq5"]
 [ext_resource type="PackedScene" uid="uid://p6n7eqt6dp8s" path="res://scenes/Squirrel.tscn" id="15_xa025"]
 [ext_resource type="PackedScene" uid="uid://cx72c14edjh5i" path="res://scenes/Mutt.tscn" id="16_36rkl"]
 [ext_resource type="PackedScene" uid="uid://bahvbd6gmlp2u" path="res://scenes/Cat.tscn" id="17_fs0b5"]
@@ -48,10 +58,20 @@ super_fudge_scene = ExtResource("3_puf3f")
 mega_fudge_scene = ExtResource("3_q8j1y")
 cheese_crumb_scene = ExtResource("4_rarhs")
 shiny_object_scene = ExtResource("6_qmy6f")
+super_shiny_object_scene = ExtResource("6_wxpr4")
+mega_shiny_object_scene = ExtResource("6_xs2lc")
 nut_scene = ExtResource("7_1iba3")
+super_nut_scene = ExtResource("7_8n6gx")
+mega_nut_scene = ExtResource("7_fbgd4")
 bone_scene = ExtResource("8_yxlcp")
+super_bone_scene = ExtResource("8_yw3h1")
+mega_bone_scene = ExtResource("8_z2tv8")
 cat_nip_scene = ExtResource("9_ebg2g")
+super_cat_nip_scene = ExtResource("9_npkcl")
+mega_cat_nip_scene = ExtResource("9_x8ckw")
 stink_gland_scene = ExtResource("10_2ofn6")
+super_stink_gland_scene = ExtResource("10_hcw8n")
+mega_stink_gland_scene = ExtResource("10_m2iq5")
 resource_row_scene = ExtResource("5_nxtc6")
 wild_rat_scene = ExtResource("6_q8u5g")
 minion_rat_scene = ExtResource("7_lhr70")
