@@ -38,7 +38,7 @@ var container_defs: Array[Dictionary] = [
 		"id": "big_trough",
 		"name": "big trough",
 		"size_px": Vector2(566, 160), # fixed size
-		"capacity": 35,
+		"capacity": 150,
 		"appeal": 1,
 		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
 	},
@@ -190,7 +190,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 6
+var minion_rat_fa_cap: int = 4
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -221,8 +221,8 @@ var trad_animal_center_waypoints_max: int = 5
 # Master trad-variant overrides. These force future trad spawns to use the
 # chosen subtype for every species, regardless of the per-species bools below.
 # Mega wins over super if both are enabled at once.
-var all_trad_animals_super_enabled: bool = true
-var all_trad_animals_mega_enabled: bool = true
+var all_trad_animals_super_enabled: bool = false
+var all_trad_animals_mega_enabled: bool = false
 # Universal subtype-stat overrides. These apply one shared value to every
 # species currently spawning as super or mega, but only for the specific stat
 # whose paired enable flag is turned on.
@@ -230,18 +230,18 @@ var all_super_trad_animals_spawn_weight_override_enabled: bool = false
 var all_super_trad_animals_spawn_weight_override: int = 10
 var all_super_trad_animals_move_speed_px_per_second_override_enabled: bool = false
 var all_super_trad_animals_move_speed_px_per_second_override: float = 220.0
-var all_super_trad_animals_eat_time_seconds_override_enabled: bool = false
-var all_super_trad_animals_eat_time_seconds_override: float = 2.0
-var all_super_trad_animals_fudge_capacity_override_enabled: bool = false
-var all_super_trad_animals_fudge_capacity_override: int = 1
+var all_super_trad_animals_eat_time_seconds_override_enabled: bool = true
+var all_super_trad_animals_eat_time_seconds_override: float = 0.5
+var all_super_trad_animals_fudge_capacity_override_enabled: bool = true
+var all_super_trad_animals_fudge_capacity_override: int = 15
 var all_mega_trad_animals_spawn_weight_override_enabled: bool = false
 var all_mega_trad_animals_spawn_weight_override: int = 10
 var all_mega_trad_animals_move_speed_px_per_second_override_enabled: bool = false
 var all_mega_trad_animals_move_speed_px_per_second_override: float = 220.0
-var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = false
-var all_mega_trad_animals_eat_time_seconds_override: float = 2.0
-var all_mega_trad_animals_fudge_capacity_override_enabled: bool = false
-var all_mega_trad_animals_fudge_capacity_override: int = 1
+var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = true
+var all_mega_trad_animals_eat_time_seconds_override: float = 0.1
+var all_mega_trad_animals_fudge_capacity_override_enabled: bool = true
+var all_mega_trad_animals_fudge_capacity_override: int = 75
 
 # Per-trad-species authored tuning.
 # Standard values remain the base variant, while super/mega fields below fork
