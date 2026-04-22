@@ -53,15 +53,11 @@ func _apply_temp_test_texture() -> void:
 		texture_rect = TextureRect.new()
 		texture_rect.name = TEMP_FUDGE_TEXTURE_CHILD
 		texture_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		texture_rect.anchors_preset = Control.PRESET_FULL_RECT
-		texture_rect.offset_left = 0.0
-		texture_rect.offset_top = 0.0
-		texture_rect.offset_right = 0.0
-		texture_rect.offset_bottom = 0.0
 		texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		texture_rect.stretch_mode = TextureRect.STRETCH_SCALE
 		add_child(texture_rect)
 
+	texture_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	texture_rect.texture = texture
 	color = Color(1, 1, 1, 0)
 
