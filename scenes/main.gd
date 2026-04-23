@@ -3823,8 +3823,7 @@ func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control
 	var contained_total_value: int = _get_contained_fudge_total_value_in_fudges()
 	var remaining_capacity: int = _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl)
 	var bite_value: int = mini(
-		contained_total_value,
-		remaining_capacity,
+		mini(contained_total_value, remaining_capacity),
 		_get_trad_animal_bite_value_in_fudges(trad_animal_ctrl)
 	)
 	if bite_value <= 0:
