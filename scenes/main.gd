@@ -2620,10 +2620,8 @@ func _refresh_active_container_from_state() -> void:
 	# - reflow any currently contained fudge into the new footprint
 	#
 	# Overflow handling:
-	# If the new container is smaller than the current contained-fudge count,
-	# spill the excess fudges back out into feeding-area state from their
-	# current in-container positions, then let normal settle/tween logic
-	# relocate them into a valid feeding-area landing spot.
+	# If the new container is smaller than the current contained-fudge value,
+	# spill the rejected value back out into the feeding area as loose chunks.
 	#
 	# Overwatch refresh:
 	# Changing the active container is itself an assignment-relevant event,
@@ -2634,11 +2632,11 @@ func _refresh_active_container_from_state() -> void:
 
 	_request_minion_rat_overwatch_refresh()
 	active_container.refresh_from_state()
-	var overflow_fudges := _pop_container_overflow_fudges_for_active_capacity()
+	var overflow_value: int = _pop_container_overflow_fudge_value_for_active_capacity()
 	_sync_container_held_count()
-	call_deferred("_deferred_finish_active_container_refresh", overflow_fudges)
+	call_deferred("_deferred_finish_active_container_refresh", overflow_value)
 
-func _deferred_finish_active_container_refresh(overflow_fudges: Array[Control]) -> void:
+func _deferred_finish_active_container_refresh(overflow_value: int) -> void:
 	# After the active container changes size, let the UI layout system settle
 	# before we sort contained fudges into slots. If we sort too early, we can
 	# use an in-between container rect and place fudges incorrectly.
@@ -2646,7 +2644,7 @@ func _deferred_finish_active_container_refresh(overflow_fudges: Array[Control]) 
 	await get_tree().process_frame
 
 	_reflow_all_contained_fudges_clean_layout()
-	_release_overflow_fudges_from_container(overflow_fudges)
+	_release_overflow_fudges_from_container(overflow_value)
 	_request_minion_rat_overwatch_refresh()
 
 func _register_wild_rat(wild_rat_ctrl: Control) -> void:
@@ -3149,6 +3147,14 @@ func _get_trad_animal_eat_time_seconds(trad_animal_ctrl: Control) -> float:
 		_get_trad_animal_variant_id(trad_animal_ctrl)
 	)
 
+func _get_trad_animal_bite_value_in_fudges(trad_animal_ctrl: Control) -> int:
+	# Bite size is variant-driven so super/mega trad animals eat more per chew
+	# without needing a faster timer cadence.
+	return GameState.get_trad_animal_bite_value_in_fudges_for_variant(
+		_get_trad_animal_species_id(trad_animal_ctrl),
+		_get_trad_animal_variant_id(trad_animal_ctrl)
+	)
+
 func _get_trad_animal_consumed_fudge_count(trad_animal_ctrl: Control) -> int:
 	if trad_animal_ctrl == null:
 		return 0
@@ -3359,9 +3365,14 @@ func _get_trad_animal_reserved_fudge_count(trad_animal_ctrl: Control) -> int:
 	return _get_assigned_fudges_for_trad_animal(trad_animal_ctrl).size()
 
 func _can_trad_animal_reserve_more_fudges(trad_animal_ctrl: Control) -> bool:
+	# Container chunks can now represent many regular-fudge units, so a trad
+	# animal only keeps one live contained target at a time and reacquires after
+	# each bite if more food remains.
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
 		return false
-	return _get_trad_animal_reserved_fudge_count(trad_animal_ctrl) < _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl)
+	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
+		return false
+	return _get_trad_animal_reserved_fudge_count(trad_animal_ctrl) == 0
 
 func _sync_trad_animal_active_target_from_queue(trad_animal_ctrl: Control) -> void:
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
@@ -3413,7 +3424,10 @@ func _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl: Control
 func _get_unassigned_contained_fudges_for_trad_animals() -> Array[Control]:
 	var out: Array[Control] = []
 	_prune_invalid_contained_fudges()
-	for fudge_ctrl in _contained_fudges:
+	# The contained-fudge array is ordered bottom -> top, so assignment walks it
+	# in reverse to target the current topmost available chunk first.
+	for i in range(_contained_fudges.size() - 1, -1, -1):
+		var fudge_ctrl := _contained_fudges[i] as Control
 		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 			continue
 		if not _is_fudge_in_container(fudge_ctrl):
@@ -3464,7 +3478,7 @@ func _sync_trad_animal_container_fudge_assignments() -> void:
 	# - only contained fudge matters
 	# - no spawn-on-demand
 	# - assign only to existing eligible trad animals
-	# - a trad animal may reserve multiple fudges up to remaining capacity
+	# - a trad animal keeps one live contained target at a time
 	# - each individual fudge belongs to at most one trad animal
 	# - currently feeding trad animals get first dibs on newly added contained fudge
 	_prune_invalid_trad_animal_runtime_state()
@@ -3717,13 +3731,17 @@ func _start_trad_animal_eating(trad_animal_ctrl: Control) -> void:
 	_set_actor_route_waypoints(trad_animal_ctrl, [])
 	_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_EATING)
 
-func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control) -> void:
+func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control, consumed_value_in_fudges: int) -> void:
 	# Narrow reward seam:
 	# - consume-time species reward branching lives here
 	# - pathing / pursuit / eating-state code stays species-agnostic
 	# - each spawned species+variant resolves to one resource key, one resource
 	#   variant, and one min/max drop range
+	# - larger bites still roll once per regular-fudge unit so drops stay
+	#   aligned with the consumed value rather than the raw bite count
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return
+	if consumed_value_in_fudges <= 0:
 		return
 
 	var species_id: String = _get_trad_animal_species_id(trad_animal_ctrl)
@@ -3735,7 +3753,9 @@ func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control) -> void:
 	var min_count: int = GameState.get_trad_animal_drop_min_per_fudge_for_variant(species_id, variant_id)
 	var max_count: int = GameState.get_trad_animal_drop_max_per_fudge_for_variant(species_id, variant_id)
 
-	var drop_count: int = _rng.randi_range(min_count, max_count)
+	var drop_count: int = 0
+	for _i in range(consumed_value_in_fudges):
+		drop_count += _rng.randi_range(min_count, max_count)
 	if drop_count <= 0:
 		return
 
@@ -3780,10 +3800,10 @@ func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control
 	# Finalize one trad-animal container consumption.
 	#
 	# Responsibilities:
-	# - remove exactly one contained fudge from the active container
-	# - decrement this animal's remaining consumption capacity
-	# - increment its consumed-fudge bookkeeping
-	# - preserve the per-animal queue / active-target model
+	# - remove one bite's worth of contained value from the active container
+	# - decrement this animal's remaining capacity in regular-fudge units
+	# - increment its consumed-fudge bookkeeping by that same value
+	# - preserve the single-active-target model
 	# - spawn consume-time rewards (currently shiny-object drops)
 	#
 	# Important rule:
@@ -3800,23 +3820,31 @@ func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control
 		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
 		return
 
+	var contained_total_value: int = _get_contained_fudge_total_value_in_fudges()
 	var remaining_capacity: int = _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl)
-	_set_trad_animal_remaining_consumption_capacity(trad_animal_ctrl, maxi(0, remaining_capacity - 1))
-	_add_trad_animal_consumed_fudge_count(trad_animal_ctrl, 1)
+	var bite_value: int = mini(
+		contained_total_value,
+		remaining_capacity,
+		_get_trad_animal_bite_value_in_fudges(trad_animal_ctrl)
+	)
+	if bite_value <= 0:
+		_reset_trad_animal_eating_progress(trad_animal_ctrl)
+		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
+		return
 
-	var contained_idx := _contained_fudges.find(fudge_ctrl)
-	if contained_idx != -1:
-		_contained_fudges.remove_at(contained_idx)
-
-	_clear_trad_animal_assignment_for_fudge(fudge_ctrl)
-	_sync_container_held_count()
-	_reflow_all_contained_fudges_clean_layout()
+	_set_trad_animal_remaining_consumption_capacity(
+		trad_animal_ctrl,
+		maxi(0, remaining_capacity - bite_value)
+	)
+	_add_trad_animal_consumed_fudge_count(trad_animal_ctrl, bite_value)
+	_rebuild_contained_fudges_to_total_value(
+		maxi(0, contained_total_value - bite_value),
+		fudge_ctrl.global_position
+	)
 	_sync_trad_animal_container_fudge_assignments()
+	_request_minion_rat_overwatch_refresh()
 
-	if is_instance_valid(fudge_ctrl):
-		fudge_ctrl.queue_free()
-
-	_grant_trad_animal_on_consume_rewards(trad_animal_ctrl)
+	_grant_trad_animal_on_consume_rewards(trad_animal_ctrl, bite_value)
 	_reset_trad_animal_eating_progress(trad_animal_ctrl)
 
 	var next_target := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
@@ -4249,7 +4277,7 @@ func _get_minion_rat_job_display_name(minion_rat_ctrl: Control) -> String:
 func _assign_fudge_to_trad_animal(fudge_ctrl: Control, trad_animal_ctrl: Control) -> void:
 	# Queue-aware trad reservation binding:
 	# - one fudge belongs to at most one trad animal
-	# - one trad animal may reserve multiple fudges up to remaining capacity
+	# - one trad animal keeps only one live contained target at a time
 	# - the actor script still receives a single active target: the queue head
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return
@@ -6905,11 +6933,11 @@ func _get_effective_reserved_container_fudge_load() -> int:
 	# Counting rule:
 	# - only valid minion->fudge assignments count
 	# - contained fudge does not count twice
-	# - one-to-one ownership means each assigned fudge contributes at most one slot
+	# - one-to-one ownership means each assigned fudge contributes its full value
 	_prune_invalid_contained_fudges()
 	_prune_invalid_minion_rat_runtime_state()
 
-	var reserved_load: int = _contained_fudges.size()
+	var reserved_load: int = _get_contained_fudge_total_value_in_fudges()
 	for minion_rat_ctrl in _minion_rat_to_fudge.keys():
 		if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 			continue
@@ -6936,7 +6964,7 @@ func _get_effective_reserved_container_fudge_load() -> int:
 		if _is_fudge_in_container(fudge_ctrl):
 			continue
 
-		reserved_load += 1
+		reserved_load += _get_fudge_value_in_fudges(fudge_ctrl)
 
 	return reserved_load
 
@@ -7312,7 +7340,7 @@ func _update_single_trad_animal_behavior(trad_animal_ctrl: Control, delta: float
 	# - then use direct special movement out to the reserved container-edge slot
 	#
 	# EATING:
-	# - consume one contained fudge at a time from that reserved slot
+	# - consume one bite's worth of contained value from that reserved slot
 	# - if the container runs dry before capacity is exhausted, return to the
 	#   feeding area and resume normal behavior
 	if state == TRAD_ANIMAL_STATE_EATING:
@@ -8258,7 +8286,17 @@ func _should_route_released_fudge_into_active_container(fudge_ctrl: Control) -> 
 func _sync_container_held_count() -> void:
 	_prune_invalid_contained_fudges()
 	if active_container != null and is_instance_valid(active_container):
-		active_container.set_held_count(_contained_fudges.size())
+		active_container.set_held_count(_get_contained_fudge_total_value_in_fudges())
+
+func _get_contained_fudge_total_value_in_fudges() -> int:
+	# Container capacity is authored in regular-fudge units, so all runtime
+	# capacity checks read from the summed contained value instead of node count.
+	var total_value: int = 0
+	for fudge_ctrl in _contained_fudges:
+		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+			continue
+		total_value += _get_fudge_value_in_fudges(fudge_ctrl)
+	return total_value
 
 func _prune_invalid_contained_fudges() -> void:
 	for i in range(_contained_fudges.size() - 1, -1, -1):
@@ -8266,6 +8304,111 @@ func _prune_invalid_contained_fudges() -> void:
 		if f == null or not is_instance_valid(f):
 			_clear_trad_animal_assignment_for_fudge(f)
 			_contained_fudges.remove_at(i)
+
+func _should_compact_container_fudges() -> bool:
+	# Super/mega contained chunks appear once special trad-animal variants are
+	# live so the early game can stay literal regular-only stacking.
+	return GameState.has_any_special_trad_animal_variant_enabled()
+
+func _build_fudge_type_sequence_for_total_value(total_value: int, compact_special_chunks: bool) -> Array[String]:
+	# Converts a regular-fudge-unit total into authored contained/loose chunk
+	# types. When compaction is enabled, larger denominations live lower in the
+	# stack so standard 1-unit bites can keep popping regular pieces from the top.
+	var out: Array[String] = []
+	var remaining_value: int = maxi(0, total_value)
+	if remaining_value <= 0:
+		return out
+
+	if compact_special_chunks:
+		var mega_value: int = GameState.get_mega_fudge_value_in_fudges()
+		if mega_value > 1:
+			var mega_count: int = floori(float(remaining_value) / float(mega_value))
+			for _i in range(mega_count):
+				out.append(GameState.FUDGE_TYPE_MEGA)
+			remaining_value -= mega_count * mega_value
+
+		var super_value: int = GameState.get_super_fudge_value_in_fudges()
+		if super_value > 1:
+			var super_count: int = floori(float(remaining_value) / float(super_value))
+			for _i in range(super_count):
+				out.append(GameState.FUDGE_TYPE_SUPER)
+			remaining_value -= super_count * super_value
+
+	for _i in range(remaining_value):
+		out.append(GameState.FUDGE_TYPE_REGULAR)
+
+	return out
+
+func _build_contained_fudge_type_sequence_for_total_value(total_value: int) -> Array[String]:
+	return _build_fudge_type_sequence_for_total_value(total_value, _should_compact_container_fudges())
+
+func _get_current_contained_fudge_type_sequence() -> Array[String]:
+	var out: Array[String] = []
+	for fudge_ctrl in _contained_fudges:
+		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+			continue
+		out.append(_get_fudge_type_id(fudge_ctrl))
+	return out
+
+func _get_default_contained_fudge_spawn_origin() -> Vector2:
+	if active_container == null or not is_instance_valid(active_container):
+		return Vector2.ZERO
+	var container_rect: Rect2 = active_container.get_global_rect()
+	return container_rect.position + (container_rect.size * 0.5)
+
+func _reconcile_contained_fudges_to_type_sequence(target_types: Array[String], spawn_origin: Vector2) -> void:
+	# Reconciles the live contained nodes to a target type sequence while
+	# preserving unchanged prefix/suffix nodes so normal add/pop operations only
+	# touch the top of the stack.
+	_prune_invalid_contained_fudges()
+	var current_types: Array[String] = _get_current_contained_fudge_type_sequence()
+	var prefix_count: int = 0
+	var compare_count: int = mini(current_types.size(), target_types.size())
+	while prefix_count < compare_count and current_types[prefix_count] == target_types[prefix_count]:
+		prefix_count += 1
+
+	var current_remaining_after_prefix: int = current_types.size() - prefix_count
+	var target_remaining_after_prefix: int = target_types.size() - prefix_count
+	var suffix_count: int = 0
+	while (
+		suffix_count < current_remaining_after_prefix
+		and suffix_count < target_remaining_after_prefix
+		and current_types[current_types.size() - 1 - suffix_count] == target_types[target_types.size() - 1 - suffix_count]
+	):
+		suffix_count += 1
+
+	var remove_start: int = prefix_count
+	var remove_end_exclusive: int = _contained_fudges.size() - suffix_count
+	for i in range(remove_end_exclusive - 1, remove_start - 1, -1):
+		var removed_fudge_ctrl := _contained_fudges[i] as Control
+		_contained_fudges.remove_at(i)
+		_clear_trad_animal_assignment_for_fudge(removed_fudge_ctrl)
+		if removed_fudge_ctrl != null and is_instance_valid(removed_fudge_ctrl):
+			removed_fudge_ctrl.queue_free()
+
+	var insert_at: int = prefix_count
+	var target_replace_end_exclusive: int = target_types.size() - suffix_count
+	for i in range(prefix_count, target_replace_end_exclusive):
+		var contained_fudge_ctrl := _instantiate_fudge_control_for_type_id(target_types[i])
+		if contained_fudge_ctrl == null:
+			continue
+
+		spawn_layer.add_child(contained_fudge_ctrl)
+		contained_fudge_ctrl.global_position = spawn_origin
+		if contained_fudge_ctrl.has_method("mark_as_contained"):
+			contained_fudge_ctrl.call("mark_as_contained")
+		_contained_fudges.insert(insert_at, contained_fudge_ctrl)
+		insert_at += 1
+
+	_sync_container_held_count()
+
+func _rebuild_contained_fudges_to_total_value(total_value: int, spawn_origin: Vector2 = Vector2.ZERO) -> void:
+	var resolved_spawn_origin: Vector2 = spawn_origin if spawn_origin != Vector2.ZERO else _get_default_contained_fudge_spawn_origin()
+	_reconcile_contained_fudges_to_type_sequence(
+		_build_contained_fudge_type_sequence_for_total_value(total_value),
+		resolved_spawn_origin
+	)
+	_reflow_all_contained_fudges_clean_layout()
 
 func _is_fudge_in_container(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
@@ -8440,27 +8583,9 @@ func _can_accept_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 		return false
 	return active_container.can_accept_more()
 
-func _spawn_regular_container_fudges_from_conversion(count: int, spawn_pos: Vector2) -> void:
-	# Converts accepted large-fudge value into normal contained fudge pieces so
-	# the existing container layout and trad-animal consumption rules stay intact.
-	for _i in range(count):
-		var contained_fudge_ctrl := _instantiate_fudge_control_for_type_id(GameState.FUDGE_TYPE_REGULAR)
-		if contained_fudge_ctrl == null:
-			continue
-
-		spawn_layer.add_child(contained_fudge_ctrl)
-		contained_fudge_ctrl.global_position = spawn_pos
-		if contained_fudge_ctrl.has_method("mark_as_contained"):
-			contained_fudge_ctrl.call("mark_as_contained")
-		_contained_fudges.append(contained_fudge_ctrl)
-
 func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], spawn_pos: Vector2) -> void:
-	# Spawns a typed overflow sequence back into the feeding area. This keeps the
-	# spill path node-based while letting Mega overflow decompose into Super first
-	# and then Regular without inventing a new container-only representation.
-	#
-	# Note: full-rejection intact rebounds do NOT come through here; this helper
-	# only handles the partial-acceptance remainder path.
+	# Spawns a typed loose sequence back into the feeding area. Both partial
+	# intake overflow and container-capacity shrink reuse this landing path.
 	if fudge_type_ids.is_empty():
 		return
 
@@ -8488,42 +8613,21 @@ func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], 
 		loose_fudge_ctrl.global_position = spawn_pos + offset
 		call_deferred("_settle_fudge_into_feeding_area", loose_fudge_ctrl)
 
-func _build_loose_overflow_fudge_type_sequence(source_fudge_ctrl: Control, overflow_count: int) -> Array[String]:
-	# Resolves how rejected large-fudge value should re-enter the feeding area.
-	# Mega splits into as many authored Super pieces as possible first, then
-	# Regular pieces for any remainder. Other overflow stays Regular-only.
-	var out: Array[String] = []
-	if overflow_count <= 0:
-		return out
-
-	var source_type_id: String = _get_fudge_type_id(source_fudge_ctrl)
-	if source_type_id == GameState.FUDGE_TYPE_MEGA:
-		var super_value: int = GameState.get_super_fudge_value_in_fudges()
-		if super_value > 1:
-			var super_count: int = floori(float(overflow_count) / float(super_value))
-			for _i in range(super_count):
-				out.append(GameState.FUDGE_TYPE_SUPER)
-			overflow_count -= super_count * super_value
-
-	for _i in range(overflow_count):
-		out.append(GameState.FUDGE_TYPE_REGULAR)
-
-	return out
-
 func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	# Moves loose fudge into the container system.
-	# Multi-value fudge converts into regular contained pieces plus typed loose
-	# overflow so the container never has to reason about non-standard node sizes.
+	# The container tracks occupancy in regular-fudge units, then reconciles the
+	# visible contained nodes to a stable chunked stack when that total changes.
 	#
-	# Outcome split for multi-value fudge:
-	# - accepted_count == 0: rebound the original Super/Mega intact
-	# - accepted_count > 0: convert accepted value into Regular contained fudge,
-	#   then decompose only the rejected remainder back into loose typed fudge
+	# Outcome split:
+	# - accepted_count == 0: rebound the original loose node intact
+	# - accepted_count > 0: add that accepted value into the contained stack
+	# - overflow_count > 0: re-spawn only the rejected remainder as loose chunks
 	if not _can_route_fudge_into_active_container(fudge_ctrl):
 		return
 
 	var intake_origin: Vector2 = fudge_ctrl.global_position
 	var fudge_value_in_fudges: int = _get_fudge_value_in_fudges(fudge_ctrl)
+	var current_total_value: int = _get_contained_fudge_total_value_in_fudges()
 
 	# Container fudge should no longer participate in feeding-area systems.
 	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
@@ -8535,93 +8639,58 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	if carried_idx != -1:
 		_carried_fudges.remove_at(carried_idx)
 
-	if _is_multi_value_fudge(fudge_ctrl):
-		var remaining_capacity: int = max(0, active_container.get_capacity() - _contained_fudges.size())
-		var accepted_count: int = mini(fudge_value_in_fudges, remaining_capacity)
-		var overflow_count: int = maxi(0, fudge_value_in_fudges - accepted_count)
+	var remaining_capacity: int = max(0, active_container.get_capacity() - current_total_value)
+	var accepted_count: int = mini(fudge_value_in_fudges, remaining_capacity)
+	var overflow_count: int = maxi(0, fudge_value_in_fudges - accepted_count)
 
-		if accepted_count <= 0:
-			# Full rejection: keep the original Super/Mega node intact and send it
-			# back through the normal feeding-area settle flow.
-			call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
-			_request_minion_rat_overwatch_refresh()
-			return
-
-		if is_instance_valid(fudge_ctrl):
-			fudge_ctrl.queue_free()
-
-		if accepted_count > 0:
-			_spawn_regular_container_fudges_from_conversion(accepted_count, intake_origin)
-		if overflow_count > 0:
-			_spawn_loose_fudge_sequence_from_conversion(
-				_build_loose_overflow_fudge_type_sequence(fudge_ctrl, overflow_count),
-				intake_origin
-			)
-
-		_sync_container_held_count()
-		_reflow_all_contained_fudges_clean_layout()
+	if accepted_count <= 0:
+		# Full rejection: keep the original node intact and send it back through
+		# the normal feeding-area settle flow.
+		call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
 		_request_minion_rat_overwatch_refresh()
-		_sync_trad_animal_container_fudge_assignments()
 		return
 
-	# Let the fudge shut down its own normal behaviors.
-	if fudge_ctrl.has_method("mark_as_contained"):
-		fudge_ctrl.call("mark_as_contained")
+	if is_instance_valid(fudge_ctrl):
+		fudge_ctrl.queue_free()
 
-	_contained_fudges.append(fudge_ctrl)
-	_sync_container_held_count()
-	_reflow_all_contained_fudges_clean_layout()
+	_rebuild_contained_fudges_to_total_value(current_total_value + accepted_count, intake_origin)
+	if overflow_count > 0:
+		_spawn_loose_fudge_sequence_from_conversion(
+			_build_fudge_type_sequence_for_total_value(overflow_count, true),
+			intake_origin
+		)
+
 	_request_minion_rat_overwatch_refresh()
 	_sync_trad_animal_container_fudge_assignments()
 	
-func _pop_container_overflow_fudges_for_active_capacity() -> Array[Control]:
-	# If the active container's capacity is smaller than the current contained
-	# fudge count, remove the excess fudges from the END of _contained_fudges
-	# and return them so they can be spilled back into the feeding area.
-	#
-	# We remove from the end so earlier-contained fudges keep their ownership.
-	var overflow: Array[Control] = []
+func _pop_container_overflow_fudge_value_for_active_capacity() -> int:
+	# If the active container becomes smaller than the current contained value,
+	# shrink the contained stack and return the rejected value so it can spill
+	# back into the feeding area as loose chunks.
 	_prune_invalid_contained_fudges()
 
 	if active_container == null or not is_instance_valid(active_container):
-		return overflow
+		return 0
 
-	var allowed_count: int = max(0, active_container.get_capacity())
-	while _contained_fudges.size() > allowed_count:
-		var last_index := _contained_fudges.size() - 1
-		var fudge_ctrl := _contained_fudges[last_index] as Control
-		_contained_fudges.remove_at(last_index)
-		_clear_trad_animal_assignment_for_fudge(fudge_ctrl)
-		if fudge_ctrl != null and is_instance_valid(fudge_ctrl):
-			overflow.append(fudge_ctrl)
+	var current_total_value: int = _get_contained_fudge_total_value_in_fudges()
+	var allowed_value: int = max(0, active_container.get_capacity())
+	var overflow_value: int = maxi(0, current_total_value - allowed_value)
+	if overflow_value <= 0:
+		return 0
 
-	_sync_container_held_count()
+	_rebuild_contained_fudges_to_total_value(current_total_value - overflow_value)
 	_sync_trad_animal_container_fudge_assignments()
-	return overflow
+	return overflow_value
 
-func _release_overflow_fudges_from_container(overflow_fudges: Array[Control]) -> void:
-	# Converts each overflow fudge from container-owned state back into
-	# normal feeding-area state, preserving its current visual position.
-	#
-	# We then defer the usual feeding-area settle logic so the fudge can
-	# smoothly travel from its in-container position to a valid landing spot.
-	for fudge_ctrl in overflow_fudges:
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-
-		_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
-		_feeding_in_motion.erase(fudge_ctrl)
-		_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
-
-		if fudge_ctrl.has_method("release_from_container_to_feeding_area"):
-			fudge_ctrl.call("release_from_container_to_feeding_area")
-
-		call_deferred("_deferred_settle_spilled_container_fudge", fudge_ctrl)
-
-func _deferred_settle_spilled_container_fudge(fudge_ctrl: Control) -> void:
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
+func _release_overflow_fudges_from_container(overflow_value: int) -> void:
+	# Container-shrink overflow re-enters the world as loose chunks so it uses
+	# the same authored scenes and landing rules as any other loose fudge.
+	if overflow_value <= 0:
 		return
-	await _settle_fudge_into_feeding_area(fudge_ctrl)
+	_spawn_loose_fudge_sequence_from_conversion(
+		_build_fudge_type_sequence_for_total_value(overflow_value, true),
+		_get_default_contained_fudge_spawn_origin()
+	)
 
 func _contained_fudges_line() -> String:
 	_prune_invalid_contained_fudges()
@@ -8630,18 +8699,21 @@ func _contained_fudges_line() -> String:
 
 	var parts: Array[String] = []
 	for i in range(_contained_fudges.size()):
-		var f := _contained_fudges[i]
-		parts.append("%d:%s/%s" % [i, f.name, f.get_class()])
+		var fudge_ctrl := _contained_fudges[i] as Control
+		parts.append(
+			"%d:%s/%s/%d" % [
+				i,
+				fudge_ctrl.name,
+				_get_fudge_type_id(fudge_ctrl),
+				_get_fudge_value_in_fudges(fudge_ctrl),
+			]
+		)
 	return "Contained_Fudges = " + ", ".join(parts)
 	
 # --- clean-layout reflow for all contained fudges ---
 #
-# Every time a fudge is added to the container, we recalculate the clean
-# no-overlap slot layout for the entire contained set, then tween each
-# contained fudge into its assigned slot.
-#
-# This makes previously placed fudges shuffle into their proper positions
-# instead of only moving the newest fudge.
+# Every time the contained stack changes, we recalculate the clean slot layout
+# and tween only the nodes whose target positions actually changed.
 func _reflow_all_contained_fudges_clean_layout() -> void:
 	_prune_invalid_contained_fudges()
 	if active_container == null or not is_instance_valid(active_container):
@@ -8659,11 +8731,15 @@ func _reflow_all_contained_fudges_clean_layout() -> void:
 
 		# Ensure fudge visually sits over the container sprite/rect.
 		fudge_ctrl.z_index = max(fudge_ctrl.z_index, active_container.z_index + 1)
+		var target_pos: Vector2 = slot_positions[i]
+		if fudge_ctrl.global_position.distance_to(target_pos) <= 0.1:
+			fudge_ctrl.global_position = target_pos
+			continue
 
 		var tween := create_tween()
 		tween.set_trans(Tween.TRANS_SINE)
 		tween.set_ease(Tween.EASE_OUT)
-		tween.tween_property(fudge_ctrl, "global_position", slot_positions[i], 0.5)
+		tween.tween_property(fudge_ctrl, "global_position", target_pos, 0.35)
 
 # Builds clean, non-overlapping slot positions for the current contained fudges.
 # Each returned Vector2 is a top-left GLOBAL position corresponding to the fudge
@@ -8687,12 +8763,14 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 	var h_gap := 5.0
 	var v_gap := 0.0
 
-	# We use the first contained fudge's runtime size as the current container
-	# layout footprint. This matches your present setup where fudge pieces are
-	# the same size at runtime.
-	var fudge_size := (_contained_fudges[0] as Control).size
-	var fudge_w := fudge_size.x
-	var fudge_h := fudge_size.y
+	# Mixed regular/super/mega chunks can now coexist, so use the largest
+	# contained footprint as the slot size and center smaller chunks within it.
+	var fudge_w: float = 0.0
+	var fudge_h: float = 0.0
+	for contained_fudge_ctrl in _contained_fudges:
+		var fudge_size := _get_fudge_size_with_fallback(contained_fudge_ctrl as Control)
+		fudge_w = maxf(fudge_w, fudge_size.x)
+		fudge_h = maxf(fudge_h, fudge_size.y)
 
 	if fudge_w <= 0.0 or fudge_h <= 0.0:
 		for f in _contained_fudges:
@@ -8748,12 +8826,16 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 
 		for col in range(items_in_row):
 			var fudge_index: int = members[col]
-			var x: float = row_start_x + float(col) * (fudge_w + gap_x)
+			var slot_x: float = row_start_x + float(col) * (fudge_w + gap_x)
+			var fudge_ctrl := _contained_fudges[fudge_index] as Control
+			var fudge_size := _get_fudge_size_with_fallback(fudge_ctrl)
+			var x: float = slot_x + (fudge_w - fudge_size.x) * 0.5
+			var y: float = row_y + (fudge_h - fudge_size.y)
 
 			# Ensure positions array aligns to contained-fudge indices.
 			while positions.size() <= fudge_index:
 				positions.append(Vector2.ZERO)
-			positions[fudge_index] = Vector2(x, row_y)
+			positions[fudge_index] = Vector2(x, y)
 
 	return positions
 

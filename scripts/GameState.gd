@@ -230,16 +230,16 @@ var all_super_trad_animals_spawn_weight_override_enabled: bool = false
 var all_super_trad_animals_spawn_weight_override: int = 10
 var all_super_trad_animals_move_speed_px_per_second_override_enabled: bool = false
 var all_super_trad_animals_move_speed_px_per_second_override: float = 220.0
-var all_super_trad_animals_eat_time_seconds_override_enabled: bool = true
-var all_super_trad_animals_eat_time_seconds_override: float = 0.5
+var all_super_trad_animals_eat_time_seconds_override_enabled: bool = false
+var all_super_trad_animals_eat_time_seconds_override: float = 2.0
 var all_super_trad_animals_fudge_capacity_override_enabled: bool = true
 var all_super_trad_animals_fudge_capacity_override: int = 15
 var all_mega_trad_animals_spawn_weight_override_enabled: bool = false
 var all_mega_trad_animals_spawn_weight_override: int = 10
 var all_mega_trad_animals_move_speed_px_per_second_override_enabled: bool = false
 var all_mega_trad_animals_move_speed_px_per_second_override: float = 220.0
-var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = true
-var all_mega_trad_animals_eat_time_seconds_override: float = 0.1
+var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = false
+var all_mega_trad_animals_eat_time_seconds_override: float = 2.0
 var all_mega_trad_animals_fudge_capacity_override_enabled: bool = true
 var all_mega_trad_animals_fudge_capacity_override: int = 75
 
@@ -941,6 +941,20 @@ func get_active_trad_animal_variant_for_species(species_id: String) -> String:
 		return TRAD_ANIMAL_VARIANT_SUPER
 	return TRAD_ANIMAL_VARIANT_STANDARD
 
+func has_any_special_trad_animal_variant_enabled() -> bool:
+	# Container compaction keys off this helper so runtime code can detect when
+	# any super/mega trad-animal behavior is live without duplicating checks.
+	if all_trad_animals_super_enabled or all_trad_animals_mega_enabled:
+		return true
+
+	for species_id in TRAD_ANIMAL_SPECIES_IDS:
+		if bool(get("%s_super_enabled" % species_id)):
+			return true
+		if bool(get("%s_mega_enabled" % species_id)):
+			return true
+
+	return false
+
 func get_trad_animal_size_for_variant(species_id: String, variant_id: String) -> Vector2:
 	var width_property: String = _get_trad_animal_variant_property_name(species_id, variant_id, "size_width_px")
 	var height_property: String = _get_trad_animal_variant_property_name(species_id, variant_id, "size_height_px")
@@ -990,6 +1004,17 @@ func get_trad_animal_fudge_capacity_for_variant(species_id: String, variant_id: 
 	if property_name == "":
 		return 0
 	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
+
+func get_trad_animal_bite_value_in_fudges_for_variant(species_id: String, variant_id: String) -> int:
+	# Super and mega trad animals chew more value per bite while keeping their
+	# normal eat cadence.
+	match normalize_trad_animal_variant_id(variant_id):
+		TRAD_ANIMAL_VARIANT_SUPER:
+			return get_super_fudge_value_in_fudges()
+		TRAD_ANIMAL_VARIANT_MEGA:
+			return get_mega_fudge_value_in_fudges()
+		_:
+			return 1
 
 func get_trad_animal_drop_min_per_fudge_for_variant(species_id: String, variant_id: String) -> int:
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
