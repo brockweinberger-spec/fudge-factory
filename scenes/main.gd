@@ -3859,18 +3859,23 @@ func _finish_trad_animal_after_return_from_container(trad_animal_ctrl: Control) 
 
 	_release_trad_animal_container_feed_slot(trad_animal_ctrl)
 
+	# Full trad animals should leave immediately, even if a stale contained-fudge
+	# assignment survived for a frame during stack reconciliation.
+	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
+		_begin_trad_animal_home_side_exit(trad_animal_ctrl)
+		return
+
 	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
 	if assigned_fudge != null and is_instance_valid(assigned_fudge) and _is_fudge_in_container(assigned_fudge):
 		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
 		return
 
-	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
-		_begin_trad_animal_home_side_exit(trad_animal_ctrl)
-	else:
-		_choose_new_trad_animal_home_side_wander_route(trad_animal_ctrl)
+	_choose_new_trad_animal_home_side_wander_route(trad_animal_ctrl)
 
 func _should_trad_animal_leave_shared_wander_for_species_logic(trad_animal_ctrl: Control) -> bool:
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return false
+	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
 		return false
 
 	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
