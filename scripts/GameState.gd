@@ -1005,7 +1005,7 @@ func get_trad_animal_fudge_capacity_for_variant(species_id: String, variant_id: 
 		return 0
 	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
 
-func get_trad_animal_bite_value_in_fudges_for_variant(species_id: String, variant_id: String) -> int:
+func get_trad_animal_bite_value_in_fudges_for_variant(_species_id: String, variant_id: String) -> int:
 	# Super and mega trad animals chew more value per bite while keeping their
 	# normal eat cadence.
 	match normalize_trad_animal_variant_id(variant_id):
