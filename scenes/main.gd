@@ -8716,8 +8716,8 @@ func _contained_fudges_line() -> String:
 	
 # --- clean-layout reflow for all contained fudges ---
 #
-# Every time the contained stack changes, we recalculate the clean slot layout
-# and tween only the nodes whose target positions actually changed.
+# Every time the contained stack changes, we recalculate the append-only slot
+# layout and tween only the nodes whose target positions actually changed.
 func _reflow_all_contained_fudges_clean_layout() -> void:
 	_prune_invalid_contained_fudges()
 	if active_container == null or not is_instance_valid(active_container):
@@ -8745,9 +8745,10 @@ func _reflow_all_contained_fudges_clean_layout() -> void:
 		tween.set_ease(Tween.EASE_OUT)
 		tween.tween_property(fudge_ctrl, "global_position", target_pos, 0.35)
 
-# Builds clean, non-overlapping slot positions for the current contained fudges.
+# Builds append-only slot positions for the current contained fudges.
 # Each returned Vector2 is a top-left GLOBAL position corresponding to the fudge
-# at the same index in _contained_fudges.
+# at the same index in _contained_fudges, preserving bottom-up / left-to-right
+# add order and top-down / right-to-left removal order.
 func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 	var positions: Array[Vector2] = []
 	_prune_invalid_contained_fudges()
@@ -8760,11 +8761,10 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 	var container_rect := active_container.get_global_rect()
 	var inner_left := container_rect.position.x + 15.0
 	var inner_right := container_rect.position.x + container_rect.size.x - 15.0
-	var inner_top := container_rect.position.y + 15.0
 	var inner_bottom := container_rect.position.y + container_rect.size.y - 15.0
 	var inner_width := inner_right - inner_left
-	var inner_height := inner_bottom - inner_top
-	var h_gap := 5.0
+	var inner_height := inner_bottom - (container_rect.position.y + 15.0)
+	var clean_h_gap := 5.0
 	var v_gap := 0.0
 
 	# Mixed regular/super/mega chunks can now coexist, so use the largest
@@ -8781,56 +8781,39 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 			positions.append((f as Control).global_position)
 		return positions
 
-	var max_per_row := _get_container_clean_slot_count_along_axis(inner_width, fudge_w, h_gap)
+	var clean_max_per_row := _get_container_clean_slot_count_along_axis(inner_width, fudge_w, clean_h_gap)
+	var overlap_max_per_row := _get_container_overlap_slot_count_along_axis(
+		inner_width,
+		fudge_w,
+		_get_container_min_overlap_step_x(fudge_w)
+	)
 	var max_rows := _get_container_clean_slot_count_along_axis(inner_height, fudge_h, v_gap)
 
-	max_per_row = max(1, max_per_row)
+	clean_max_per_row = max(1, clean_max_per_row)
+	overlap_max_per_row = max(clean_max_per_row, overlap_max_per_row)
 	max_rows = max(1, max_rows)
 
-	# Row membership for each contained fudge index.
-	# First we place as many as possible using clean no-overlap rows.
-	var row_members: Array[Array] = []
-	for _r in range(max_rows):
-		row_members.append([])
-
-	var total_count: int = _contained_fudges.size()
-	var clean_capacity: int = max_per_row * max_rows
-	var clean_count: int = min(total_count, clean_capacity)
-
-	for i in range(clean_count):
-		var row: int = int(floor(float(i) / float(max_per_row)))
-		row_members[row].append(i)
-
-	# Overflow behavior:
-	# Once clean slots are exhausted, assign each additional fudge to the row with
-	# the fewest fudges. If tied, choose the lowest row (row 0 = bottom row).
-	for i in range(clean_count, total_count):
-		var target_row: int = _get_container_overflow_target_row(row_members)
-		row_members[target_row].append(i)
+	var row_members := _build_container_append_only_row_members(
+		_contained_fudges.size(),
+		max_rows,
+		overlap_max_per_row
+	)
 
 	# Build final positions row by row.
-	# Rows stack upward from the bottom of the container.
-	for row in range(max_rows):
+	# Rows stack upward from the bottom of the container and stay anchored to the
+	# inner-left edge so rows only settle in one direction as counts change.
+	for row in range(row_members.size()):
 		var members: Array = row_members[row]
 		var items_in_row: int = members.size()
 		if items_in_row <= 0:
 			continue
 
 		var row_y: float = inner_bottom - fudge_h - float(row) * (fudge_h + v_gap)
-
-		# If the row fits cleanly, keep the normal 5 px gap.
-		# If not, compress horizontally so all fudges fit within the padded inner width.
-		var gap_x: float = h_gap
-		var row_width: float = float(items_in_row) * fudge_w + float(max(0, items_in_row - 1)) * gap_x
-		if row_width > inner_width and items_in_row > 1:
-			gap_x = (inner_width - float(items_in_row) * fudge_w) / float(items_in_row - 1)
-			row_width = float(items_in_row) * fudge_w + float(items_in_row - 1) * gap_x
-
-		var row_start_x: float = inner_left + (inner_width - row_width) * 0.5
+		var step_x: float = _get_container_row_step_x(inner_width, fudge_w, items_in_row)
 
 		for col in range(items_in_row):
 			var fudge_index: int = members[col]
-			var slot_x: float = row_start_x + float(col) * (fudge_w + gap_x)
+			var slot_x: float = inner_left + float(col) * step_x
 			var fudge_ctrl := _contained_fudges[fudge_index] as Control
 			var fudge_size := _get_fudge_size_with_fallback(fudge_ctrl)
 			var x: float = slot_x + (fudge_w - fudge_size.x) * 0.5
@@ -8873,22 +8856,77 @@ func _get_container_clean_slot_count_along_axis(
 
 	return max(1, count)
 
-# Chooses which row should receive the next overflow fudge.
-# Rules:
-# - choose the row with the fewest fudges
-# - if tied, choose the lowest row
-# Row 0 is the bottom row.
-func _get_container_overflow_target_row(row_members: Array[Array]) -> int:
-	var best_row: int = 0
-	var best_count: int = row_members[0].size()
+func _get_container_overlap_slot_count_along_axis(
+	available_span: float,
+	item_span: float,
+	min_step: float
+) -> int:
+	# Counts how many items can live on one row before we should start the next
+	# row above. The final row can still exceed this if the container is truly
+	# overfull, but normal growth uses this to keep a meaningful reveal between
+	# left-anchored overlapping pieces.
+	if available_span <= 0.0 or item_span <= 0.0:
+		return 1
 
-	for row in range(1, row_members.size()):
-		var count: int = row_members[row].size()
-		if count < best_count:
-			best_count = count
-			best_row = row
+	var clamped_step: float = maxf(1.0, min_step)
+	var count: int = 1
+	const FIT_EPSILON: float = 0.01
 
-	return best_row
+	while true:
+		var next_used_span: float = item_span + float(count) * clamped_step
+		if next_used_span > available_span + FIT_EPSILON:
+			break
+		count += 1
+
+	return max(1, count)
+
+func _get_container_min_overlap_step_x(item_span: float) -> float:
+	# Keep at least a meaningful horizontal reveal before we advance to a new row.
+	return maxf(20.0, item_span * 0.45)
+
+func _build_container_append_only_row_members(
+	total_count: int,
+	max_rows: int,
+	max_items_per_row: int
+) -> Array[Array]:
+	# Assigns contained-fudge indices sequentially so lower rows fill completely
+	# before higher rows begin. If the container is visually overfull, only the
+	# last available row absorbs the spill instead of redistributing lower rows.
+	var row_members: Array[Array] = []
+	for _row in range(max_rows):
+		row_members.append([])
+
+	if total_count <= 0 or row_members.is_empty():
+		return row_members
+
+	var next_index: int = 0
+	var clamped_max_items_per_row: int = max(1, max_items_per_row)
+	for row in range(row_members.size()):
+		if next_index >= total_count:
+			break
+
+		var remaining_items: int = total_count - next_index
+		var items_in_row: int = mini(remaining_items, clamped_max_items_per_row)
+		if row == row_members.size() - 1:
+			items_in_row = remaining_items
+
+		for _i in range(items_in_row):
+			row_members[row].append(next_index)
+			next_index += 1
+
+	return row_members
+
+func _get_container_row_step_x(
+	available_width: float,
+	item_width: float,
+	items_in_row: int
+) -> float:
+	# Computes the final left-to-right step for one row directly from the row's
+	# new count so adds/removals settle in a single motion. Fewer items means more
+	# gap; more items shrinks that gap into overlap.
+	if items_in_row <= 1:
+		return 0.0
+	return maxf(0.0, (available_width - item_width) / float(items_in_row - 1))
 
 # --- Passive feeding object motion (tween moves) ---
 #
