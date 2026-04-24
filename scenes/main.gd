@@ -8309,34 +8309,14 @@ func _prune_invalid_contained_fudges() -> void:
 			_clear_trad_animal_assignment_for_fudge(f)
 			_contained_fudges.remove_at(i)
 
-func _should_compact_container_fudges() -> bool:
-	# Super/mega contained chunks appear once special trad-animal variants are
-	# live so the early game can stay literal regular-only stacking.
-	return GameState.has_any_special_trad_animal_variant_enabled()
-
-func _build_fudge_type_sequence_for_total_value(total_value: int, compact_special_chunks: bool) -> Array[String]:
-	# Converts a regular-fudge-unit total into authored contained/loose chunk
-	# types. When compaction is enabled, larger denominations live lower in the
-	# stack so standard 1-unit bites can keep popping regular pieces from the top.
+func _build_fudge_type_sequence_for_total_value(total_value: int) -> Array[String]:
+	# Container intake/release always decomposes value into regular 1-unit fudge
+	# so contained stacks stay standard-only and any overflow spills back out as
+	# loose standard fudge instead of re-forming special chunks.
 	var out: Array[String] = []
 	var remaining_value: int = maxi(0, total_value)
 	if remaining_value <= 0:
 		return out
-
-	if compact_special_chunks:
-		var mega_value: int = GameState.get_mega_fudge_value_in_fudges()
-		if mega_value > 1:
-			var mega_count: int = floori(float(remaining_value) / float(mega_value))
-			for _i in range(mega_count):
-				out.append(GameState.FUDGE_TYPE_MEGA)
-			remaining_value -= mega_count * mega_value
-
-		var super_value: int = GameState.get_super_fudge_value_in_fudges()
-		if super_value > 1:
-			var super_count: int = floori(float(remaining_value) / float(super_value))
-			for _i in range(super_count):
-				out.append(GameState.FUDGE_TYPE_SUPER)
-			remaining_value -= super_count * super_value
 
 	for _i in range(remaining_value):
 		out.append(GameState.FUDGE_TYPE_REGULAR)
@@ -8344,7 +8324,7 @@ func _build_fudge_type_sequence_for_total_value(total_value: int, compact_specia
 	return out
 
 func _build_contained_fudge_type_sequence_for_total_value(total_value: int) -> Array[String]:
-	return _build_fudge_type_sequence_for_total_value(total_value, _should_compact_container_fudges())
+	return _build_fudge_type_sequence_for_total_value(total_value)
 
 func _get_current_contained_fudge_type_sequence() -> Array[String]:
 	var out: Array[String] = []
@@ -8563,8 +8543,8 @@ func _can_route_fudge_into_active_container(fudge_ctrl: Control) -> bool:
 	# large-value fudge should still route into the intake/conversion seam even
 	# when the active container has no room. That seam now decides whether the
 	# result is:
-	# - a full intact rebound (nothing accepted), or
-	# - partial acceptance plus typed overflow decomposition.
+	# - a standard-fudge intake split, or
+	# - full rejection back into the feeding area as regular loose fudges.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if _is_fudge_in_container(fudge_ctrl):
@@ -8620,18 +8600,20 @@ func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], 
 func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	# Moves loose fudge into the container system.
 	# The container tracks occupancy in regular-fudge units, then reconciles the
-	# visible contained nodes to a stable chunked stack when that total changes.
+	# visible contained nodes to a stable regular-only stack when that total changes.
 	#
 	# Outcome split:
-	# - accepted_count == 0: rebound the original loose node intact
 	# - accepted_count > 0: add that accepted value into the contained stack
-	# - overflow_count > 0: re-spawn only the rejected remainder as loose chunks
+	# - overflow_count > 0: re-spawn the rejected remainder as loose regular fudges
+	# - accepted_count == 0 for non-regular fudge: spill the full value back out as loose regular fudges
+	# - accepted_count == 0 for regular fudge: rebound the original node intact
 	if not _can_route_fudge_into_active_container(fudge_ctrl):
 		return
 
 	var intake_origin: Vector2 = fudge_ctrl.global_position
 	var fudge_value_in_fudges: int = _get_fudge_value_in_fudges(fudge_ctrl)
 	var current_total_value: int = _get_contained_fudge_total_value_in_fudges()
+	var is_multi_value_input: bool = _is_multi_value_fudge(fudge_ctrl)
 
 	# Container fudge should no longer participate in feeding-area systems.
 	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
@@ -8648,8 +8630,19 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	var overflow_count: int = maxi(0, fudge_value_in_fudges - accepted_count)
 
 	if accepted_count <= 0:
-		# Full rejection: keep the original node intact and send it back through
-		# the normal feeding-area settle flow.
+		# Full rejection from special fudge still decomposes through the container
+		# seam so the result stays standard-only. Regular fudge keeps its original
+		# node because that is already a 1-unit loose fudge.
+		if is_multi_value_input:
+			if is_instance_valid(fudge_ctrl):
+				fudge_ctrl.queue_free()
+			_spawn_loose_fudge_sequence_from_conversion(
+				_build_fudge_type_sequence_for_total_value(overflow_count),
+				intake_origin
+			)
+			_request_minion_rat_overwatch_refresh()
+			return
+
 		call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
 		_request_minion_rat_overwatch_refresh()
 		return
@@ -8660,7 +8653,7 @@ func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
 	_rebuild_contained_fudges_to_total_value(current_total_value + accepted_count, intake_origin)
 	if overflow_count > 0:
 		_spawn_loose_fudge_sequence_from_conversion(
-			_build_fudge_type_sequence_for_total_value(overflow_count, true),
+			_build_fudge_type_sequence_for_total_value(overflow_count),
 			intake_origin
 		)
 
@@ -8687,12 +8680,12 @@ func _pop_container_overflow_fudge_value_for_active_capacity() -> int:
 	return overflow_value
 
 func _release_overflow_fudges_from_container(overflow_value: int) -> void:
-	# Container-shrink overflow re-enters the world as loose chunks so it uses
-	# the same authored scenes and landing rules as any other loose fudge.
+	# Container-shrink overflow re-enters the world as loose regular fudges so
+	# container capacity changes never preserve legacy special contained chunks.
 	if overflow_value <= 0:
 		return
 	_spawn_loose_fudge_sequence_from_conversion(
-		_build_fudge_type_sequence_for_total_value(overflow_value, true),
+		_build_fudge_type_sequence_for_total_value(overflow_value),
 		_get_default_contained_fudge_spawn_origin()
 	)
 
@@ -8767,8 +8760,8 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 	var clean_h_gap := 5.0
 	var v_gap := 0.0
 
-	# Mixed regular/super/mega chunks can now coexist, so use the largest
-	# contained footprint as the slot size and center smaller chunks within it.
+	# Contained fudge should now be regular-only, but size to the largest live
+	# footprint defensively in case older runtime nodes survive until rebuild.
 	var fudge_w: float = 0.0
 	var fudge_h: float = 0.0
 	for contained_fudge_ctrl in _contained_fudges:
