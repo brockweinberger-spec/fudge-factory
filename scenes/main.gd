@@ -8796,7 +8796,13 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 			continue
 
 		var row_y: float = inner_bottom - fudge_h - float(row) * (fudge_h + v_gap)
-		var step_x: float = _get_container_row_step_x(inner_width, fudge_w, items_in_row)
+		# Lock row spacing to that row's full target allotment so partially filled
+		# rows stay left-aligned and use the same overlap they will have when full.
+		var row_target: int = 0
+		if row < target_row_capacities.size():
+			row_target = max(0, target_row_capacities[row])
+		var spacing_slot_count: int = max(items_in_row, row_target)
+		var step_x: float = _get_container_row_step_x(inner_width, fudge_w, spacing_slot_count)
 
 		for col in range(items_in_row):
 			var fudge_index: int = members[col]
@@ -8900,14 +8906,13 @@ func _build_container_row_members_from_targets(
 func _get_container_row_step_x(
 	available_width: float,
 	item_width: float,
-	items_in_row: int
+	slot_count: int
 ) -> float:
-	# Computes the final left-to-right step for one row directly from the row's
-	# new count so adds/removals settle in a single motion. Fewer items means more
-	# gap; more items shrinks that gap into overlap.
-	if items_in_row <= 1:
+	# Computes the left-to-right step for a row from its full planned slot count
+	# so partial rows can fill from the left using their eventual overlap amount.
+	if slot_count <= 1:
 		return 0.0
-	return maxf(0.0, (available_width - item_width) / float(items_in_row - 1))
+	return maxf(0.0, (available_width - item_width) / float(slot_count - 1))
 
 # --- Passive feeding object motion (tween moves) ---
 #
