@@ -8754,10 +8754,10 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 	var container_rect := active_container.get_global_rect()
 	var inner_left := container_rect.position.x + 15.0
 	var inner_right := container_rect.position.x + container_rect.size.x - 15.0
+	var inner_top := container_rect.position.y + 15.0
 	var inner_bottom := container_rect.position.y + container_rect.size.y - 15.0
 	var inner_width := inner_right - inner_left
-	var inner_height := inner_bottom - (container_rect.position.y + 15.0)
-	var clean_h_gap := 5.0
+	var inner_height := inner_bottom - inner_top
 	var v_gap := 0.0
 
 	# Contained fudge should now be regular-only, but size to the largest live
@@ -8774,22 +8774,16 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 			positions.append((f as Control).global_position)
 		return positions
 
-	var clean_max_per_row := _get_container_clean_slot_count_along_axis(inner_width, fudge_w, clean_h_gap)
-	var overlap_max_per_row := _get_container_overlap_slot_count_along_axis(
-		inner_width,
-		fudge_w,
-		_get_container_min_overlap_step_x(fudge_w)
-	)
 	var max_rows := _get_container_clean_slot_count_along_axis(inner_height, fudge_h, v_gap)
-
-	clean_max_per_row = max(1, clean_max_per_row)
-	overlap_max_per_row = max(clean_max_per_row, overlap_max_per_row)
 	max_rows = max(1, max_rows)
+	var target_row_capacities := _build_container_target_row_capacities(
+		active_container.get_capacity(),
+		max_rows
+	)
 
-	var row_members := _build_container_append_only_row_members(
+	var row_members := _build_container_row_members_from_targets(
 		_contained_fudges.size(),
-		max_rows,
-		overlap_max_per_row
+		target_row_capacities
 	)
 
 	# Build final positions row by row.
@@ -8849,62 +8843,56 @@ func _get_container_clean_slot_count_along_axis(
 
 	return max(1, count)
 
-func _get_container_overlap_slot_count_along_axis(
-	available_span: float,
-	item_span: float,
-	min_step: float
-) -> int:
-	# Counts how many items can live on one row before we should start the next
-	# row above. The final row can still exceed this if the container is truly
-	# overfull, but normal growth uses this to keep a meaningful reveal between
-	# left-anchored overlapping pieces.
-	if available_span <= 0.0 or item_span <= 0.0:
-		return 1
+func _build_container_target_row_capacities(
+	total_capacity: int,
+	row_count: int
+) -> Array[int]:
+	# Splits the authored capacity across every row that fits in the active
+	# container. Bottom rows get the extra items so any partially filled state
+	# leaves the shortest rows at the top.
+	var out: Array[int] = []
+	var clamped_row_count: int = max(1, row_count)
+	var clamped_total_capacity: int = max(0, total_capacity)
+	var base_items_per_row: int = clamped_total_capacity / clamped_row_count
+	var remainder_rows: int = clamped_total_capacity % clamped_row_count
+	for row in range(clamped_row_count):
+		var items_in_row: int = base_items_per_row
+		if row < remainder_rows:
+			items_in_row += 1
+		out.append(items_in_row)
+	return out
 
-	var clamped_step: float = maxf(1.0, min_step)
-	var count: int = 1
-	const FIT_EPSILON: float = 0.01
-
-	while true:
-		var next_used_span: float = item_span + float(count) * clamped_step
-		if next_used_span > available_span + FIT_EPSILON:
-			break
-		count += 1
-
-	return max(1, count)
-
-func _get_container_min_overlap_step_x(item_span: float) -> float:
-	# Keep at least a meaningful horizontal reveal before we advance to a new row.
-	return maxf(20.0, item_span * 0.45)
-
-func _build_container_append_only_row_members(
+func _build_container_row_members_from_targets(
 	total_count: int,
-	max_rows: int,
-	max_items_per_row: int
+	target_row_capacities: Array[int]
 ) -> Array[Array]:
-	# Assigns contained-fudge indices sequentially so lower rows fill completely
-	# before higher rows begin. If the container is visually overfull, only the
-	# last available row absorbs the spill instead of redistributing lower rows.
+	# Assigns contained-fudge indices sequentially against the row targets so
+	# runtime adds fill the bottom row first, then climb upward. If runtime state
+	# ever exceeds authored capacity, only the top row absorbs the spill.
 	var row_members: Array[Array] = []
-	for _row in range(max_rows):
+	for _row in range(target_row_capacities.size()):
 		row_members.append([])
 
 	if total_count <= 0 or row_members.is_empty():
 		return row_members
 
 	var next_index: int = 0
-	var clamped_max_items_per_row: int = max(1, max_items_per_row)
 	for row in range(row_members.size()):
 		if next_index >= total_count:
 			break
 
 		var remaining_items: int = total_count - next_index
-		var items_in_row: int = mini(remaining_items, clamped_max_items_per_row)
-		if row == row_members.size() - 1:
-			items_in_row = remaining_items
+		var row_target: int = max(0, target_row_capacities[row])
+		var items_in_row: int = mini(remaining_items, row_target)
 
 		for _i in range(items_in_row):
 			row_members[row].append(next_index)
+			next_index += 1
+
+	if next_index < total_count:
+		var top_row_index: int = row_members.size() - 1
+		while next_index < total_count:
+			row_members[top_row_index].append(next_index)
 			next_index += 1
 
 	return row_members
