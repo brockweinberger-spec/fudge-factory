@@ -257,8 +257,8 @@ var trash_panda_spawn_weight: int = 50
 var trash_panda_move_speed_px_per_second: float = 220.0
 var trash_panda_eat_time_seconds: float = 2.0
 var trash_panda_fudge_capacity: int = 3
-var trash_panda_shiny_objects_min_per_fudge: int = 1
-var trash_panda_shiny_objects_max_per_fudge: int = 2
+var trash_panda_shiny_objects_min_per_feed: int = 1
+var trash_panda_shiny_objects_max_per_feed: int = 2
 var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var trash_panda_super_enabled: bool = false
 var trash_panda_super_size_width_px: float = 96.0
@@ -266,8 +266,8 @@ var trash_panda_super_size_height_px: float = 48.0
 var trash_panda_super_move_speed_px_per_second: float = 220.0
 var trash_panda_super_eat_time_seconds: float = 2.0
 var trash_panda_super_fudge_capacity: int = 3
-var trash_panda_super_drop_min_per_fudge: int = 1
-var trash_panda_super_drop_max_per_fudge: int = 2
+var trash_panda_super_drop_min_per_feed: int = 1
+var trash_panda_super_drop_max_per_feed: int = 2
 var trash_panda_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var trash_panda_mega_enabled: bool = false
 var trash_panda_mega_size_width_px: float = 96.0
@@ -275,8 +275,8 @@ var trash_panda_mega_size_height_px: float = 48.0
 var trash_panda_mega_move_speed_px_per_second: float = 220.0
 var trash_panda_mega_eat_time_seconds: float = 2.0
 var trash_panda_mega_fudge_capacity: int = 3
-var trash_panda_mega_drop_min_per_fudge: int = 1
-var trash_panda_mega_drop_max_per_fudge: int = 2
+var trash_panda_mega_drop_min_per_feed: int = 1
+var trash_panda_mega_drop_max_per_feed: int = 2
 var trash_panda_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 var squirrel_size_width_px: float = 72.0
@@ -285,8 +285,8 @@ var squirrel_spawn_weight: int = 25
 var squirrel_move_speed_px_per_second: float = 220.0
 var squirrel_eat_time_seconds: float = 2.0
 var squirrel_fudge_capacity: int = 1
-var squirrel_nuts_min_per_fudge: int = 1
-var squirrel_nuts_max_per_fudge: int = 3
+var squirrel_nuts_min_per_feed: int = 1
+var squirrel_nuts_max_per_feed: int = 3
 var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var squirrel_super_enabled: bool = false
 var squirrel_super_size_width_px: float = 72.0
@@ -294,8 +294,8 @@ var squirrel_super_size_height_px: float = 36.0
 var squirrel_super_move_speed_px_per_second: float = 220.0
 var squirrel_super_eat_time_seconds: float = 2.0
 var squirrel_super_fudge_capacity: int = 1
-var squirrel_super_drop_min_per_fudge: int = 1
-var squirrel_super_drop_max_per_fudge: int = 3
+var squirrel_super_drop_min_per_feed: int = 1
+var squirrel_super_drop_max_per_feed: int = 3
 var squirrel_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var squirrel_mega_enabled: bool = false
 var squirrel_mega_size_width_px: float = 72.0
@@ -303,8 +303,8 @@ var squirrel_mega_size_height_px: float = 36.0
 var squirrel_mega_move_speed_px_per_second: float = 220.0
 var squirrel_mega_eat_time_seconds: float = 2.0
 var squirrel_mega_fudge_capacity: int = 1
-var squirrel_mega_drop_min_per_fudge: int = 1
-var squirrel_mega_drop_max_per_fudge: int = 3
+var squirrel_mega_drop_min_per_feed: int = 1
+var squirrel_mega_drop_max_per_feed: int = 3
 var squirrel_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 var mutt_size_width_px: float = 96.0
@@ -313,8 +313,8 @@ var mutt_spawn_weight: int = 10
 var mutt_move_speed_px_per_second: float = 220.0
 var mutt_eat_time_seconds: float = 2.0
 var mutt_fudge_capacity: int = 3
-var mutt_bones_min_per_fudge: int = 1
-var mutt_bones_max_per_fudge: int = 1
+var mutt_bones_min_per_feed: int = 1
+var mutt_bones_max_per_feed: int = 1
 var mutt_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var mutt_super_enabled: bool = false
 var mutt_super_size_width_px: float = 96.0
@@ -322,8 +322,8 @@ var mutt_super_size_height_px: float = 48.0
 var mutt_super_move_speed_px_per_second: float = 220.0
 var mutt_super_eat_time_seconds: float = 2.0
 var mutt_super_fudge_capacity: int = 3
-var mutt_super_drop_min_per_fudge: int = 1
-var mutt_super_drop_max_per_fudge: int = 1
+var mutt_super_drop_min_per_feed: int = 1
+var mutt_super_drop_max_per_feed: int = 1
 var mutt_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var mutt_mega_enabled: bool = false
 var mutt_mega_size_width_px: float = 96.0
@@ -331,8 +331,8 @@ var mutt_mega_size_height_px: float = 48.0
 var mutt_mega_move_speed_px_per_second: float = 220.0
 var mutt_mega_eat_time_seconds: float = 2.0
 var mutt_mega_fudge_capacity: int = 3
-var mutt_mega_drop_min_per_fudge: int = 1
-var mutt_mega_drop_max_per_fudge: int = 1
+var mutt_mega_drop_min_per_feed: int = 1
+var mutt_mega_drop_max_per_feed: int = 1
 var mutt_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 var cat_size_width_px: float = 84.0
@@ -341,8 +341,8 @@ var cat_spawn_weight: int = 10
 var cat_move_speed_px_per_second: float = 220.0
 var cat_eat_time_seconds: float = 2.0
 var cat_fudge_capacity: int = 1
-var cat_cat_nip_min_per_fudge: int = 2
-var cat_cat_nip_max_per_fudge: int = 3
+var cat_cat_nip_min_per_feed: int = 2
+var cat_cat_nip_max_per_feed: int = 3
 var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var cat_super_enabled: bool = false
 var cat_super_size_width_px: float = 84.0
@@ -350,8 +350,8 @@ var cat_super_size_height_px: float = 42.0
 var cat_super_move_speed_px_per_second: float = 220.0
 var cat_super_eat_time_seconds: float = 2.0
 var cat_super_fudge_capacity: int = 1
-var cat_super_drop_min_per_fudge: int = 2
-var cat_super_drop_max_per_fudge: int = 3
+var cat_super_drop_min_per_feed: int = 2
+var cat_super_drop_max_per_feed: int = 3
 var cat_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var cat_mega_enabled: bool = false
 var cat_mega_size_width_px: float = 84.0
@@ -359,8 +359,8 @@ var cat_mega_size_height_px: float = 42.0
 var cat_mega_move_speed_px_per_second: float = 220.0
 var cat_mega_eat_time_seconds: float = 2.0
 var cat_mega_fudge_capacity: int = 1
-var cat_mega_drop_min_per_fudge: int = 2
-var cat_mega_drop_max_per_fudge: int = 3
+var cat_mega_drop_min_per_feed: int = 2
+var cat_mega_drop_max_per_feed: int = 3
 var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 var skunk_size_width_px: float = 84.0
@@ -369,8 +369,8 @@ var skunk_spawn_weight: int = 5
 var skunk_move_speed_px_per_second: float = 220.0
 var skunk_eat_time_seconds: float = 2.0
 var skunk_fudge_capacity: int = 2
-var skunk_stink_glands_min_per_fudge: int = 1
-var skunk_stink_glands_max_per_fudge: int = 3
+var skunk_stink_glands_min_per_feed: int = 1
+var skunk_stink_glands_max_per_feed: int = 3
 var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var skunk_super_enabled: bool = false
 var skunk_super_size_width_px: float = 84.0
@@ -378,8 +378,8 @@ var skunk_super_size_height_px: float = 42.0
 var skunk_super_move_speed_px_per_second: float = 220.0
 var skunk_super_eat_time_seconds: float = 2.0
 var skunk_super_fudge_capacity: int = 2
-var skunk_super_drop_min_per_fudge: int = 1
-var skunk_super_drop_max_per_fudge: int = 3
+var skunk_super_drop_min_per_feed: int = 1
+var skunk_super_drop_max_per_feed: int = 3
 var skunk_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var skunk_mega_enabled: bool = false
 var skunk_mega_size_width_px: float = 84.0
@@ -387,8 +387,8 @@ var skunk_mega_size_height_px: float = 42.0
 var skunk_mega_move_speed_px_per_second: float = 220.0
 var skunk_mega_eat_time_seconds: float = 2.0
 var skunk_mega_fudge_capacity: int = 2
-var skunk_mega_drop_min_per_fudge: int = 1
-var skunk_mega_drop_max_per_fudge: int = 3
+var skunk_mega_drop_min_per_feed: int = 1
+var skunk_mega_drop_max_per_feed: int = 3
 var skunk_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 # Minion pickup timing for loose resource collectibles.
@@ -437,24 +437,24 @@ const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"trad_animal_center_waypoints_max",
 	"trash_panda_spawn_weight",
 	"trash_panda_fudge_capacity",
-	"trash_panda_shiny_objects_min_per_fudge",
-	"trash_panda_shiny_objects_max_per_fudge",
+	"trash_panda_shiny_objects_min_per_feed",
+	"trash_panda_shiny_objects_max_per_feed",
 	"squirrel_spawn_weight",
 	"squirrel_fudge_capacity",
-	"squirrel_nuts_min_per_fudge",
-	"squirrel_nuts_max_per_fudge",
+	"squirrel_nuts_min_per_feed",
+	"squirrel_nuts_max_per_feed",
 	"mutt_spawn_weight",
 	"mutt_fudge_capacity",
-	"mutt_bones_min_per_fudge",
-	"mutt_bones_max_per_fudge",
+	"mutt_bones_min_per_feed",
+	"mutt_bones_max_per_feed",
 	"cat_spawn_weight",
 	"cat_fudge_capacity",
-	"cat_cat_nip_min_per_fudge",
-	"cat_cat_nip_max_per_fudge",
+	"cat_cat_nip_min_per_feed",
+	"cat_cat_nip_max_per_feed",
 	"skunk_spawn_weight",
 	"skunk_fudge_capacity",
-	"skunk_stink_glands_min_per_fudge",
-	"skunk_stink_glands_max_per_fudge",
+	"skunk_stink_glands_min_per_feed",
+	"skunk_stink_glands_max_per_feed",
 	"feeding_area_fudge_cap",
 ]
 
@@ -898,8 +898,8 @@ func _get_supported_trad_variant_tuning_int_keys() -> Array[String]:
 		for variant_id in [TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA]:
 			var prefix: String = "%s_%s" % [species_id, variant_id]
 			keys.append("%s_fudge_capacity" % prefix)
-			keys.append("%s_drop_min_per_fudge" % prefix)
-			keys.append("%s_drop_max_per_fudge" % prefix)
+			keys.append("%s_drop_min_per_feed" % prefix)
+			keys.append("%s_drop_max_per_feed" % prefix)
 	return keys
 
 func _get_supported_trad_variant_tuning_float_keys() -> Array[String]:
@@ -1016,52 +1016,52 @@ func get_trad_animal_bite_value_in_fudges_for_variant(_species_id: String, varia
 		_:
 			return 1
 
-func get_trad_animal_drop_min_per_fudge_for_variant(species_id: String, variant_id: String) -> int:
+func get_trad_animal_drop_min_per_feed_for_variant(species_id: String, variant_id: String) -> int:
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
 	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
 		match clean_species:
 			"trash_panda":
-				return get_trash_panda_shiny_objects_min_per_fudge()
+				return get_trash_panda_shiny_objects_min_per_feed()
 			"squirrel":
-				return get_squirrel_nuts_min_per_fudge()
+				return get_squirrel_nuts_min_per_feed()
 			"mutt":
-				return get_mutt_bones_min_per_fudge()
+				return get_mutt_bones_min_per_feed()
 			"cat":
-				return get_cat_cat_nip_min_per_fudge()
+				return get_cat_cat_nip_min_per_feed()
 			"skunk":
-				return get_skunk_stink_glands_min_per_fudge()
+				return get_skunk_stink_glands_min_per_feed()
 			_:
 				return 0
 
-	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_min_per_fudge")
+	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_min_per_feed")
 	if property_name == "":
 		return 0
 	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
 
-func get_trad_animal_drop_max_per_fudge_for_variant(species_id: String, variant_id: String) -> int:
+func get_trad_animal_drop_max_per_feed_for_variant(species_id: String, variant_id: String) -> int:
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
 	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
 		match clean_species:
 			"trash_panda":
-				return get_trash_panda_shiny_objects_max_per_fudge()
+				return get_trash_panda_shiny_objects_max_per_feed()
 			"squirrel":
-				return get_squirrel_nuts_max_per_fudge()
+				return get_squirrel_nuts_max_per_feed()
 			"mutt":
-				return get_mutt_bones_max_per_fudge()
+				return get_mutt_bones_max_per_feed()
 			"cat":
-				return get_cat_cat_nip_max_per_fudge()
+				return get_cat_cat_nip_max_per_feed()
 			"skunk":
-				return get_skunk_stink_glands_max_per_fudge()
+				return get_skunk_stink_glands_max_per_feed()
 			_:
 				return 0
 
-	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_max_per_fudge")
+	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_max_per_feed")
 	if property_name == "":
 		return 0
 	return maxi(
-		get_trad_animal_drop_min_per_fudge_for_variant(clean_species, clean_variant),
+		get_trad_animal_drop_min_per_feed_for_variant(clean_species, clean_variant),
 		int(get(property_name)) + get_tuning_int_bonus(property_name)
 	)
 
@@ -1081,8 +1081,9 @@ func get_resource_variant_collect_amount(variant_id: String) -> int:
 			return 1
 
 func get_resource_average_drop_rate(resource_key: String) -> float:
-	# Returns the authored average drop amount for this resource so tooltip
-	# recommendation scoring can factor in how many units a typical drop yields.
+	# Returns the authored average drop amount for one resource-producing event
+	# so tooltip recommendation scoring can factor in how many units a typical
+	# payout yields.
 	var min_drop: int = 0
 	var max_drop: int = 0
 	var collect_multiplier: int = 1
@@ -1108,8 +1109,8 @@ func get_resource_average_drop_rate(resource_key: String) -> float:
 					return 1.0
 
 			var active_variant: String = get_active_trad_animal_variant_for_species(species_id)
-			min_drop = get_trad_animal_drop_min_per_fudge_for_variant(species_id, active_variant)
-			max_drop = get_trad_animal_drop_max_per_fudge_for_variant(species_id, active_variant)
+			min_drop = get_trad_animal_drop_min_per_feed_for_variant(species_id, active_variant)
+			max_drop = get_trad_animal_drop_max_per_feed_for_variant(species_id, active_variant)
 			var resource_variant_id: String = get_trad_animal_resource_variant_id_for_variant(species_id, active_variant)
 			collect_multiplier = get_resource_variant_collect_amount(resource_variant_id)
 
@@ -1655,16 +1656,16 @@ func get_trash_panda_eat_time_seconds() -> float:
 func get_trash_panda_fudge_capacity() -> int:
 	return maxi(0, trash_panda_fudge_capacity + get_tuning_int_bonus("trash_panda_fudge_capacity"))
 
-func get_trash_panda_shiny_objects_min_per_fudge() -> int:
+func get_trash_panda_shiny_objects_min_per_feed() -> int:
 	return maxi(
 		0,
-		trash_panda_shiny_objects_min_per_fudge + get_tuning_int_bonus("trash_panda_shiny_objects_min_per_fudge")
+		trash_panda_shiny_objects_min_per_feed + get_tuning_int_bonus("trash_panda_shiny_objects_min_per_feed")
 	)
 
-func get_trash_panda_shiny_objects_max_per_fudge() -> int:
+func get_trash_panda_shiny_objects_max_per_feed() -> int:
 	return maxi(
-		get_trash_panda_shiny_objects_min_per_fudge(),
-		trash_panda_shiny_objects_max_per_fudge + get_tuning_int_bonus("trash_panda_shiny_objects_max_per_fudge")
+		get_trash_panda_shiny_objects_min_per_feed(),
+		trash_panda_shiny_objects_max_per_feed + get_tuning_int_bonus("trash_panda_shiny_objects_max_per_feed")
 	)
 
 func get_trash_panda_spawn_weight() -> int:
@@ -1682,13 +1683,13 @@ func get_squirrel_eat_time_seconds() -> float:
 func get_squirrel_fudge_capacity() -> int:
 	return maxi(0, squirrel_fudge_capacity + get_tuning_int_bonus("squirrel_fudge_capacity"))
 
-func get_squirrel_nuts_min_per_fudge() -> int:
-	return maxi(0, squirrel_nuts_min_per_fudge + get_tuning_int_bonus("squirrel_nuts_min_per_fudge"))
+func get_squirrel_nuts_min_per_feed() -> int:
+	return maxi(0, squirrel_nuts_min_per_feed + get_tuning_int_bonus("squirrel_nuts_min_per_feed"))
 
-func get_squirrel_nuts_max_per_fudge() -> int:
+func get_squirrel_nuts_max_per_feed() -> int:
 	return maxi(
-		get_squirrel_nuts_min_per_fudge(),
-		squirrel_nuts_max_per_fudge + get_tuning_int_bonus("squirrel_nuts_max_per_fudge")
+		get_squirrel_nuts_min_per_feed(),
+		squirrel_nuts_max_per_feed + get_tuning_int_bonus("squirrel_nuts_max_per_feed")
 	)
 
 func get_mutt_spawn_weight() -> int:
@@ -1703,13 +1704,13 @@ func get_mutt_eat_time_seconds() -> float:
 func get_mutt_fudge_capacity() -> int:
 	return maxi(0, mutt_fudge_capacity + get_tuning_int_bonus("mutt_fudge_capacity"))
 
-func get_mutt_bones_min_per_fudge() -> int:
-	return maxi(0, mutt_bones_min_per_fudge + get_tuning_int_bonus("mutt_bones_min_per_fudge"))
+func get_mutt_bones_min_per_feed() -> int:
+	return maxi(0, mutt_bones_min_per_feed + get_tuning_int_bonus("mutt_bones_min_per_feed"))
 
-func get_mutt_bones_max_per_fudge() -> int:
+func get_mutt_bones_max_per_feed() -> int:
 	return maxi(
-		get_mutt_bones_min_per_fudge(),
-		mutt_bones_max_per_fudge + get_tuning_int_bonus("mutt_bones_max_per_fudge")
+		get_mutt_bones_min_per_feed(),
+		mutt_bones_max_per_feed + get_tuning_int_bonus("mutt_bones_max_per_feed")
 	)
 
 func get_cat_spawn_weight() -> int:
@@ -1724,13 +1725,13 @@ func get_cat_eat_time_seconds() -> float:
 func get_cat_fudge_capacity() -> int:
 	return maxi(0, cat_fudge_capacity + get_tuning_int_bonus("cat_fudge_capacity"))
 
-func get_cat_cat_nip_min_per_fudge() -> int:
-	return maxi(0, cat_cat_nip_min_per_fudge + get_tuning_int_bonus("cat_cat_nip_min_per_fudge"))
+func get_cat_cat_nip_min_per_feed() -> int:
+	return maxi(0, cat_cat_nip_min_per_feed + get_tuning_int_bonus("cat_cat_nip_min_per_feed"))
 
-func get_cat_cat_nip_max_per_fudge() -> int:
+func get_cat_cat_nip_max_per_feed() -> int:
 	return maxi(
-		get_cat_cat_nip_min_per_fudge(),
-		cat_cat_nip_max_per_fudge + get_tuning_int_bonus("cat_cat_nip_max_per_fudge")
+		get_cat_cat_nip_min_per_feed(),
+		cat_cat_nip_max_per_feed + get_tuning_int_bonus("cat_cat_nip_max_per_feed")
 	)
 
 func get_skunk_spawn_weight() -> int:
@@ -1745,13 +1746,13 @@ func get_skunk_eat_time_seconds() -> float:
 func get_skunk_fudge_capacity() -> int:
 	return maxi(0, skunk_fudge_capacity + get_tuning_int_bonus("skunk_fudge_capacity"))
 
-func get_skunk_stink_glands_min_per_fudge() -> int:
-	return maxi(0, skunk_stink_glands_min_per_fudge + get_tuning_int_bonus("skunk_stink_glands_min_per_fudge"))
+func get_skunk_stink_glands_min_per_feed() -> int:
+	return maxi(0, skunk_stink_glands_min_per_feed + get_tuning_int_bonus("skunk_stink_glands_min_per_feed"))
 
-func get_skunk_stink_glands_max_per_fudge() -> int:
+func get_skunk_stink_glands_max_per_feed() -> int:
 	return maxi(
-		get_skunk_stink_glands_min_per_fudge(),
-		skunk_stink_glands_max_per_fudge + get_tuning_int_bonus("skunk_stink_glands_max_per_fudge")
+		get_skunk_stink_glands_min_per_feed(),
+		skunk_stink_glands_max_per_feed + get_tuning_int_bonus("skunk_stink_glands_max_per_feed")
 	)
 
 func get_global_pathogen_multiplier() -> float:
@@ -2654,3 +2655,4 @@ func advance_door_decay(door_id: int, delta: float) -> bool:
 		door_state["decay_tick_remaining"] = tick_remaining
 
 	return changed
+
