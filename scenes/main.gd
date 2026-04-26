@@ -8852,7 +8852,7 @@ func _build_container_target_row_capacities(
 	var out: Array[int] = []
 	var clamped_row_count: int = max(1, row_count)
 	var clamped_total_capacity: int = max(0, total_capacity)
-	var base_items_per_row: int = clamped_total_capacity / clamped_row_count
+	var base_items_per_row: int = floori(float(clamped_total_capacity) / float(clamped_row_count))
 	var remainder_rows: int = clamped_total_capacity % clamped_row_count
 	for row in range(clamped_row_count):
 		var items_in_row: int = base_items_per_row
