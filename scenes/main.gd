@@ -3731,14 +3731,10 @@ func _start_trad_animal_eating(trad_animal_ctrl: Control) -> void:
 	_set_actor_route_waypoints(trad_animal_ctrl, [])
 	_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_EATING)
 
-func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control, consumed_value_in_fudges: int) -> void:
-	# Narrow reward seam:
-	# - consume-time species reward branching lives here
-	# - pathing / pursuit / eating-state code stays species-agnostic
-	# - each spawned species+variant resolves to one resource key, one resource
-	#   variant, and one min/max drop range
-	# - larger bites still roll once per regular-fudge unit so drops stay
-	#   aligned with the consumed value rather than the raw bite count
+func _grant_trad_animal_rewards_for_consumed_value(trad_animal_ctrl: Control, consumed_value_in_fudges: int) -> void:
+	# Rolls the species-specific resource payout for a fixed amount of consumed
+	# fudge value. The completion hook calls this once when a trad animal fills
+	# its whole meal so bite cadence and payout timing can evolve independently.
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
 		return
 	if consumed_value_in_fudges <= 0:
@@ -3765,6 +3761,18 @@ func _grant_trad_animal_on_consume_rewards(trad_animal_ctrl: Control, consumed_v
 		trad_animal_ctrl.get_global_rect(),
 		resource_variant_id
 	)
+
+func _grant_trad_animal_meal_completion_rewards(trad_animal_ctrl: Control) -> void:
+	# Delays trad-animal resources until the meal is complete while preserving
+	# the existing "roll once per regular-fudge unit consumed" reward quantity.
+	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return
+
+	var completed_meal_value: int = _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl)
+	if completed_meal_value <= 0:
+		return
+
+	_grant_trad_animal_rewards_for_consumed_value(trad_animal_ctrl, completed_meal_value)
 
 func _should_grant_pathogen_for_trad_animal_exit(trad_animal_ctrl: Control) -> bool:
 	# Pathogen should only be granted when a trad animal finishes exiting AND
@@ -3804,7 +3812,7 @@ func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control
 	# - decrement this animal's remaining capacity in regular-fudge units
 	# - increment its consumed-fudge bookkeeping by that same value
 	# - preserve the single-active-target model
-	# - spawn consume-time rewards (currently shiny-object drops)
+	# - trigger one deferred resource payout once the animal fills its capacity
 	#
 	# Important rule:
 	# - pathogen is NOT awarded here
@@ -3831,10 +3839,8 @@ func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control
 		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
 		return
 
-	_set_trad_animal_remaining_consumption_capacity(
-		trad_animal_ctrl,
-		maxi(0, remaining_capacity - bite_value)
-	)
+	var new_remaining_capacity: int = maxi(0, remaining_capacity - bite_value)
+	_set_trad_animal_remaining_consumption_capacity(trad_animal_ctrl, new_remaining_capacity)
 	_add_trad_animal_consumed_fudge_count(trad_animal_ctrl, bite_value)
 	_rebuild_contained_fudges_to_total_value(
 		maxi(0, contained_total_value - bite_value),
@@ -3843,7 +3849,8 @@ func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control
 	_sync_trad_animal_container_fudge_assignments()
 	_request_minion_rat_overwatch_refresh()
 
-	_grant_trad_animal_on_consume_rewards(trad_animal_ctrl, bite_value)
+	if new_remaining_capacity <= 0:
+		_grant_trad_animal_meal_completion_rewards(trad_animal_ctrl)
 	_reset_trad_animal_eating_progress(trad_animal_ctrl)
 
 	var next_target := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
