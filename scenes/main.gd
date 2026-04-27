@@ -249,6 +249,10 @@ var _minion_rat_last_pursuit_target_pos: Dictionary = {}
 var _minion_rat_fudge_face_left: Dictionary = {}
 var _minion_rat_subtype_id: Dictionary = {}
 var _minion_rat_overwatch_refresh_requested: bool = true
+# Resource-cleanup mode keeps a minion committed to a local pickup pocket for a
+# short real-time sweep so nearby drops are cleaned before job priority resets.
+var _minion_rat_resource_cleanup_center: Dictionary = {}
+var _minion_rat_resource_cleanup_elapsed_seconds: Dictionary = {}
 
 # Trad-animal runtime registries.
 # Main owns the world-level passive-population bookkeeping here:
@@ -836,6 +840,9 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 		_clear_minion_rat_job(minion_rat_ctrl)
 		return false
 
+	if _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
+		return true
+
 	var transport_candidate := _find_nearest_loose_fudge_for_minion_rat_transport_assignment(minion_rat_ctrl)
 	if transport_candidate != null:
 		_assign_fudge_to_minion_rat(transport_candidate, minion_rat_ctrl)
@@ -853,6 +860,7 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 
 	var resource_candidate := _find_nearest_resource_collectible_for_minion_rat_assignment(minion_rat_ctrl)
 	if resource_candidate != null:
+		_begin_minion_rat_resource_cleanup_mode(minion_rat_ctrl, resource_candidate)
 		_assign_resource_to_minion_rat(resource_candidate, minion_rat_ctrl)
 		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_COLLECT_RESOURCE)
 		_trace_typed_minion_rat(
@@ -903,6 +911,9 @@ func _refresh_single_minion_rat_overwatch_assignment(minion_rat_ctrl: Control) -
 		):
 			_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
 			assigned_resource = null
+
+	if assigned_resource == null and _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
+		return
 
 	# Safety pass: if the minion already has a live assignment, keep it.
 	if assigned_fudge != null or assigned_resource != null:
@@ -2693,6 +2704,7 @@ func _register_minion_rat(minion_rat_ctrl: Control) -> void:
 	if _get_minion_rat_subtype_id(minion_rat_ctrl) == "":
 		_set_minion_rat_subtype_id(minion_rat_ctrl, MINION_RAT_SUBTYPE_STANDARD)
 	_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_NONE)
+	_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
 	_register_feeding_occupant(minion_rat_ctrl)
 
 	minion_rat_ctrl.tree_exiting.connect(func():
@@ -2707,6 +2719,7 @@ func _unregister_minion_rat(minion_rat_ctrl: Control) -> void:
 
 	_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 	_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
+	_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
 	_clear_minion_rat_job(minion_rat_ctrl)
 	_minion_rat_last_pursuit_target_pos.erase(minion_rat_ctrl)
 	_minion_rat_subtype_id.erase(minion_rat_ctrl)
@@ -4139,6 +4152,132 @@ func _assign_resource_to_minion_rat(resource_ctrl: Control, minion_rat_ctrl: Con
 	_resource_to_minion_rat[resource_ctrl] = minion_rat_ctrl
 	_minion_rat_to_resource[minion_rat_ctrl] = resource_ctrl
 
+func _begin_minion_rat_resource_cleanup_mode(minion_rat_ctrl: Control, resource_ctrl: Control) -> void:
+	# Seeds one minion rat's temporary local pickup pocket from the first claimed
+	# resource so nearby drops can be chained before normal job priority resumes.
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return
+	if resource_ctrl == null or not is_instance_valid(resource_ctrl):
+		return
+	if _is_minion_rat_resource_cleanup_mode_active(minion_rat_ctrl):
+		return
+
+	_minion_rat_resource_cleanup_center[minion_rat_ctrl] = resource_ctrl.global_position
+	_minion_rat_resource_cleanup_elapsed_seconds[minion_rat_ctrl] = 0.0
+	_trace_typed_minion_rat(
+		"resource_cleanup_started",
+		minion_rat_ctrl,
+		{
+			"origin": resource_ctrl.global_position,
+			"radius_px": GameState.get_minion_resource_pickup_cleanup_radius_px(),
+			"duration_seconds": GameState.get_minion_resource_pickup_cleanup_duration_seconds(),
+		}
+	)
+
+func _clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl: Control) -> void:
+	# Clears the temporary local pickup pocket so later job selection returns to
+	# the normal transport -> resource -> eat priority ladder.
+	if minion_rat_ctrl == null:
+		return
+	_minion_rat_resource_cleanup_center.erase(minion_rat_ctrl)
+	_minion_rat_resource_cleanup_elapsed_seconds.erase(minion_rat_ctrl)
+
+func _is_minion_rat_resource_cleanup_mode_active(minion_rat_ctrl: Control) -> bool:
+	if minion_rat_ctrl == null:
+		return false
+	if not is_instance_valid(minion_rat_ctrl):
+		return false
+	if not _minion_rat_resource_cleanup_center.has(minion_rat_ctrl):
+		return false
+	return _get_minion_rat_resource_cleanup_elapsed_seconds(minion_rat_ctrl) < GameState.get_minion_resource_pickup_cleanup_duration_seconds()
+
+func _get_minion_rat_resource_cleanup_center(minion_rat_ctrl: Control) -> Vector2:
+	if minion_rat_ctrl == null:
+		return Vector2.ZERO
+	if not _minion_rat_resource_cleanup_center.has(minion_rat_ctrl):
+		return Vector2.ZERO
+	var cleanup_center: Variant = _minion_rat_resource_cleanup_center.get(minion_rat_ctrl, Vector2.ZERO)
+	if cleanup_center is Vector2:
+		return cleanup_center
+	return Vector2.ZERO
+
+func _get_minion_rat_resource_cleanup_elapsed_seconds(minion_rat_ctrl: Control) -> float:
+	if minion_rat_ctrl == null:
+		return 0.0
+	return float(_minion_rat_resource_cleanup_elapsed_seconds.get(minion_rat_ctrl, 0.0))
+
+func _advance_minion_rat_resource_cleanup_elapsed(minion_rat_ctrl: Control, delta: float) -> void:
+	if not _minion_rat_resource_cleanup_center.has(minion_rat_ctrl):
+		return
+	_minion_rat_resource_cleanup_elapsed_seconds[minion_rat_ctrl] = (
+		_get_minion_rat_resource_cleanup_elapsed_seconds(minion_rat_ctrl)
+		+ maxf(0.0, delta)
+	)
+
+func _is_resource_collectible_inside_minion_resource_cleanup_radius(
+	resource_ctrl: Control,
+	cleanup_center: Vector2
+) -> bool:
+	if resource_ctrl == null or not is_instance_valid(resource_ctrl):
+		return false
+	var radius_px: float = GameState.get_minion_resource_pickup_cleanup_radius_px()
+	return resource_ctrl.global_position.distance_squared_to(cleanup_center) <= radius_px * radius_px
+
+func _find_nearest_resource_collectible_for_minion_rat_within_cleanup_radius(
+	minion_rat_ctrl: Control,
+	cleanup_center: Vector2
+) -> Control:
+	# Keeps a cleanup-mode minion focused on the best eligible resource still
+	# inside its anchored local pickup pocket.
+	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+		return null
+
+	var best_resource: Control = null
+	var best_dist_sq: float = INF
+
+	for ctrl in _feeding_occupants:
+		var resource_ctrl := ctrl as Control
+		if not _is_resource_collectible_eligible_for_minion_rat_assignment(resource_ctrl, minion_rat_ctrl):
+			continue
+		if not _is_resource_collectible_inside_minion_resource_cleanup_radius(resource_ctrl, cleanup_center):
+			continue
+
+		var dist_sq: float = minion_rat_ctrl.global_position.distance_squared_to(resource_ctrl.global_position)
+		if best_resource == null or dist_sq < best_dist_sq:
+			best_resource = resource_ctrl
+			best_dist_sq = dist_sq
+
+	return best_resource
+
+func _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl: Control) -> bool:
+	# Reclaims the next eligible loose resource inside a minion rat's active
+	# cleanup pocket. Returning false means the pocket expired or emptied out.
+	if not _is_minion_rat_resource_cleanup_mode_active(minion_rat_ctrl):
+		_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
+		return false
+
+	var cleanup_center: Vector2 = _get_minion_rat_resource_cleanup_center(minion_rat_ctrl)
+	var resource_candidate := _find_nearest_resource_collectible_for_minion_rat_within_cleanup_radius(
+		minion_rat_ctrl,
+		cleanup_center
+	)
+	if resource_candidate == null:
+		_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
+		return false
+
+	_assign_resource_to_minion_rat(resource_candidate, minion_rat_ctrl)
+	_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_COLLECT_RESOURCE)
+	_trace_typed_minion_rat(
+		"assignment_selected",
+		minion_rat_ctrl,
+		{
+			"reason": "collect_resource_cleanup",
+			"target": resource_candidate,
+			"origin": cleanup_center,
+		}
+	)
+	return true
+
 func _clear_minion_rat_resource_assignment_for_resource(resource_ctrl: Control) -> void:
 	# Clears whichever minion rat currently owns this loose resource, if any.
 	if resource_ctrl == null:
@@ -4510,6 +4649,7 @@ func _prune_invalid_minion_rat_runtime_state() -> void:
 	# - fudge <-> minion one-to-one ownership
 	# - resource <-> minion one-to-one ownership
 	# - minion -> job labeling
+	# - minion -> resource-cleanup pocket timers/anchors
 	#
 	# Treat this as the first place to harden if stale minion
 	# state ever appears again.
@@ -4601,6 +4741,16 @@ func _prune_invalid_minion_rat_runtime_state() -> void:
 			stale_subtype_keys.append(minion_rat_ctrl)
 	for minion_rat_ctrl in stale_subtype_keys:
 		_minion_rat_subtype_id.erase(minion_rat_ctrl)
+
+	var stale_cleanup_keys: Array = []
+	for minion_rat_ctrl in _minion_rat_resource_cleanup_center.keys():
+		if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
+			stale_cleanup_keys.append(minion_rat_ctrl)
+			continue
+		if not _minion_rats.has(minion_rat_ctrl):
+			stale_cleanup_keys.append(minion_rat_ctrl)
+	for minion_rat_ctrl in stale_cleanup_keys:
+		_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
 
 func _prune_invalid_trad_animal_runtime_state() -> void:
 	# Defensive cleanup so trad-animal runtime registries cannot retain dead refs
@@ -5078,6 +5228,9 @@ func _has_exiting_minion_rats() -> bool:
 	return false
 
 func _begin_minion_rat_exit(minion_rat_ctrl: Control) -> void:
+	# Exiting minions must release any active local pickup pocket immediately so
+	# other workers can claim resources they are no longer going to sweep.
+	_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
 	_begin_actor_exit(
 		minion_rat_ctrl,
 		MINION_RAT_STATE_EXITING,
@@ -5933,12 +6086,34 @@ func _is_resource_collectible_eligible_for_minion_rat_assignment(
 		return false
 	if requesting_minion_rat_ctrl != null and not _can_minion_rat_reach_target_control(requesting_minion_rat_ctrl, resource_ctrl):
 		return false
+	if _is_resource_collectible_claimed_by_other_minion_cleanup_pocket(resource_ctrl, requesting_minion_rat_ctrl):
+		return false
 
 	var assigned_minion_rat := _get_assigned_minion_rat_for_resource(resource_ctrl)
 	if assigned_minion_rat != null and assigned_minion_rat != requesting_minion_rat_ctrl:
 		return false
 
 	return true
+
+func _is_resource_collectible_claimed_by_other_minion_cleanup_pocket(
+	resource_ctrl: Control,
+	requesting_minion_rat_ctrl: Control = null
+) -> bool:
+	# Prevents other minions from stealing resources that belong to another
+	# minion rat's still-active local cleanup sweep.
+	if resource_ctrl == null or not is_instance_valid(resource_ctrl):
+		return false
+
+	for minion_rat_ctrl in _minion_rat_resource_cleanup_center.keys():
+		if minion_rat_ctrl == requesting_minion_rat_ctrl:
+			continue
+		if not _is_minion_rat_resource_cleanup_mode_active(minion_rat_ctrl):
+			continue
+		var cleanup_center: Vector2 = _get_minion_rat_resource_cleanup_center(minion_rat_ctrl)
+		if _is_resource_collectible_inside_minion_resource_cleanup_radius(resource_ctrl, cleanup_center):
+			return true
+
+	return false
 
 func _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl: Control) -> Control:
 	# Step 2.6 helper:
@@ -7161,8 +7336,8 @@ func _complete_minion_rat_resource_pickup(minion_rat_ctrl: Control, resource_ctr
 	# - call the collectible's shared try_collect() logic
 	# - clear the world-level minion/resource assignment
 	# - reset the minion's work timer
-	# - clear the job and return to wander momentarily
-	# - hand control back to overwatch for immediate reassignment
+	# - keep sweeping the local cleanup pocket if it still has live resources
+	# - otherwise hand control back to the normal priority ladder immediately
 	#
 	# Failure path:
 	# - clear the minion/resource assignment
@@ -7183,8 +7358,12 @@ func _complete_minion_rat_resource_pickup(minion_rat_ctrl: Control, resource_ctr
 		_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
 
 	_reset_minion_rat_eating_progress(minion_rat_ctrl)
+	if _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
+		return
+
 	_clear_minion_rat_job(minion_rat_ctrl)
-	_choose_new_minion_rat_wander_route(minion_rat_ctrl)
+	if not _assign_best_available_target_to_minion_rat(minion_rat_ctrl):
+		_choose_new_minion_rat_wander_route(minion_rat_ctrl)
 	_request_minion_rat_overwatch_refresh()
 
 func _choose_new_wild_rat_wander_route(wild_rat_ctrl: Control) -> void:
@@ -7400,6 +7579,8 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 	var assigned_fudge := _get_assigned_fudge_for_minion_rat(minion_rat_ctrl)
 	var assigned_resource := _get_assigned_resource_for_minion_rat(minion_rat_ctrl)
 	var minion_job: String = _get_minion_rat_job(minion_rat_ctrl)
+	if _is_minion_rat_resource_cleanup_mode_active(minion_rat_ctrl):
+		_advance_minion_rat_resource_cleanup_elapsed(minion_rat_ctrl, delta)
 
 	# Minion runtime intentionally stays species-specific from here downward.
 	# Shared actor movement has already handled ENTERING / WANDERING / EXITING.
@@ -7433,12 +7614,16 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 	if assigned_resource != null or minion_job == MINION_JOB_COLLECT_RESOURCE:
 		if not _is_resource_collectible_eligible_for_minion_rat_assignment(assigned_resource, minion_rat_ctrl):
 			_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
-			_clear_minion_rat_job(minion_rat_ctrl)
-			_reset_minion_rat_eating_progress(minion_rat_ctrl)
-			_request_minion_rat_overwatch_refresh()
-			if _get_minion_rat_state(minion_rat_ctrl) != MINION_RAT_STATE_WANDERING:
-				_choose_new_minion_rat_wander_route(minion_rat_ctrl)
-			return
+			if _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
+				assigned_resource = _get_assigned_resource_for_minion_rat(minion_rat_ctrl)
+			else:
+				_clear_minion_rat_job(minion_rat_ctrl)
+				_reset_minion_rat_eating_progress(minion_rat_ctrl)
+				_request_minion_rat_overwatch_refresh()
+				if not _assign_best_available_target_to_minion_rat(minion_rat_ctrl):
+					if _get_minion_rat_state(minion_rat_ctrl) != MINION_RAT_STATE_WANDERING:
+						_choose_new_minion_rat_wander_route(minion_rat_ctrl)
+				return
 
 		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_COLLECT_RESOURCE)
 
@@ -7452,11 +7637,14 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 			# immediately instead of leaving the rat stuck.
 			if not _is_resource_collectible_eligible_for_minion_rat_assignment(assigned_resource, minion_rat_ctrl):
 				_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
+				if _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
+					return
 				_clear_minion_rat_job(minion_rat_ctrl)
 				_reset_minion_rat_eating_progress(minion_rat_ctrl)
 				_request_minion_rat_overwatch_refresh()
-				if _get_minion_rat_state(minion_rat_ctrl) != MINION_RAT_STATE_WANDERING:
-					_choose_new_minion_rat_wander_route(minion_rat_ctrl)
+				if not _assign_best_available_target_to_minion_rat(minion_rat_ctrl):
+					if _get_minion_rat_state(minion_rat_ctrl) != MINION_RAT_STATE_WANDERING:
+						_choose_new_minion_rat_wander_route(minion_rat_ctrl)
 				return
 
 			if minion_rat_ctrl.has_method("add_eat_elapsed_seconds"):

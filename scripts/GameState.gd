@@ -9,6 +9,7 @@ const UI_REF_HEIGHT_PX: int = 1080
 # --- Containers (data-only, easy to expand later) ---
 # We keep these sizes FIXED and NOT derived from fudge size.
 # Each entry is a Dictionary so it's easy to paste/share without extra files.
+# Max size = 576 x 216
 var container_defs: Array[Dictionary] = [
 	{
 		"id": "plastic_bag",
@@ -30,7 +31,23 @@ var container_defs: Array[Dictionary] = [
 		"id": "small_trough",
 		"name": "small trough",
 		"size_px": Vector2(420, 126), # fixed size
-		"capacity": 15,
+		"capacity": 20,
+		"appeal": 1,
+		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
+	},
+	{
+		"id": "dumpster",
+		"name": "dumpster",
+		"size_px": Vector2(400, 210), # fixed size
+		"capacity": 65,
+		"appeal": 1,
+		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
+	},
+	{
+		"id": "tall_trough",
+		"name": "tall trough",
+		"size_px": Vector2(420, 210), # fixed size
+		"capacity": 200,
 		"appeal": 1,
 		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
 	},
@@ -45,7 +62,7 @@ var container_defs: Array[Dictionary] = [
 ]
 
 # One-spot knob: 0 = Plastic Bag, 1 = Big Bowl - Dirty
-var active_container_idx: int = 2
+var active_container_idx: int = 3
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -136,8 +153,8 @@ var fudge_per_trigger: int = 1
 # applies them sequentially: Mega claims from 100% first, Super claims from the
 # remaining chance, and Regular inherits whatever is left.
 var super_fudge_enabled: bool = true
-var mega_fudge_enabled: bool = true
-var super_fudge_spawn_chance_percent: float = 35.0
+var mega_fudge_enabled: bool = false
+var super_fudge_spawn_chance_percent: float = 25.0
 var mega_fudge_spawn_chance_percent: float = 35.0
 # Special-fudge values are always expressed in regular-fudge units so container
 # intake, overflow decomposition, and future balance changes all share one scale.
@@ -190,7 +207,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 4
+var minion_rat_fa_cap: int = 7
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -198,23 +215,23 @@ var minion_rat_fa_cap: int = 4
 # - MRMs fill next up to their cap
 # - standard minion rats fill any remaining space
 var minion_rat_mutant_enabled: bool = true
-var minion_rat_mutant_cap: int = 5
+var minion_rat_mutant_cap: int = 8
 var minion_rat_mutant_move_speed_px_per_second: float = 220.0
 var minion_rat_mutant_eat_time_seconds: float = 2.0
-var minion_rat_king_enabled: bool = true
+var minion_rat_king_enabled: bool = false
 var minion_rat_king_cap: int = 5
 var minion_rat_king_move_speed_px_per_second: float = 220.0
 var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 15
+var trad_animal_fa_cap: int = 25
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
 # balance passes or upgrades can change them without touching callers.
-var trad_animal_spawn_min_seconds: float = 1.0
-var trad_animal_spawn_max_seconds: float = 3.0
+var trad_animal_spawn_min_seconds: float = 0.5
+var trad_animal_spawn_max_seconds: float = 1.0
 var trad_animal_center_wander_chance: float = 0.08
 var trad_animal_center_waypoints_min: int = 2
 var trad_animal_center_waypoints_max: int = 5
@@ -395,6 +412,10 @@ var skunk_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 # This is kept in GameState as authored tuning so future upgrades, temporary
 # effects, or debug knobs can adjust pickup speed without rewriting callers.
 var minion_resource_pickup_duration_seconds: float = 0.2
+# Resource-cleanup mode keeps one minion rat sweeping a local pickup pocket for
+# a short real-time window so nearby drops do not get abandoned between jobs.
+var minion_resource_pickup_cleanup_radius_px: float = 160.0
+var minion_resource_pickup_cleanup_duration_seconds: float = 3.0
 
 # Resource-row manual hold-repeat tuning.
 # These authored knobs define the cadence for press-and-hold Sell / Feed:
@@ -488,6 +509,8 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 	"skunk_move_speed_px_per_second",
 	"skunk_eat_time_seconds",
 	"minion_resource_pickup_duration_seconds",
+	"minion_resource_pickup_cleanup_radius_px",
+	"minion_resource_pickup_cleanup_duration_seconds",
 	"global_pathogen_multiplier",
 	"auto_knocker_interval_seconds",
 ]
@@ -1765,6 +1788,20 @@ func get_minion_resource_pickup_duration_seconds() -> float:
 		+ get_tuning_float_bonus("minion_resource_pickup_duration_seconds")
 	)
 
+func get_minion_resource_pickup_cleanup_radius_px() -> float:
+	return maxf(
+		0.0,
+		minion_resource_pickup_cleanup_radius_px
+		+ get_tuning_float_bonus("minion_resource_pickup_cleanup_radius_px")
+	)
+
+func get_minion_resource_pickup_cleanup_duration_seconds() -> float:
+	return maxf(
+		0.0,
+		minion_resource_pickup_cleanup_duration_seconds
+		+ get_tuning_float_bonus("minion_resource_pickup_cleanup_duration_seconds")
+	)
+
 func get_resource_hold_slow_duration_seconds() -> float:
 	# Authored duration for the initial slow manual hold tier.
 	return maxf(0.0, resource_hold_slow_duration_seconds)
@@ -2655,4 +2692,3 @@ func advance_door_decay(door_id: int, delta: float) -> bool:
 		door_state["decay_tick_remaining"] = tick_remaining
 
 	return changed
-
