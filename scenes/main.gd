@@ -3416,6 +3416,20 @@ func _is_trad_animal_currently_feeding(trad_animal_ctrl: Control) -> bool:
 		return false
 	return _get_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_IDLE) == TRAD_ANIMAL_STATE_EATING
 
+func _is_trad_animal_partially_fed(trad_animal_ctrl: Control) -> bool:
+	# Partially fed trad animals keep their progress after the container runs dry,
+	# so assignment gives them a dedicated retry tier before fresh non-center
+	# candidates regardless of which feeding-area rect they wandered into.
+	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return false
+	var consumed_fudges: int = _get_trad_animal_consumed_fudge_count(trad_animal_ctrl)
+	if consumed_fudges <= 0:
+		return false
+	var full_capacity: int = _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl)
+	if full_capacity <= 0:
+		return false
+	return consumed_fudges < full_capacity
+
 func _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl: Control) -> bool:
 	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
 		return false
@@ -3453,9 +3467,11 @@ func _get_unassigned_contained_fudges_for_trad_animals() -> Array[Control]:
 func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 	# Container-fudge assignment priority:
 	# 1) currently feeding animals get first dibs on newly added contained fudge
-	# 2) then any other eligible non-center-excursing trad animals
-	# 3) only if none of the above exist, center-excursing animals become eligible
+	# 2) then partially fed trad animals, regardless of their current feeding-area rect
+	# 3) then any other eligible non-center-excursing trad animals
+	# 4) only if none of the above exist, center-excursing animals become eligible
 	var feeding_animals: Array[Control] = []
+	var partially_fed_animals: Array[Control] = []
 	var non_center_animals: Array[Control] = []
 	var center_excursion_animals: Array[Control] = []
 
@@ -3467,6 +3483,10 @@ func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 			feeding_animals.append(trad_animal_ctrl)
 			continue
 
+		if _is_trad_animal_partially_fed(trad_animal_ctrl):
+			partially_fed_animals.append(trad_animal_ctrl)
+			continue
+
 		if _is_trad_animal_currently_center_excursing(trad_animal_ctrl):
 			center_excursion_animals.append(trad_animal_ctrl)
 			continue
@@ -3475,6 +3495,8 @@ func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 
 	var ordered: Array[Control] = []
 	for trad_animal_ctrl in feeding_animals:
+		ordered.append(trad_animal_ctrl)
+	for trad_animal_ctrl in partially_fed_animals:
 		ordered.append(trad_animal_ctrl)
 	for trad_animal_ctrl in non_center_animals:
 		ordered.append(trad_animal_ctrl)
@@ -3494,6 +3516,7 @@ func _sync_trad_animal_container_fudge_assignments() -> void:
 	# - a trad animal keeps one live contained target at a time
 	# - each individual fudge belongs to at most one trad animal
 	# - currently feeding trad animals get first dibs on newly added contained fudge
+	# - partially fed trad animals retry before fresh non-center candidates
 	_prune_invalid_trad_animal_runtime_state()
 	_prune_invalid_contained_fudges()
 
