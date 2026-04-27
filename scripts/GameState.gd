@@ -415,7 +415,7 @@ var minion_resource_pickup_duration_seconds: float = 0.2
 # Resource-cleanup mode keeps one minion rat sweeping a local pickup pocket for
 # a short real-time window so nearby drops do not get abandoned between jobs.
 var minion_resource_pickup_cleanup_radius_px: float = 160.0
-var minion_resource_pickup_cleanup_duration_seconds: float = 3.0
+var minion_resource_pickup_cleanup_duration_seconds: float = 4.0
 
 # Resource-row manual hold-repeat tuning.
 # These authored knobs define the cadence for press-and-hold Sell / Feed:
