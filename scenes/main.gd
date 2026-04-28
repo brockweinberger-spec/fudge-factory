@@ -622,7 +622,10 @@ func _ensure_standard_hover_bounce(
 
 	helper.apply_to_control(target_button, tilt_profile)
 
-func _ensure_standard_jiggle(target_control: Control) -> Node:
+func _ensure_standard_jiggle(
+	target_control: Control,
+	tilt_profile: StringName = GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
+) -> Node:
 	# Attaches the shared standard jiggle helper used for breadcrumb-style
 	# attention animations. Returns the helper so callers can immediately
 	# invoke start_jiggle / stop_jiggle without a second get_node lookup.
@@ -636,13 +639,17 @@ func _ensure_standard_jiggle(target_control: Control) -> Node:
 		helper = UIStandardJiggleData.new()
 		helper.name = "UIStandardJiggle"
 		target_control.add_child(helper)
-		helper.apply_to_control(target_control)
+		helper.apply_to_control(target_control, tilt_profile)
 	return helper
 
-func _start_ui_jiggle(target_control: Control, stopper_key: String) -> void:
+func _start_ui_jiggle(
+	target_control: Control,
+	stopper_key: String,
+	tilt_profile: StringName = GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
+) -> void:
 	# Convenience wrapper: looks up the jiggle helper on the given control
 	# (attaching one if missing) and starts a jiggle under stopper_key.
-	var helper := _ensure_standard_jiggle(target_control)
+	var helper := _ensure_standard_jiggle(target_control, tilt_profile)
 	if helper == null:
 		return
 	helper.start_jiggle(stopper_key)
@@ -1644,7 +1651,7 @@ func _refresh_resource_row(
 		_has_jiggled_first_sell_button = true
 		_first_sell_jiggle_button = sell_button
 		_first_sell_jiggle_resource_key = resource_key
-		_start_ui_jiggle(sell_button, "first_sell_click")
+		_start_ui_jiggle(sell_button, "first_sell_click", GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
 
 	var amount := GameState.get_resource_amount(resource_key)
 	amount_label.text = _format_resource_wallet_amount_text(resource_key, amount)
