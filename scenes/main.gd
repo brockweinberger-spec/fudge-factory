@@ -1810,8 +1810,6 @@ func _setup_pathogen_bar() -> void:
 
 	pathogen_bar_root.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
-	_ensure_standard_hover_bounce(pathogen_bar_root, _get_meter_bar_tilt_profile(pathogen_bar_root))
-
 	# Attach the breadcrumb jiggle helper so start/stop calls from the
 	# reveal and threshold-crossing paths can drive it without re-creating
 	# the helper every trigger. Seed the band tracker from whatever the
