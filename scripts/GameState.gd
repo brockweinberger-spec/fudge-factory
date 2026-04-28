@@ -31,7 +31,7 @@ var container_defs: Array[Dictionary] = [
 		"id": "small_trough",
 		"name": "small trough",
 		"size_px": Vector2(420, 126), # fixed size
-		"capacity": 20,
+		"capacity": 15,
 		"appeal": 1,
 		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
 	},
@@ -61,8 +61,8 @@ var container_defs: Array[Dictionary] = [
 	},
 ]
 
-# One-spot knob: 0 = Plastic Bag, 1 = Big Bowl - Dirty
-var active_container_idx: int = 3
+# One-spot knob: default to Small Trough (index 2); see get_container_index_map_text() for the full map.
+var active_container_idx: int = 2
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -81,12 +81,10 @@ func get_container_id_by_index(idx: int) -> String:
 	return String(d.get("id", ""))
 
 func get_container_trad_animal_cap_by_index(idx: int) -> int:
-	# Trad-animal cap is derived automatically from the container's max fudge
-	# capacity:
-	# ceil(container_capacity * 1.5)
+	# Trad-animal cap is derived automatically from the container's max fudge capacity.
 	var d := get_container_def_by_index(idx)
 	var container_capacity: int = maxi(0, int(d.get("capacity", 0)))
-	return maxi(0, ceili(float(container_capacity) * 1.5))
+	return maxi(0, ceili(float(container_capacity) * 1.0))
 
 func get_active_container_trad_animal_cap() -> int:
 	return get_container_trad_animal_cap_by_index(active_container_idx)
@@ -207,7 +205,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 7
+var minion_rat_fa_cap: int = 6
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -225,7 +223,7 @@ var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 25
+var trad_animal_fa_cap: int = 30
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -249,7 +247,7 @@ var all_super_trad_animals_move_speed_px_per_second_override_enabled: bool = fal
 var all_super_trad_animals_move_speed_px_per_second_override: float = 220.0
 var all_super_trad_animals_eat_time_seconds_override_enabled: bool = false
 var all_super_trad_animals_eat_time_seconds_override: float = 2.0
-var all_super_trad_animals_fudge_capacity_override_enabled: bool = true
+var all_super_trad_animals_fudge_capacity_override_enabled: bool = false
 var all_super_trad_animals_fudge_capacity_override: int = 15
 var all_mega_trad_animals_spawn_weight_override_enabled: bool = false
 var all_mega_trad_animals_spawn_weight_override: int = 10
@@ -257,7 +255,7 @@ var all_mega_trad_animals_move_speed_px_per_second_override_enabled: bool = fals
 var all_mega_trad_animals_move_speed_px_per_second_override: float = 220.0
 var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = false
 var all_mega_trad_animals_eat_time_seconds_override: float = 2.0
-var all_mega_trad_animals_fudge_capacity_override_enabled: bool = true
+var all_mega_trad_animals_fudge_capacity_override_enabled: bool = false
 var all_mega_trad_animals_fudge_capacity_override: int = 75
 
 # Per-trad-species authored tuning.
@@ -271,27 +269,27 @@ var all_mega_trad_animals_fudge_capacity_override: int = 75
 var trash_panda_size_width_px: float = 96.0
 var trash_panda_size_height_px: float = 48.0
 var trash_panda_spawn_weight: int = 50
-var trash_panda_move_speed_px_per_second: float = 220.0
+var trash_panda_move_speed_px_per_second: float = 175.0
 var trash_panda_eat_time_seconds: float = 2.0
-var trash_panda_fudge_capacity: int = 3
+var trash_panda_fudge_capacity: int = 4
 var trash_panda_shiny_objects_min_per_feed: int = 1
 var trash_panda_shiny_objects_max_per_feed: int = 2
 var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var trash_panda_super_enabled: bool = false
 var trash_panda_super_size_width_px: float = 96.0
 var trash_panda_super_size_height_px: float = 48.0
-var trash_panda_super_move_speed_px_per_second: float = 220.0
+var trash_panda_super_move_speed_px_per_second: float = 175.0
 var trash_panda_super_eat_time_seconds: float = 2.0
-var trash_panda_super_fudge_capacity: int = 3
+var trash_panda_super_fudge_capacity: int = 20
 var trash_panda_super_drop_min_per_feed: int = 1
 var trash_panda_super_drop_max_per_feed: int = 2
 var trash_panda_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var trash_panda_mega_enabled: bool = false
 var trash_panda_mega_size_width_px: float = 96.0
 var trash_panda_mega_size_height_px: float = 48.0
-var trash_panda_mega_move_speed_px_per_second: float = 220.0
+var trash_panda_mega_move_speed_px_per_second: float = 175.0
 var trash_panda_mega_eat_time_seconds: float = 2.0
-var trash_panda_mega_fudge_capacity: int = 3
+var trash_panda_mega_fudge_capacity: int = 100
 var trash_panda_mega_drop_min_per_feed: int = 1
 var trash_panda_mega_drop_max_per_feed: int = 2
 var trash_panda_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
@@ -299,7 +297,7 @@ var trash_panda_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var squirrel_size_width_px: float = 72.0
 var squirrel_size_height_px: float = 36.0
 var squirrel_spawn_weight: int = 25
-var squirrel_move_speed_px_per_second: float = 220.0
+var squirrel_move_speed_px_per_second: float = 250.0
 var squirrel_eat_time_seconds: float = 2.0
 var squirrel_fudge_capacity: int = 1
 var squirrel_nuts_min_per_feed: int = 1
@@ -308,18 +306,18 @@ var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var squirrel_super_enabled: bool = false
 var squirrel_super_size_width_px: float = 72.0
 var squirrel_super_size_height_px: float = 36.0
-var squirrel_super_move_speed_px_per_second: float = 220.0
+var squirrel_super_move_speed_px_per_second: float = 250.0
 var squirrel_super_eat_time_seconds: float = 2.0
-var squirrel_super_fudge_capacity: int = 1
+var squirrel_super_fudge_capacity: int = 5
 var squirrel_super_drop_min_per_feed: int = 1
 var squirrel_super_drop_max_per_feed: int = 3
 var squirrel_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var squirrel_mega_enabled: bool = false
 var squirrel_mega_size_width_px: float = 72.0
 var squirrel_mega_size_height_px: float = 36.0
-var squirrel_mega_move_speed_px_per_second: float = 220.0
+var squirrel_mega_move_speed_px_per_second: float = 250.0
 var squirrel_mega_eat_time_seconds: float = 2.0
-var squirrel_mega_fudge_capacity: int = 1
+var squirrel_mega_fudge_capacity: int = 25
 var squirrel_mega_drop_min_per_feed: int = 1
 var squirrel_mega_drop_max_per_feed: int = 3
 var squirrel_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
@@ -327,27 +325,27 @@ var squirrel_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var mutt_size_width_px: float = 96.0
 var mutt_size_height_px: float = 48.0
 var mutt_spawn_weight: int = 10
-var mutt_move_speed_px_per_second: float = 220.0
+var mutt_move_speed_px_per_second: float = 235.0
 var mutt_eat_time_seconds: float = 2.0
-var mutt_fudge_capacity: int = 3
+var mutt_fudge_capacity: int = 5
 var mutt_bones_min_per_feed: int = 1
 var mutt_bones_max_per_feed: int = 1
 var mutt_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var mutt_super_enabled: bool = false
 var mutt_super_size_width_px: float = 96.0
 var mutt_super_size_height_px: float = 48.0
-var mutt_super_move_speed_px_per_second: float = 220.0
+var mutt_super_move_speed_px_per_second: float = 235.0
 var mutt_super_eat_time_seconds: float = 2.0
-var mutt_super_fudge_capacity: int = 3
+var mutt_super_fudge_capacity: int = 25
 var mutt_super_drop_min_per_feed: int = 1
 var mutt_super_drop_max_per_feed: int = 1
 var mutt_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var mutt_mega_enabled: bool = false
 var mutt_mega_size_width_px: float = 96.0
 var mutt_mega_size_height_px: float = 48.0
-var mutt_mega_move_speed_px_per_second: float = 220.0
+var mutt_mega_move_speed_px_per_second: float = 235.0
 var mutt_mega_eat_time_seconds: float = 2.0
-var mutt_mega_fudge_capacity: int = 3
+var mutt_mega_fudge_capacity: int = 125
 var mutt_mega_drop_min_per_feed: int = 1
 var mutt_mega_drop_max_per_feed: int = 1
 var mutt_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
@@ -355,27 +353,27 @@ var mutt_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var cat_size_width_px: float = 84.0
 var cat_size_height_px: float = 42.0
 var cat_spawn_weight: int = 10
-var cat_move_speed_px_per_second: float = 220.0
+var cat_move_speed_px_per_second: float = 175.0
 var cat_eat_time_seconds: float = 2.0
-var cat_fudge_capacity: int = 1
+var cat_fudge_capacity: int = 2
 var cat_cat_nip_min_per_feed: int = 2
 var cat_cat_nip_max_per_feed: int = 3
 var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var cat_super_enabled: bool = false
 var cat_super_size_width_px: float = 84.0
 var cat_super_size_height_px: float = 42.0
-var cat_super_move_speed_px_per_second: float = 220.0
+var cat_super_move_speed_px_per_second: float = 175.0
 var cat_super_eat_time_seconds: float = 2.0
-var cat_super_fudge_capacity: int = 1
+var cat_super_fudge_capacity: int = 10
 var cat_super_drop_min_per_feed: int = 2
 var cat_super_drop_max_per_feed: int = 3
 var cat_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var cat_mega_enabled: bool = false
 var cat_mega_size_width_px: float = 84.0
 var cat_mega_size_height_px: float = 42.0
-var cat_mega_move_speed_px_per_second: float = 220.0
+var cat_mega_move_speed_px_per_second: float = 175.0
 var cat_mega_eat_time_seconds: float = 2.0
-var cat_mega_fudge_capacity: int = 1
+var cat_mega_fudge_capacity: int = 50
 var cat_mega_drop_min_per_feed: int = 2
 var cat_mega_drop_max_per_feed: int = 3
 var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
@@ -383,27 +381,27 @@ var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var skunk_size_width_px: float = 84.0
 var skunk_size_height_px: float = 42.0
 var skunk_spawn_weight: int = 5
-var skunk_move_speed_px_per_second: float = 220.0
+var skunk_move_speed_px_per_second: float = 125.0
 var skunk_eat_time_seconds: float = 2.0
-var skunk_fudge_capacity: int = 2
+var skunk_fudge_capacity: int = 3
 var skunk_stink_glands_min_per_feed: int = 1
 var skunk_stink_glands_max_per_feed: int = 3
 var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var skunk_super_enabled: bool = false
 var skunk_super_size_width_px: float = 84.0
 var skunk_super_size_height_px: float = 42.0
-var skunk_super_move_speed_px_per_second: float = 220.0
+var skunk_super_move_speed_px_per_second: float = 125.0
 var skunk_super_eat_time_seconds: float = 2.0
-var skunk_super_fudge_capacity: int = 2
+var skunk_super_fudge_capacity: int = 15
 var skunk_super_drop_min_per_feed: int = 1
 var skunk_super_drop_max_per_feed: int = 3
 var skunk_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var skunk_mega_enabled: bool = false
 var skunk_mega_size_width_px: float = 84.0
 var skunk_mega_size_height_px: float = 42.0
-var skunk_mega_move_speed_px_per_second: float = 220.0
+var skunk_mega_move_speed_px_per_second: float = 125.0
 var skunk_mega_eat_time_seconds: float = 2.0
-var skunk_mega_fudge_capacity: int = 2
+var skunk_mega_fudge_capacity: int = 75
 var skunk_mega_drop_min_per_feed: int = 1
 var skunk_mega_drop_max_per_feed: int = 3
 var skunk_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
@@ -629,33 +627,33 @@ const RESOURCE_DEFS := {
 	},
 	RES_BONES: {
 		"display_name": "Bones",
-		"sell_value_cents": 125,
-		"feed_value": 25,
+		"sell_value_cents": 375,
+		"feed_value": 75,
 		"wallet_capacity": 5,
 	},
 	RES_SHINY_OBJECTS: {
 		"display_name": "Shiny Objects",
-		"sell_value_cents": 30,
-		"feed_value": 5,
-		"wallet_capacity": 10,
+		"sell_value_cents": 120,
+		"feed_value": 20,
+		"wallet_capacity": 15,
 	},
 	RES_NUTS: {
 		"display_name": "Nuts",
-		"sell_value_cents": 25,
+		"sell_value_cents": 15,
 		"feed_value": 10,
 		"wallet_capacity": 15,
 	},
 	RES_CAT_NIP: {
 		"display_name": "Cat Nip",
-		"sell_value_cents": 30,
-		"feed_value": 15,
-		"wallet_capacity": 15,
+		"sell_value_cents": 40,
+		"feed_value": 20,
+		"wallet_capacity": 10,
 	},
 	RES_STINK_GLANDS: {
 		"display_name": "Stink Glands",
-		"sell_value_cents": 65,
-		"feed_value": 20,
-		"wallet_capacity": 5,
+		"sell_value_cents": 185,
+		"feed_value": 55,
+		"wallet_capacity": 10,
 	},
 }
 
@@ -679,7 +677,7 @@ const RESOURCE_KEYS_FOR_CHART: Array[String] = [
 # Rewards are cumulative -- earlier tier rewards stay permanently applied.
 # To rebalance: change the numbers below; no other code changes needed.
 const SATIETY_TIERS: Array[Dictionary] = [
-	{ "target": 5,  "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "1: +1 CC wallet (TEST)" },
+	{ "target": 555,  "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "1: +1 CC wallet (TEST)" },
 	{ "target": 10, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "2: +1 CC wallet (TEST)" },
 	{ "target": 15, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "3: +1 CC wallet (TEST)" },
 	{ "target": 20, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "4: +1 CC wallet (TEST)" },
