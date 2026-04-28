@@ -60,6 +60,11 @@ func setup_for_control(
 	if not _target.resized.is_connected(_on_target_resized):
 		_target.resized.connect(_on_target_resized)
 
+func set_tilt_radians(tilt_radians: float) -> void:
+	# Updates future breadcrumb cycles without rebuilding the helper, so a bar
+	# crossing a size threshold does not cancel an active jiggle.
+	_tilt_radians = maxf(0.0, tilt_radians)
+
 func start_jiggle(stopper_key: String) -> void:
 	# Adds the stopper key and, if this is the first active key, kicks off
 	# an immediate jiggle sequence. Repeated calls with the same key are a

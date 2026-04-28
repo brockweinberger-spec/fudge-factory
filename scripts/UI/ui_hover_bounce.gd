@@ -117,6 +117,11 @@ func set_enabled(enabled: bool) -> void:
 		_is_hovering = true
 		_play_hover_enter_animation()
 
+func set_tilt_profile(tilt_profile: StringName) -> void:
+	# Changes the tilt range used by future hover-enter animations without
+	# resetting scale, enabled state, or any current hover tween.
+	_tilt_profile = tilt_profile
+
 func _connect_mouse_signals() -> void:
 	if _target == null or not is_instance_valid(_target):
 		return

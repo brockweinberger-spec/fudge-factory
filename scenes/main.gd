@@ -169,6 +169,7 @@ const PATHOGEN_BAR_VERTICAL_PADDING: float = 2.0
 const METERS_STACK_PHONE_VISIBLE_LEFT: float = 380.0
 const METERS_STACK_LEFT_GUTTER: float = 0.0
 const METERS_STACK_RIGHT_EDGE: float = 668.0
+const BIG_METER_BAR_WIDTH_THRESHOLD: float = 334.0
 # Satiety bar visual constants -- mirrors the pathogen bar shell.
 # Fill color is green while a tier is filling, and switches to gold when
 # the bar is either full-and-claimable or all tiers are complete.
@@ -482,6 +483,7 @@ func _sync_top_left_meter_layout() -> void:
 	meters_stack.offset_right = METERS_STACK_RIGHT_EDGE
 	_layout_pathogen_bar()
 	_layout_satiety_bar()
+	_sync_meter_bar_animation_profiles()
 
 func _set_ui_unlock_visible(target_control: Control, should_be_visible: bool) -> void:
 	# Centralizes the null/instance checks for unlock-gated HUD pieces so the
@@ -619,8 +621,9 @@ func _ensure_standard_hover_bounce(
 		helper = UIStandardHoverBounceData.new()
 		helper.name = "UIStandardHoverBounce"
 		target_button.add_child(helper)
-
-	helper.apply_to_control(target_button, tilt_profile)
+		helper.apply_to_control(target_button, tilt_profile)
+	elif helper.has_method("set_tilt_profile"):
+		helper.set_tilt_profile(tilt_profile)
 
 func _ensure_standard_jiggle(
 	target_control: Control,
@@ -640,7 +643,32 @@ func _ensure_standard_jiggle(
 		helper.name = "UIStandardJiggle"
 		target_control.add_child(helper)
 		helper.apply_to_control(target_control, tilt_profile)
+	elif helper.has_method("set_tilt_profile"):
+		helper.set_tilt_profile(tilt_profile)
 	return helper
+
+func _get_meter_bar_tilt_profile(target_control: Control) -> StringName:
+	# Pathogen and satiety use the gentler big-control animation profile only
+	# when their actual laid-out width crosses the big meter threshold.
+	if target_control != null and is_instance_valid(target_control):
+		if target_control.size.x > BIG_METER_BAR_WIDTH_THRESHOLD:
+			return GameState.HOVER_BOUNCE_TILT_PROFILE_BIG
+	return GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
+
+func _sync_meter_bar_animation_profiles() -> void:
+	_sync_meter_bar_animation_profile(pathogen_bar_root)
+	_sync_meter_bar_animation_profile(satiety_bar_root)
+
+func _sync_meter_bar_animation_profile(target_control: Control) -> void:
+	if target_control == null or not is_instance_valid(target_control):
+		return
+	var tilt_profile := _get_meter_bar_tilt_profile(target_control)
+	var hover_helper := target_control.get_node_or_null("UIStandardHoverBounce")
+	if hover_helper != null and hover_helper.has_method("set_tilt_profile"):
+		hover_helper.set_tilt_profile(tilt_profile)
+	var jiggle_helper := target_control.get_node_or_null("UIStandardJiggle")
+	if jiggle_helper != null and jiggle_helper.has_method("set_tilt_profile"):
+		jiggle_helper.set_tilt_profile(tilt_profile)
 
 func _start_ui_jiggle(
 	target_control: Control,
@@ -1782,12 +1810,14 @@ func _setup_pathogen_bar() -> void:
 
 	pathogen_bar_root.mouse_default_cursor_shape = Control.CURSOR_ARROW
 
+	_ensure_standard_hover_bounce(pathogen_bar_root, _get_meter_bar_tilt_profile(pathogen_bar_root))
+
 	# Attach the breadcrumb jiggle helper so start/stop calls from the
 	# reveal and threshold-crossing paths can drive it without re-creating
 	# the helper every trigger. Seed the band tracker from whatever the
 	# current pathogen value is so a threshold that was already crossed
 	# before _ready finishes (e.g. from loaded state) does not re-fire.
-	_ensure_standard_jiggle(pathogen_bar_root)
+	_ensure_standard_jiggle(pathogen_bar_root, _get_meter_bar_tilt_profile(pathogen_bar_root))
 	_last_pathogen_band_index = GameState._get_pathogen_band_index_for_points(GameState.get_pathogen_points())
 
 func _sync_pathogen_label() -> void:
@@ -1894,6 +1924,7 @@ func _on_pathogen_fill_tween_finished() -> void:
 
 func _on_pathogen_bar_resized() -> void:
 	_layout_pathogen_bar()
+	_sync_meter_bar_animation_profile(pathogen_bar_root)
 
 func _on_pathogen_bar_gui_input(event: InputEvent) -> void:
 	# Mouse motion keeps the pathogen tooltip pinned beside the cursor while the
@@ -1969,13 +2000,13 @@ func _setup_satiety_bar() -> void:
 	# Attach the shared hover bounce but start it disabled: the bar only
 	# bounces on hover while a tier reward is currently claimable, which is
 	# driven by _set_satiety_bar_hover_bounce_enabled from _sync_satiety_bar().
-	_ensure_standard_hover_bounce(satiety_bar_root)
+	_ensure_standard_hover_bounce(satiety_bar_root, _get_meter_bar_tilt_profile(satiety_bar_root))
 	_set_satiety_bar_hover_bounce_enabled(false)
 
 	# Attach the breadcrumb jiggle helper. The bar has two independent jiggle
 	# triggers with different stoppers: the first-reveal trigger cleared on
 	# mouse enter, and the tier-full trigger cleared on a successful claim.
-	_ensure_standard_jiggle(satiety_bar_root)
+	_ensure_standard_jiggle(satiety_bar_root, _get_meter_bar_tilt_profile(satiety_bar_root))
 
 func _layout_satiety_bar() -> void:
 	# Resets frame and label offsets after a resize event.
@@ -2044,6 +2075,7 @@ func _on_satiety_fill_tween_finished() -> void:
 
 func _on_satiety_bar_resized() -> void:
 	_layout_satiety_bar()
+	_sync_meter_bar_animation_profile(satiety_bar_root)
 
 func _on_satiety_bar_gui_input(event: InputEvent) -> void:
 	# Handles input on the satiety bar. Mouse motion updates the reward

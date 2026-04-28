@@ -516,6 +516,7 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 # --- UI animation tuning ---
 const HOVER_BOUNCE_TILT_PROFILE_DEFAULT: StringName = &"default"
 const HOVER_BOUNCE_TILT_PROFILE_SMALL: StringName = &"small"
+const HOVER_BOUNCE_TILT_PROFILE_BIG: StringName = &"big"
 
 # Rest-to-rest delay between jiggle sequences for breadcrumb-jiggled UI
 # elements (see scripts/UI/ui_jiggle.gd). The first jiggle after entering
@@ -535,6 +536,10 @@ var hover_bounce_small_positive_tilt_min_degrees: float = 3.0
 var hover_bounce_small_positive_tilt_max_degrees: float = 5.0
 var hover_bounce_small_negative_tilt_min_degrees: float = -5.0
 var hover_bounce_small_negative_tilt_max_degrees: float = -3.0
+var hover_bounce_big_positive_tilt_min_degrees: float = 0.8
+var hover_bounce_big_positive_tilt_max_degrees: float = 1.5
+var hover_bounce_big_negative_tilt_min_degrees: float = -1.5
+var hover_bounce_big_negative_tilt_max_degrees: float = -0.8
 
 func get_random_hover_bounce_tilt_radians(
 	tilt_profile: StringName = HOVER_BOUNCE_TILT_PROFILE_DEFAULT
@@ -553,6 +558,11 @@ func get_random_hover_bounce_tilt_radians(
 		positive_max = hover_bounce_small_positive_tilt_max_degrees
 		negative_min = hover_bounce_small_negative_tilt_min_degrees
 		negative_max = hover_bounce_small_negative_tilt_max_degrees
+	elif tilt_profile == HOVER_BOUNCE_TILT_PROFILE_BIG:
+		positive_min = hover_bounce_big_positive_tilt_min_degrees
+		positive_max = hover_bounce_big_positive_tilt_max_degrees
+		negative_min = hover_bounce_big_negative_tilt_min_degrees
+		negative_max = hover_bounce_big_negative_tilt_max_degrees
 
 	var normalized_positive_min: float = minf(positive_min, positive_max)
 	var normalized_positive_max: float = maxf(positive_min, positive_max)

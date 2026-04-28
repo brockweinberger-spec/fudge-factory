@@ -48,3 +48,11 @@ func set_enabled(enabled: bool) -> void:
 	if _core_bounce == null or not is_instance_valid(_core_bounce):
 		return
 	_core_bounce.set_enabled(enabled)
+
+func set_tilt_profile(tilt_profile: StringName) -> void:
+	# Passthrough for controls whose tilt profile can change after setup, such
+	# as meter bars that switch between standard and big forms by width.
+	if _core_bounce == null or not is_instance_valid(_core_bounce):
+		return
+	if _core_bounce.has_method("set_tilt_profile"):
+		_core_bounce.set_tilt_profile(tilt_profile)
