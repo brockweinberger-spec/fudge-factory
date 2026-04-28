@@ -43,6 +43,9 @@ bg_color = Color(0.6, 0.6, 0.047058824, 0)
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qmy6f"]
 bg_color = Color(0.2901961, 0.2901961, 0.2901961, 1)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_resources_chart"]
+bg_color = Color(0.96, 0.94, 0.84, 1)
+
 [node name="Main" type="Control" unique_id=1619782109]
 layout_mode = 3
 anchors_preset = 15
@@ -342,6 +345,7 @@ offset_bottom = 40.0
 [node name="ResourcesChart" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder" unique_id=1041696231]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_resources_chart")
 
 [node name="ResourcesMargin" type="MarginContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart" unique_id=318149006]
 layout_mode = 2
