@@ -727,9 +727,10 @@ var satiety_all_complete: bool = false
 # --- Satiety burn ---
 # While a tier is actively being filled, 1 satiety point is subtracted every
 # `satiety_burn_rate_seconds` real seconds. Gives the player a gentle
-# pressure to keep feeding. Disabled entirely by setting
-# `satiety_burn_enabled = false`. Uses real process time, so it does not
-# advance while the game is closed.
+# pressure to keep feeding. Any successful satiety gain resets the burn timer,
+# so each feed grants a full burn-rate interval before decay resumes. Disabled
+# entirely by setting `satiety_burn_enabled = false`. Uses real process time,
+# so it does not advance while the game is closed.
 var satiety_burn_enabled: bool = true
 var satiety_burn_rate_seconds: float = 1.0
 var _satiety_burn_accum: float = 0.0
@@ -2127,7 +2128,9 @@ func _process(delta: float) -> void:
 func add_satiety_points(delta: int) -> void:
 	# Adds satiety points toward the current tier target.
 	# Ignored when satiety is inactive (tier full or all complete).
-	# Clamped to the current tier target so overshoot is impossible.
+	# Clamped to the current tier target so overshoot is impossible. Positive
+	# gains also restart the burn timer, giving each feed a full interval before
+	# the next point can burn away.
 	if delta == 0:
 		return
 	if not satiety_active:
@@ -2139,6 +2142,7 @@ func add_satiety_points(delta: int) -> void:
 	if satiety_points != old:
 		if satiety_points > old:
 			_has_ever_gained_satiety = true
+			_satiety_burn_accum = 0.0
 		satiety_changed.emit(satiety_points, satiety_points - old)
 
 	# Check whether the tier target was just reached.
