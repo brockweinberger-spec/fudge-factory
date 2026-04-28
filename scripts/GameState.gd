@@ -677,12 +677,12 @@ const RESOURCE_KEYS_FOR_CHART: Array[String] = [
 # Rewards are cumulative -- earlier tier rewards stay permanently applied.
 # To rebalance: change the numbers below; no other code changes needed.
 const SATIETY_TIERS: Array[Dictionary] = [
-	{ "target": 555,  "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "1: +1 CC wallet (TEST)" },
-	{ "target": 10, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "2: +1 CC wallet (TEST)" },
-	{ "target": 15, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "3: +1 CC wallet (TEST)" },
-	{ "target": 20, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "4: +1 CC wallet (TEST)" },
-	{ "target": 25, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "5: +1 CC wallet (TEST)" },
-	{ "target": 30, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "6: +1 CC wallet (TEST)" },
+	{ "target": 10,  "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "1: +1 CC wallet (TEST)" },
+	{ "target": 200, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "2: +1 CC wallet (TEST)" },
+	{ "target": 2500, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "3: +1 CC wallet (TEST)" },
+	{ "target": 20000, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "4: +1 CC wallet (TEST)" },
+	{ "target": 100000, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "5: +1 CC wallet (TEST)" },
+	{ "target": 500000, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "6: +1 CC wallet (TEST)" },
 ]
 
 # --- Resource runtime modifiers ---
