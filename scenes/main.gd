@@ -73,6 +73,8 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var feeding_guides = %FeedingGuides
 @onready var active_container: ContainerController = %ActiveContainer as ContainerController
 
+@onready var phone_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder")
+@onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
 @onready var resources_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder")
 @onready var resources_chart: Control = %ResourcesChart
 @onready var resources_list: VBoxContainer = resources_chart.get_node("ResourcesMargin/ResourcesVBox/List") as VBoxContainer
@@ -164,6 +166,9 @@ const PATHOGEN_BAR_FILL_COLOR: Color = Color(0.48, 0.20, 0.72, 1.0)
 const PATHOGEN_BAR_TEXT_COLOR: Color = Color(1, 1, 1, 1)
 const PATHOGEN_BAR_SIDE_PADDING: float = 2.0
 const PATHOGEN_BAR_VERTICAL_PADDING: float = 2.0
+const METERS_STACK_PHONE_VISIBLE_LEFT: float = 380.0
+const METERS_STACK_LEFT_GUTTER: float = 0.0
+const METERS_STACK_RIGHT_EDGE: float = 668.0
 # Satiety bar visual constants -- mirrors the pathogen bar shell.
 # Fill color is green while a tier is filling, and switches to gold when
 # the bar is either full-and-claimable or all tiers are complete.
@@ -374,6 +379,7 @@ func _ready() -> void:
 	_sync_container_held_count()
 	_ensure_standard_increase_pulse(cash_label)
 	_ensure_standard_increase_pulse(satiety_label)
+	_setup_top_left_meter_layout()
 	
 	# Dev-only test button:
 	# - In debug builds, keep it visible for future dev utilities.
@@ -452,6 +458,30 @@ func _play_standard_increase_pulse(target_control: Control) -> void:
 	if helper == null:
 		return
 	helper.play()
+
+func _setup_top_left_meter_layout() -> void:
+	# Keeps the meter stack paired with the phone placeholder: when the phone is
+	# hidden, the bars expand into that fixed slot without changing their right edge.
+	if phone_placeholder == null or not is_instance_valid(phone_placeholder):
+		return
+	if not phone_placeholder.visibility_changed.is_connected(_sync_top_left_meter_layout):
+		phone_placeholder.visibility_changed.connect(_sync_top_left_meter_layout)
+	_sync_top_left_meter_layout()
+
+func _sync_top_left_meter_layout() -> void:
+	if phone_placeholder == null or not is_instance_valid(phone_placeholder):
+		return
+	if meters_stack == null or not is_instance_valid(meters_stack):
+		return
+
+	var left_edge := METERS_STACK_PHONE_VISIBLE_LEFT
+	if not phone_placeholder.visible:
+		left_edge = METERS_STACK_LEFT_GUTTER
+
+	meters_stack.offset_left = left_edge
+	meters_stack.offset_right = METERS_STACK_RIGHT_EDGE
+	_layout_pathogen_bar()
+	_layout_satiety_bar()
 
 func _set_ui_unlock_visible(target_control: Control, should_be_visible: bool) -> void:
 	# Centralizes the null/instance checks for unlock-gated HUD pieces so the
