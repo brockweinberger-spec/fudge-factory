@@ -90,7 +90,7 @@ func refresh_static_ui() -> void:
 
 	# Name and amount are intentionally split across two lines now:
 	# - line 1: resource name
-	# - line 2: current amount
+	# - line 2: current amount / wallet cap
 	#
 	# This keeps each resource row compact enough for the chart to fit more
 	# unlocked resources without growing downward as quickly.

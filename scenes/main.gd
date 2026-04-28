@@ -1617,7 +1617,7 @@ func _refresh_resource_row(
 		_start_ui_jiggle(sell_button, "first_sell_click")
 
 	var amount := GameState.get_resource_amount(resource_key)
-	amount_label.text = str(amount)
+	amount_label.text = _format_resource_wallet_amount_text(resource_key, amount)
 	sell_button.disabled = (amount <= 0)
 	feed_button.disabled = (amount <= 0)
 	# --- Satiety gate (UI layer) ---
@@ -1655,6 +1655,12 @@ func _refresh_resource_row(
 	_syncing_resource_auto = true
 	_sync_resource_auto_buttons(resource_key, auto_sell_button, auto_feed_button)
 	_syncing_resource_auto = false
+
+func _format_resource_wallet_amount_text(resource_key: String, amount: int) -> String:
+	# Shows both held amount and wallet cap so the compact row still tells
+	# players how much pickup room remains.
+	var wallet_capacity := GameState.get_resource_wallet_capacity(resource_key)
+	return "%d / %d" % [maxi(0, amount), wallet_capacity]
 	
 func _refresh_all_registered_resource_rows() -> void:
 	# Refreshes every currently registered row. This becomes more useful as the
