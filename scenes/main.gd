@@ -422,6 +422,8 @@ func _ready() -> void:
 	GameState.satiety_tier_state_changed.connect(_on_satiety_tier_state_changed)
 	GameState.minion_rat_cap_changed.connect(_on_minion_rat_cap_changed)
 	GameState.minion_rat_population_config_changed.connect(_on_minion_rat_population_config_changed)
+	GameState.chum_type_unlocked.connect(_on_chum_type_unlocked)
+	GameState.active_chum_type_changed.connect(_on_active_chum_type_changed)
 
 	_refresh_all_registered_resource_rows()
 	_refresh_currency_and_satiety_ui()
@@ -506,6 +508,10 @@ func _sync_unlock_gated_ui_visibility() -> void:
 	_set_ui_unlock_visible(resources_placeholder, GameState.has_any_unlocked_resource())
 	_set_ui_unlock_visible(pathogen_bar_root, has_pathogen)
 	_set_ui_unlock_visible(satiety_bar_root, has_satiety)
+	if GameState.has_any_unlocked_non_none_chum_type():
+		_reveal_chum_button()
+	else:
+		_set_ui_unlock_visible(chum_button, false)
 
 	# First-reveal breadcrumb jiggles. Each flag is latched on first fire so
 	# the reveal animation only plays the first time its element becomes
@@ -823,9 +829,7 @@ func _refresh_chum_button() -> void:
 	if chum_button == null or not is_instance_valid(chum_button):
 		return
 
-	# Placeholder UI hook for future chum behavior.
-	# Formerly used for the now-obsolete global/shared minion-rat mode.
-	chum_button.text = "CHUM"
+	chum_button.text = "Chum: %s" % GameState.get_active_chum_type_display_name()
 
 func _reveal_chum_button() -> void:
 	# Centralizes the Chum unlock reveal so debug triggers and the future upgrade
@@ -841,10 +845,18 @@ func _reveal_chum_button() -> void:
 		_start_ui_jiggle(chum_button, "chum_click")
 
 func _on_chum_button_pressed() -> void:
-	# Clicking the button clears the Chum reveal breadcrumb; actual chum behavior
-	# will be added when the unlock's gameplay effect is implemented.
+	# Clicking clears the Chum reveal breadcrumb and advances to the next
+	# unlocked chum table in GameState's authored cycle order.
 	_stop_ui_jiggle(chum_button, "chum_click")
-	pass
+	GameState.cycle_active_chum_type()
+	_refresh_chum_button()
+
+func _on_chum_type_unlocked(_chum_type_id: String) -> void:
+	_refresh_chum_button()
+	_sync_unlock_gated_ui_visibility()
+
+func _on_active_chum_type_changed(_new_chum_type_id: String, _old_chum_type_id: String) -> void:
+	_refresh_chum_button()
 
 func _deferred_initial_minion_rat_population_sync() -> void:
 	# Startup sync must wait until after _ready() has finished and Control
@@ -1222,7 +1234,7 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 func _on_test_button_pressed() -> void:
 	# Dev-only test button:
 	# Current behavior:
-	# - first click reveals the hidden chum button
+	# - first click unlocks all chum types and reveals the hidden chum button
 	# - later clicks grant a large sample of every resource
 	#
 	# Previous behavior intentionally kept here, commented out for later reuse:
@@ -1233,7 +1245,10 @@ func _on_test_button_pressed() -> void:
 	# _dev_set_all_resource_wallet_caps(10000)
 	# _dev_advance_minion_rat_test_population()
 	# GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
-	if chum_button != null and is_instance_valid(chum_button) and not chum_button.visible:
+	if not GameState.are_all_chum_types_unlocked():
+		GameState.unlock_all_chum_types()
+		GameState.set_active_chum_type_id(GameState.CHUM_TYPE_NONE)
+		_refresh_chum_button()
 		_reveal_chum_button()
 		return
 

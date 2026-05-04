@@ -140,6 +140,65 @@ const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
 	"cat",
 	"skunk",
 ]
+const CHUM_TYPE_NONE: String = "none"
+const CHUM_TYPE_SQUIRREL: String = "squirrel"
+const CHUM_TYPE_MUTT: String = "mutt"
+const CHUM_TYPE_CAT: String = "cat"
+const CHUM_TYPE_SKUNK: String = "skunk"
+const CHUM_TYPE_BALANCED: String = "balanced"
+const CHUM_TYPE_IDS: Array[String] = [
+	CHUM_TYPE_NONE,
+	CHUM_TYPE_SQUIRREL,
+	CHUM_TYPE_MUTT,
+	CHUM_TYPE_CAT,
+	CHUM_TYPE_SKUNK,
+	CHUM_TYPE_BALANCED,
+]
+const CHUM_TYPE_DISPLAY_NAMES := {
+	CHUM_TYPE_NONE: "None",
+	CHUM_TYPE_SQUIRREL: "Squirrel",
+	CHUM_TYPE_MUTT: "Mutt",
+	CHUM_TYPE_CAT: "Cat",
+	CHUM_TYPE_SKUNK: "Skunk",
+	CHUM_TYPE_BALANCED: "Balanced",
+}
+const CHUM_SPAWN_WEIGHT_TABLES := {
+	CHUM_TYPE_SQUIRREL: {
+		"trash_panda": 25,
+		"squirrel": 50,
+		"mutt": 10,
+		"cat": 10,
+		"skunk": 5,
+	},
+	CHUM_TYPE_MUTT: {
+		"trash_panda": 35,
+		"squirrel": 25,
+		"mutt": 25,
+		"cat": 10,
+		"skunk": 5,
+	},
+	CHUM_TYPE_CAT: {
+		"trash_panda": 35,
+		"squirrel": 25,
+		"mutt": 10,
+		"cat": 25,
+		"skunk": 5,
+	},
+	CHUM_TYPE_SKUNK: {
+		"trash_panda": 40,
+		"squirrel": 25,
+		"mutt": 10,
+		"cat": 10,
+		"skunk": 15,
+	},
+	CHUM_TYPE_BALANCED: {
+		"trash_panda": 25,
+		"squirrel": 25,
+		"mutt": 20,
+		"cat": 20,
+		"skunk": 10,
+	},
+}
 
 var knocks_per_fudge: int = 3
 var knock_bar_fill_speed: float = 0.05
@@ -233,6 +292,14 @@ var trad_animal_spawn_max_seconds: float = 1.0
 var trad_animal_center_wander_chance: float = 0.08
 var trad_animal_center_waypoints_min: int = 2
 var trad_animal_center_waypoints_max: int = 5
+# Chum controls future trad-animal spawn-species weights. None is always
+# unlocked and preserves the normal per-species spawn_weight knobs.
+var active_chum_type_id: String = CHUM_TYPE_NONE
+var squirrel_chum_unlocked: bool = false
+var mutt_chum_unlocked: bool = false
+var cat_chum_unlocked: bool = false
+var skunk_chum_unlocked: bool = false
+var balanced_chum_unlocked: bool = false
 # Master trad-variant overrides. These force future trad spawns to use the
 # chosen subtype for every species, regardless of the per-species bools below.
 # Mega wins over super if both are enabled at once.
@@ -609,6 +676,8 @@ signal upgrade_rank_changed(node_id: String, new_rank: int, old_rank: int)
 signal first_unlocked_upgrade_changed(node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
+signal chum_type_unlocked(chum_type_id: String)
+signal active_chum_type_changed(new_chum_type_id: String, old_chum_type_id: String)
 
 enum AutoMode { NONE, FEED, SELL }
 
@@ -847,6 +916,149 @@ func get_resource_feed_value(resource_key: String) -> int:
 	# Effective feed value after runtime modifiers.
 	return maxi(0, get_resource_base_feed_value(resource_key) + int(_resource_feed_bonus.get(resource_key, 0)))
 
+func normalize_chum_type_id(chum_type_id: String) -> String:
+	match String(chum_type_id).strip_edges().to_lower():
+		CHUM_TYPE_NONE, CHUM_TYPE_SQUIRREL, CHUM_TYPE_MUTT, CHUM_TYPE_CAT, CHUM_TYPE_SKUNK, CHUM_TYPE_BALANCED:
+			return String(chum_type_id).strip_edges().to_lower()
+		_:
+			return ""
+
+func _get_chum_unlock_property_name(chum_type_id: String) -> String:
+	match normalize_chum_type_id(chum_type_id):
+		CHUM_TYPE_SQUIRREL:
+			return "squirrel_chum_unlocked"
+		CHUM_TYPE_MUTT:
+			return "mutt_chum_unlocked"
+		CHUM_TYPE_CAT:
+			return "cat_chum_unlocked"
+		CHUM_TYPE_SKUNK:
+			return "skunk_chum_unlocked"
+		CHUM_TYPE_BALANCED:
+			return "balanced_chum_unlocked"
+		_:
+			return ""
+
+func get_chum_type_display_name(chum_type_id: String) -> String:
+	var clean_chum: String = normalize_chum_type_id(chum_type_id)
+	if clean_chum == "":
+		return ""
+	return String(CHUM_TYPE_DISPLAY_NAMES.get(clean_chum, clean_chum.capitalize()))
+
+func get_active_chum_type_id() -> String:
+	var clean_chum: String = normalize_chum_type_id(active_chum_type_id)
+	if clean_chum == "":
+		return CHUM_TYPE_NONE
+	return clean_chum
+
+func get_active_chum_type_display_name() -> String:
+	return get_chum_type_display_name(get_active_chum_type_id())
+
+func is_chum_type_unlocked(chum_type_id: String) -> bool:
+	var clean_chum: String = normalize_chum_type_id(chum_type_id)
+	if clean_chum == CHUM_TYPE_NONE:
+		return true
+	var property_name: String = _get_chum_unlock_property_name(clean_chum)
+	if property_name == "":
+		return false
+	return bool(get(property_name))
+
+func has_any_unlocked_non_none_chum_type() -> bool:
+	for chum_type_id in CHUM_TYPE_IDS:
+		if chum_type_id == CHUM_TYPE_NONE:
+			continue
+		if is_chum_type_unlocked(chum_type_id):
+			return true
+	return false
+
+func are_all_chum_types_unlocked() -> bool:
+	for chum_type_id in CHUM_TYPE_IDS:
+		if not is_chum_type_unlocked(chum_type_id):
+			return false
+	return true
+
+func get_unlocked_chum_type_ids() -> Array[String]:
+	# Preserves the authored cycling order while filtering out locked chum.
+	var out: Array[String] = []
+	for chum_type_id in CHUM_TYPE_IDS:
+		if is_chum_type_unlocked(chum_type_id):
+			out.append(chum_type_id)
+	if out.is_empty():
+		out.append(CHUM_TYPE_NONE)
+	return out
+
+func set_chum_type_unlocked(chum_type_id: String, unlocked: bool) -> bool:
+	# Future upgrade nodes can call this to unlock chum while keeping the UI
+	# reveal, cycle order, and fallback-to-None rules centralized.
+	var clean_chum: String = normalize_chum_type_id(chum_type_id)
+	if clean_chum == "" or clean_chum == CHUM_TYPE_NONE:
+		return false
+
+	var property_name: String = _get_chum_unlock_property_name(clean_chum)
+	if property_name == "":
+		return false
+
+	var new_unlocked := bool(unlocked)
+	if bool(get(property_name)) == new_unlocked:
+		return false
+
+	set(property_name, new_unlocked)
+	if new_unlocked:
+		chum_type_unlocked.emit(clean_chum)
+	elif get_active_chum_type_id() == clean_chum:
+		set_active_chum_type_id(CHUM_TYPE_NONE)
+	return true
+
+func unlock_chum_type(chum_type_id: String) -> bool:
+	return set_chum_type_unlocked(chum_type_id, true)
+
+func unlock_all_chum_types() -> void:
+	# Debug and future bulk-unlock helper; None is always unlocked by definition.
+	for chum_type_id in CHUM_TYPE_IDS:
+		if chum_type_id == CHUM_TYPE_NONE:
+			continue
+		unlock_chum_type(chum_type_id)
+
+func set_active_chum_type_id(chum_type_id: String) -> bool:
+	var clean_chum: String = normalize_chum_type_id(chum_type_id)
+	if clean_chum == "" or not is_chum_type_unlocked(clean_chum):
+		return false
+
+	var old_chum: String = get_active_chum_type_id()
+	if old_chum == clean_chum:
+		return false
+
+	active_chum_type_id = clean_chum
+	active_chum_type_changed.emit(clean_chum, old_chum)
+	return true
+
+func cycle_active_chum_type() -> String:
+	var unlocked_chum_types: Array[String] = get_unlocked_chum_type_ids()
+	var current_chum: String = get_active_chum_type_id()
+	var current_index: int = unlocked_chum_types.find(current_chum)
+	if current_index < 0:
+		current_index = 0
+
+	var next_index: int = (current_index + 1) % unlocked_chum_types.size()
+	var next_chum: String = unlocked_chum_types[next_index]
+	set_active_chum_type_id(next_chum)
+	return get_active_chum_type_id()
+
+func get_active_chum_spawn_weight_for_species(species_id: String) -> int:
+	# Returns -1 when None is active so callers can preserve normal spawn_weight
+	# tuning. Non-None chum tables are fixed weights for future trad spawns.
+	var active_chum: String = get_active_chum_type_id()
+	if active_chum == CHUM_TYPE_NONE:
+		return -1
+
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return -1
+
+	var table: Dictionary = CHUM_SPAWN_WEIGHT_TABLES.get(active_chum, {})
+	if table.is_empty() or not table.has(clean_species):
+		return -1
+	return maxi(0, int(table.get(clean_species, 0)))
+
 func get_resource_sell_optimal_benchmark_cents() -> int:
 	# Authored sell benchmark used by the resource tooltip recommendation logic.
 	return maxi(0, resource_sell_optimal_benchmark_cents)
@@ -908,10 +1120,14 @@ func _is_universal_trad_animal_variant_override_enabled(variant_id: String, stat
 
 func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
 	# Returns the live spawn weight for a species after its currently active
-	# variant and any universal super/mega override have been applied.
+	# chum override, variant, and any universal super/mega override have been applied.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return 0
+
+	var chum_weight: int = get_active_chum_spawn_weight_for_species(clean_species)
+	if chum_weight >= 0:
+		return chum_weight
 
 	var active_variant: String = get_active_trad_animal_variant_for_species(clean_species)
 	if _is_universal_trad_animal_variant_override_enabled(active_variant, "spawn_weight"):
