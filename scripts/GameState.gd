@@ -31,7 +31,7 @@ var container_defs: Array[Dictionary] = [
 		"id": "small_trough",
 		"name": "small trough",
 		"size_px": Vector2(420, 126), # fixed size
-		"capacity": 15,
+		"capacity": 25,
 		"appeal": 1,
 		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
 	},
@@ -141,16 +141,16 @@ const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
 	"skunk",
 ]
 
-var knocks_per_fudge: int = 1
+var knocks_per_fudge: int = 3
 var knock_bar_fill_speed: float = 0.05
-var fudge_production_time: float = 1.0
+var fudge_production_time: float = 3.0
 var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
 # Special-fudge spawn pool knobs.
 # These are authored as top-level percentages, but roll_produced_fudge_type_id()
 # applies them sequentially: Mega claims from 100% first, Super claims from the
 # remaining chance, and Regular inherits whatever is left.
-var super_fudge_enabled: bool = true
+var super_fudge_enabled: bool = false
 var mega_fudge_enabled: bool = false
 var super_fudge_spawn_chance_percent: float = 25.0
 var mega_fudge_spawn_chance_percent: float = 35.0
@@ -205,14 +205,14 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 6
+var minion_rat_fa_cap: int = 4
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
 # - MRKs fill first up to their cap
 # - MRMs fill next up to their cap
 # - standard minion rats fill any remaining space
-var minion_rat_mutant_enabled: bool = true
+var minion_rat_mutant_enabled: bool = false
 var minion_rat_mutant_cap: int = 8
 var minion_rat_mutant_move_speed_px_per_second: float = 220.0
 var minion_rat_mutant_eat_time_seconds: float = 2.0
@@ -223,7 +223,7 @@ var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 30
+var trad_animal_fa_cap: int = 15
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
