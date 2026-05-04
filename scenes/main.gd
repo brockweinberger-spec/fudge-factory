@@ -116,6 +116,7 @@ var _resource_tooltip_target_kind: String = ""
 var _has_jiggled_pathogen_reveal: bool = false
 var _has_jiggled_satiety_reveal: bool = false
 var _has_jiggled_upgrades_reveal: bool = false
+var _has_jiggled_chum_reveal: bool = false
 var _has_jiggled_first_sell_button: bool = false
 var _first_sell_jiggle_button: Control = null
 var _first_sell_jiggle_resource_key: String = ""
@@ -566,6 +567,7 @@ func _wire_modal_overlay_ui() -> void:
 		if not chum_button.pressed.is_connected(_on_chum_button_pressed):
 			chum_button.pressed.connect(_on_chum_button_pressed)
 		_ensure_standard_hover_bounce(chum_button)
+		_ensure_standard_jiggle(chum_button)
 		_refresh_chum_button()
 	else:
 		push_warning("Chum button is missing; chum UI button was not wired.")
@@ -825,9 +827,23 @@ func _refresh_chum_button() -> void:
 	# Formerly used for the now-obsolete global/shared minion-rat mode.
 	chum_button.text = "CHUM"
 
+func _reveal_chum_button() -> void:
+	# Centralizes the Chum unlock reveal so debug triggers and the future upgrade
+	# node both get the same one-shot breadcrumb jiggle behavior.
+	if chum_button == null or not is_instance_valid(chum_button):
+		return
+
+	var was_visible := chum_button.visible
+	chum_button.visible = true
+
+	if not was_visible and not _has_jiggled_chum_reveal:
+		_has_jiggled_chum_reveal = true
+		_start_ui_jiggle(chum_button, "chum_click")
+
 func _on_chum_button_pressed() -> void:
-	# Reserved for future chum behavior.
-	# Intentionally no-op for now..
+	# Clicking the button clears the Chum reveal breadcrumb; actual chum behavior
+	# will be added when the unlock's gameplay effect is implemented.
+	_stop_ui_jiggle(chum_button, "chum_click")
 	pass
 
 func _deferred_initial_minion_rat_population_sync() -> void:
@@ -1218,7 +1234,7 @@ func _on_test_button_pressed() -> void:
 	# _dev_advance_minion_rat_test_population()
 	# GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
 	if chum_button != null and is_instance_valid(chum_button) and not chum_button.visible:
-		chum_button.visible = true
+		_reveal_chum_button()
 		return
 
 	_dev_grant_all_resources(100)
