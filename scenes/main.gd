@@ -104,6 +104,7 @@ var _satiety_fill_tween: Tween = null
 # mouse enter, repositioned on mouse motion, destroyed on mouse exit. Kept
 # null while hidden so visibility checks are simple `!= null` tests.
 var _satiety_tooltip_popup: Control = null
+var _chum_tooltip_popup: Control = null
 var _resource_tooltip_popup: Control = null
 var _resource_tooltip_resource_key: String = ""
 var _resource_tooltip_target_kind: String = ""
@@ -511,6 +512,7 @@ func _sync_unlock_gated_ui_visibility() -> void:
 	if GameState.has_any_unlocked_non_none_chum_type():
 		_reveal_chum_button()
 	else:
+		_hide_chum_tooltip()
 		_set_ui_unlock_visible(chum_button, false)
 
 	# First-reveal breadcrumb jiggles. Each flag is latched on first fire so
@@ -572,6 +574,12 @@ func _wire_modal_overlay_ui() -> void:
 	if chum_button != null and is_instance_valid(chum_button):
 		if not chum_button.pressed.is_connected(_on_chum_button_pressed):
 			chum_button.pressed.connect(_on_chum_button_pressed)
+		if not chum_button.gui_input.is_connected(_on_chum_button_gui_input):
+			chum_button.gui_input.connect(_on_chum_button_gui_input)
+		if not chum_button.mouse_entered.is_connected(_on_chum_button_mouse_entered):
+			chum_button.mouse_entered.connect(_on_chum_button_mouse_entered)
+		if not chum_button.mouse_exited.is_connected(_on_chum_button_mouse_exited):
+			chum_button.mouse_exited.connect(_on_chum_button_mouse_exited)
 		_ensure_standard_hover_bounce(chum_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
 		_ensure_standard_jiggle(chum_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
 		_refresh_chum_button()
@@ -779,6 +787,7 @@ func _set_upgrades_overlay_open(is_open: bool) -> void:
 		_hide_modal_overlay(upgrades_overlay)
 	_hide_pathogen_tooltip()
 	_hide_satiety_tooltip()
+	_hide_chum_tooltip()
 	_hide_resource_tooltip()
 
 func _set_options_overlay_open(is_open: bool) -> void:
@@ -793,6 +802,7 @@ func _set_options_overlay_open(is_open: bool) -> void:
 		_hide_modal_overlay(options_overlay)
 	_hide_pathogen_tooltip()
 	_hide_satiety_tooltip()
+	_hide_chum_tooltip()
 	_hide_resource_tooltip()
 
 	if options_overlay_backdrop != null and is_instance_valid(options_overlay_backdrop):
@@ -851,12 +861,24 @@ func _on_chum_button_pressed() -> void:
 	GameState.cycle_active_chum_type()
 	_refresh_chum_button()
 
+func _on_chum_button_gui_input(event: InputEvent) -> void:
+	# Mouse motion keeps the Chum spawn-table tooltip pinned beside the cursor.
+	if event is InputEventMouseMotion:
+		_update_chum_tooltip_position()
+
+func _on_chum_button_mouse_entered() -> void:
+	_show_chum_tooltip()
+
+func _on_chum_button_mouse_exited() -> void:
+	_hide_chum_tooltip()
+
 func _on_chum_type_unlocked(_chum_type_id: String) -> void:
 	_refresh_chum_button()
 	_sync_unlock_gated_ui_visibility()
 
 func _on_active_chum_type_changed(_new_chum_type_id: String, _old_chum_type_id: String) -> void:
 	_refresh_chum_button()
+	_refresh_chum_tooltip_if_visible()
 
 func _deferred_initial_minion_rat_population_sync() -> void:
 	# Startup sync must wait until after _ready() has finished and Control
@@ -2191,8 +2213,8 @@ func _make_floating_tooltip_root(min_width: float) -> VBoxContainer:
 	return root
 
 func _make_standard_tooltip_margin_panel(root: Control) -> MarginContainer:
-	# Shared tooltip panel wrapper so satiety and resource tooltips use the same
-	# dark surface, border, and inner padding.
+	# Shared tooltip panel wrapper so gameplay tooltips use the same dark
+	# surface, border, and inner padding.
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2327,10 +2349,12 @@ func _update_satiety_tooltip_position() -> void:
 	_update_tooltip_popup_position(_satiety_tooltip_popup)
 
 func _build_satiety_tooltip_popup(reward_text: String) -> Control:
+	return _build_titled_fixed_width_tooltip_popup("REWARD", reward_text)
+
+func _build_titled_fixed_width_tooltip_popup(title_text: String, body_text: String) -> Control:
 	# Constructs the floating tooltip node tree: a single panel containing a
-	# REWARD title, a 1px horizontal rule, and the reward body text. The root
-	# is shared with other gameplay tooltips; this builder only defines the
-	# satiety-specific content stack.
+	# title, a 1px horizontal rule, and fixed-width body text. Satiety and Chum
+	# use this shared chrome so their tooltips stay visually consistent.
 	var root := _make_floating_tooltip_root(BAR_TOOLTIP_FIXED_WIDTH)
 	var margin := _make_standard_tooltip_margin_panel(root)
 
@@ -2342,7 +2366,7 @@ func _build_satiety_tooltip_popup(reward_text: String) -> Control:
 
 	var title := Label.new()
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	title.text = "REWARD"
+	title.text = title_text
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override("font_size", 14)
@@ -2356,9 +2380,70 @@ func _build_satiety_tooltip_popup(reward_text: String) -> Control:
 	underline.color = UpgradeTreeNodeWidget.TOOLTIP_BODY_COLOR
 	vbox.add_child(underline)
 
-	vbox.add_child(_make_fixed_width_tooltip_body_label(reward_text))
+	vbox.add_child(_make_fixed_width_tooltip_body_label(body_text))
 
 	return root
+
+func _show_chum_tooltip() -> void:
+	# Builds the current spawn-table tooltip from live effective spawn weights
+	# so it doubles as a debug view for whatever table is actually active.
+	if chum_button == null or not is_instance_valid(chum_button) or not chum_button.visible:
+		return
+	var body_text: String = _build_chum_spawn_table_tooltip_text()
+	if body_text.strip_edges() == "":
+		return
+	if _chum_tooltip_popup != null and is_instance_valid(_chum_tooltip_popup):
+		_chum_tooltip_popup.queue_free()
+	_chum_tooltip_popup = _build_titled_fixed_width_tooltip_popup("Spawn Table", body_text)
+	_get_tooltip_host().add_child(_chum_tooltip_popup)
+	_update_chum_tooltip_position()
+
+func _hide_chum_tooltip() -> void:
+	if _chum_tooltip_popup != null and is_instance_valid(_chum_tooltip_popup):
+		_chum_tooltip_popup.queue_free()
+	_chum_tooltip_popup = null
+
+func _refresh_chum_tooltip_if_visible() -> void:
+	if _chum_tooltip_popup == null or not is_instance_valid(_chum_tooltip_popup):
+		return
+	_hide_chum_tooltip()
+	_show_chum_tooltip()
+
+func _update_chum_tooltip_position() -> void:
+	_update_tooltip_popup_position(_chum_tooltip_popup)
+
+func _build_chum_spawn_table_tooltip_text() -> String:
+	var rows: Array[Dictionary] = [
+		{ "species_id": "trash_panda", "label": "Trash Pandas" },
+		{ "species_id": "squirrel", "label": "Squirrels" },
+		{ "species_id": "mutt", "label": "Mutts" },
+		{ "species_id": "cat", "label": "Cats" },
+		{ "species_id": "skunk", "label": "Skunks" },
+	]
+
+	var total_weight: int = 0
+	for row_any in rows:
+		var row: Dictionary = row_any
+		total_weight += GameState.get_trad_animal_spawn_weight_for_species(String(row.get("species_id", "")))
+
+	var lines: Array[String] = []
+	for row_any in rows:
+		var row: Dictionary = row_any
+		var species_id := String(row.get("species_id", ""))
+		var label := String(row.get("label", species_id))
+		var weight: int = GameState.get_trad_animal_spawn_weight_for_species(species_id)
+		var percent: float = 0.0
+		if total_weight > 0:
+			percent = (float(weight) / float(total_weight)) * 100.0
+		lines.append("%s: %s" % [label, _format_spawn_table_percent(percent)])
+
+	return "\n".join(lines)
+
+func _format_spawn_table_percent(percent: float) -> String:
+	var rounded_percent: int = int(floor(percent + 0.5))
+	if is_equal_approx(percent, float(rounded_percent)):
+		return "%d%s" % [rounded_percent, "%"]
+	return "%.1f%s" % [percent, "%"]
 
 func _update_resource_tooltip_hover() -> void:
 	# Resolves which resource-row hotspot is under the cursor each frame so the
