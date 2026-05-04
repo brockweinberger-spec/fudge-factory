@@ -566,8 +566,8 @@ func _wire_modal_overlay_ui() -> void:
 	if chum_button != null and is_instance_valid(chum_button):
 		if not chum_button.pressed.is_connected(_on_chum_button_pressed):
 			chum_button.pressed.connect(_on_chum_button_pressed)
-		_ensure_standard_hover_bounce(chum_button)
-		_ensure_standard_jiggle(chum_button)
+		_ensure_standard_hover_bounce(chum_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
+		_ensure_standard_jiggle(chum_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
 		_refresh_chum_button()
 	else:
 		push_warning("Chum button is missing; chum UI button was not wired.")

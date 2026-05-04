@@ -331,7 +331,7 @@ alignment = 2
 [node name="ChumButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/ChumRow" unique_id=1345377218]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(72, 54)
+custom_minimum_size = Vector2(288, 54)
 layout_mode = 2
 text = "CHUM"
 
