@@ -1206,22 +1206,22 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 func _on_test_button_pressed() -> void:
 	# Dev-only test button:
 	# Current behavior:
-	# - raises every resource wallet cap to a large dev-testing ceiling
+	# - first click reveals the hidden chum button
+	# - later clicks grant a large sample of every resource
 	#
 	# Previous behavior intentionally kept here, commented out for later reuse:
-	# - grants a large sample of every resource
+	# - raises every resource wallet cap to a large dev-testing ceiling
 	# - advances pathogen to the next authored threshold minimum, or to cap when
 	#   already in the final threshold band
 	# - advances minion-rat population config through FA-cap/subtype unlock steps
-	# _dev_grant_resource(GameState.RES_CHEESE_CRUMBS, 100)
-	# _dev_grant_resource(GameState.RES_NUTS, 100)
-	# _dev_grant_resource(GameState.RES_SHINY_OBJECTS, 100)
-	# _dev_grant_resource(GameState.RES_BONES, 100)
-	# _dev_grant_resource(GameState.RES_CAT_NIP, 100)
-	# _dev_grant_resource(GameState.RES_STINK_GLANDS, 100)
+	# _dev_set_all_resource_wallet_caps(10000)
 	# _dev_advance_minion_rat_test_population()
 	# GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
-	_dev_set_all_resource_wallet_caps(10000)
+	if chum_button != null and is_instance_valid(chum_button) and not chum_button.visible:
+		chum_button.visible = true
+		return
+
+	_dev_grant_all_resources(100)
 
 func _dev_set_all_resource_wallet_caps(target_capacity: int) -> void:
 	# Raises every tracked resource wallet to the same effective cap using the
@@ -1479,18 +1479,24 @@ func _make_resource_row_node_name(resource_key: String) -> String:
 		_:
 			return "%sRow" % resource_key.capitalize()
 			
-func _dev_grant_resource(resource_key: String, amount: int) -> void:
-	# Dev-only helper for granting resources directly into the wallet so chart
-	# rows and generic resource plumbing can be tested without world spawn/setup.
+func _dev_grant_all_resources(amount: int) -> void:
+	# Adds the same debug amount to every charted resource, bypassing wallet caps
+	# so each follow-up test-button click is always a visible +amount bump.
+	for resource_key in GameState.get_resource_keys_for_chart():
+		_dev_add_resource_ignoring_wallet_cap(resource_key, amount)
+
+func _dev_add_resource_ignoring_wallet_cap(resource_key: String, amount: int) -> void:
+	# Dev-only helper for direct resource bumps when testing UI states that need
+	# amounts above the normal wallet capacity.
 	if not DEBUG_READOUT_ENABLED:
 		return
 	if amount <= 0:
 		return
 	if not GameState.RESOURCE_DEFS.has(resource_key):
-		push_warning("Tried to dev-grant unknown resource key: %s" % resource_key)
+		push_warning("Tried to dev-add unknown resource key: %s" % resource_key)
 		return
 
-	GameState.add_resource(resource_key, amount)
+	GameState.set_resource_amount(resource_key, GameState.get_resource_amount(resource_key) + amount)
 
 func _dev_advance_minion_rat_test_population() -> void:
 	# Steps the shared minion-rat population config through a predictable debug
