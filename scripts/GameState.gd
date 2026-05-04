@@ -140,6 +140,8 @@ const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
 	"cat",
 	"skunk",
 ]
+# Chum types are authored in button-cycle order. None is intentionally included
+# in the same list even though it has no unlock knob or override table.
 const CHUM_TYPE_NONE: String = "none"
 const CHUM_TYPE_SQUIRREL: String = "squirrel"
 const CHUM_TYPE_MUTT: String = "mutt"
@@ -162,6 +164,9 @@ const CHUM_TYPE_DISPLAY_NAMES := {
 	CHUM_TYPE_SKUNK: "Skunk",
 	CHUM_TYPE_BALANCED: "Balanced",
 }
+# Non-None Chum types replace the normal trad-animal spawn weights for future
+# passive spawns. Keep each table summing to 100 if you want the authored
+# weights to read directly as percentages in the debug tooltip.
 const CHUM_SPAWN_WEIGHT_TABLES := {
 	CHUM_TYPE_SQUIRREL: {
 		"trash_panda": 25,
@@ -917,6 +922,8 @@ func get_resource_feed_value(resource_key: String) -> int:
 	return maxi(0, get_resource_base_feed_value(resource_key) + int(_resource_feed_bonus.get(resource_key, 0)))
 
 func normalize_chum_type_id(chum_type_id: String) -> String:
+	# Accepts only authored Chum ids so callers can safely handle debug strings,
+	# future upgrade payloads, or save data without branching on every id.
 	match String(chum_type_id).strip_edges().to_lower():
 		CHUM_TYPE_NONE, CHUM_TYPE_SQUIRREL, CHUM_TYPE_MUTT, CHUM_TYPE_CAT, CHUM_TYPE_SKUNK, CHUM_TYPE_BALANCED:
 			return String(chum_type_id).strip_edges().to_lower()
@@ -945,6 +952,8 @@ func get_chum_type_display_name(chum_type_id: String) -> String:
 	return String(CHUM_TYPE_DISPLAY_NAMES.get(clean_chum, clean_chum.capitalize()))
 
 func get_active_chum_type_id() -> String:
+	# Sanitizes active_chum_type_id at read time so bad debug/save values fall
+	# back to None instead of breaking button text or spawn selection.
 	var clean_chum: String = normalize_chum_type_id(active_chum_type_id)
 	if clean_chum == "":
 		return CHUM_TYPE_NONE
@@ -1032,6 +1041,8 @@ func set_active_chum_type_id(chum_type_id: String) -> bool:
 	return true
 
 func cycle_active_chum_type() -> String:
+	# Advances through currently unlocked Chum types in authored order. None
+	# stays in the cycle because it is the player's "normal spawn table" option.
 	var unlocked_chum_types: Array[String] = get_unlocked_chum_type_ids()
 	var current_chum: String = get_active_chum_type_id()
 	var current_index: int = unlocked_chum_types.find(current_chum)

@@ -2413,6 +2413,8 @@ func _update_chum_tooltip_position() -> void:
 	_update_tooltip_popup_position(_chum_tooltip_popup)
 
 func _build_chum_spawn_table_tooltip_text() -> String:
+	# Reads the same live GameState spawn-weight getters that passive spawning
+	# uses, then normalizes them to percentages for the debug tooltip.
 	var rows: Array[Dictionary] = [
 		{ "species_id": "trash_panda", "label": "Trash Pandas" },
 		{ "species_id": "squirrel", "label": "Squirrels" },
