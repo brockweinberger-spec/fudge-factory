@@ -2,6 +2,8 @@ extends Control
 class_name UpgradeTreeView
 
 signal node_pressed(node_id: String)
+signal node_track_requested(node_id: String)
+signal node_hovered(node_id: String)
 
 const UpgradeDefsData = preload("res://scripts/upgrades/upgrade_defs.gd")
 const DEFAULT_NODE_FACE_LOCKED: Color = Color(0.45, 0.45, 0.45, 1.0)
@@ -98,6 +100,10 @@ func refresh_tree() -> void:
 			widget = UpgradeTreeNodeWidget.new()
 			if not widget.node_pressed.is_connected(_on_node_widget_pressed):
 				widget.node_pressed.connect(_on_node_widget_pressed)
+			if not widget.node_track_requested.is_connected(_on_node_widget_track_requested):
+				widget.node_track_requested.connect(_on_node_widget_track_requested)
+			if not widget.node_hovered.is_connected(_on_node_widget_hovered):
+				widget.node_hovered.connect(_on_node_widget_hovered)
 			add_child(widget)
 			_node_widgets_by_id[node_id] = widget
 
@@ -177,7 +183,7 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 	# - locked or prereq-ready => locked-face styling
 	# - unlocked => unlocked-face styling
 	#
-	# Outline color now uses path-state color. Connector lines still use old colors for now.
+	# Outline and connector colors both use the node's current path-state color.
 	var node_def: Dictionary = _registry.get_node(node_id)
 	var title := String(node_def.get("title", node_id))
 	var visual_state: String = _service.get_visual_state(node_id)
@@ -185,6 +191,7 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 	var border_color: Color = _get_node_path_state_color(node_id, visual_state)
 	var player_tooltip_text: String = _build_player_tooltip_text(node_id, node_def)
 	var dev_tooltip_text: String = _build_dev_tooltip_text(node_id, visual_state)
+	var track_prompt_state: String = _get_track_prompt_state(node_id)
 
 	widget.configure(
 		node_id,
@@ -196,8 +203,20 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 		node_hover_fill_ratio,
 		node_hover_overshoot_fill_ratio,
 		player_tooltip_text,
-		dev_tooltip_text
+		dev_tooltip_text,
+		track_prompt_state
 	)
+
+func _get_track_prompt_state(node_id: String) -> String:
+	# Mirrors GameState's single tracked id into tooltip-only presentation state.
+	if not _is_node_trackable(node_id):
+		return UpgradeTreeNodeWidget.TRACK_PROMPT_NONE
+	var tracked_id := GameState.get_tracked_upgrade_id()
+	if tracked_id == node_id:
+		return UpgradeTreeNodeWidget.TRACK_PROMPT_TRACKED
+	if tracked_id == "":
+		return UpgradeTreeNodeWidget.TRACK_PROMPT_AVAILABLE
+	return UpgradeTreeNodeWidget.TRACK_PROMPT_UNAVAILABLE
 
 func _build_player_tooltip_text(node_id: String, node_def: Dictionary) -> String:
 	# Builds the player-facing tooltip body.
@@ -445,7 +464,47 @@ func _color_override_or(value, fallback: Color) -> Color:
 func _has_valid_backend() -> bool:
 	return _registry != null and _service != null and _service.has_registry()
 
+func is_node_trackable(node_id: String) -> bool:
+	return _is_node_trackable(node_id)
+
+func start_tracked_node_jiggle(node_id: String) -> void:
+	var widget := _node_widgets_by_id.get(node_id) as UpgradeTreeNodeWidget
+	if widget == null or not is_instance_valid(widget):
+		return
+	widget.start_tracking_jiggle()
+
+func stop_tracked_node_jiggle(node_id: String) -> void:
+	var widget := _node_widgets_by_id.get(node_id) as UpgradeTreeNodeWidget
+	if widget == null or not is_instance_valid(widget):
+		return
+	widget.stop_tracking_jiggle()
+
+func stop_all_tracked_node_jiggles() -> void:
+	for widget_any in _node_widgets_by_id.values():
+		var widget := widget_any as UpgradeTreeNodeWidget
+		if widget != null and is_instance_valid(widget):
+			widget.stop_tracking_jiggle()
+
+func _is_node_trackable(node_id: String) -> bool:
+	# Tracking is only offered for visible upgrade nodes that can still receive
+	# another rank. Costs and prereqs may be incomplete; tracking is the reminder.
+	if not _has_valid_backend():
+		return false
+	if not _visible_node_ids.has(node_id):
+		return false
+	if not _registry.has_node(node_id):
+		return false
+	return not _service.is_maxed(node_id)
+
 func _on_node_widget_pressed(node_id: String) -> void:
 	# Bubble the click upward. This view does not decide unlock outcomes; Main
 	# forwards the node ID into UpgradeService and then asks the view to refresh.
 	emit_signal("node_pressed", node_id)
+
+func _on_node_widget_track_requested(node_id: String) -> void:
+	if not _is_node_trackable(node_id):
+		return
+	emit_signal("node_track_requested", node_id)
+
+func _on_node_widget_hovered(node_id: String) -> void:
+	emit_signal("node_hovered", node_id)

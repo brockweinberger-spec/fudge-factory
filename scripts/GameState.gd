@@ -679,6 +679,7 @@ signal satiety_tier_state_changed()
 signal pathogen_changed(new_amount: int, delta: int)
 signal upgrade_rank_changed(node_id: String, new_rank: int, old_rank: int)
 signal first_unlocked_upgrade_changed(node_id: String)
+signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
 signal chum_type_unlocked(chum_type_id: String)
@@ -846,6 +847,7 @@ var _has_ever_gained_pathogen: bool = false
 # Ranks are stored per upgrade id so future multi-rank nodes are supported.
 var first_unlocked_upgrade_id: String = ""
 var _upgrade_ranks: Dictionary = {}
+var _tracked_upgrade_id: String = ""
 
 # Dictionaries keyed by resource key strings.
 var _resource_owned: Dictionary = {
@@ -2596,6 +2598,22 @@ func has_any_unlocked_resource() -> bool:
 func get_first_unlocked_upgrade_id() -> String:
 	return first_unlocked_upgrade_id
 
+func get_tracked_upgrade_id() -> String:
+	return _tracked_upgrade_id
+
+func set_tracked_upgrade_id(node_id: String) -> void:
+	# Stores the one player-tracked upgrade id. The upgrade UI decides which
+	# authored nodes are eligible; GameState only owns the shared run-state value.
+	var clean_id := String(node_id).strip_edges()
+	var old_id := _tracked_upgrade_id
+	if old_id == clean_id:
+		return
+	_tracked_upgrade_id = clean_id
+	tracked_upgrade_changed.emit(_tracked_upgrade_id, old_id)
+
+func clear_tracked_upgrade_id() -> void:
+	set_tracked_upgrade_id("")
+
 func get_upgrade_rank(node_id: String) -> int:
 	return maxi(0, int(_upgrade_ranks.get(node_id, 0)))
 
@@ -2636,6 +2654,7 @@ func reset_upgrade_progress() -> void:
 	# Clears all upgrade progress for the current run/save.
 	_upgrade_ranks.clear()
 	first_unlocked_upgrade_id = ""
+	clear_tracked_upgrade_id()
 	clear_upgrade_effect_state()
 
 # Array where index = door_id and value = a per-door runtime state dictionary.

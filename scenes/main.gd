@@ -190,6 +190,8 @@ const RESOURCE_TOOLTIP_TARGET_AUTO_FEED := "auto_feed"
 const RESOURCE_TOOLTIP_MIN_WIDTH: float = 144.0
 const BAR_TOOLTIP_FIXED_WIDTH: float = 360.0
 const BAR_TOOLTIP_BODY_WIDTH: float = BAR_TOOLTIP_FIXED_WIDTH - 20.0
+const TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS: float = 90.0
+const TRACKED_UPGRADE_BUTTON_JIGGLE_STOPPER: String = "tracked_upgrade_button"
 const MINION_RAT_POPULATION_SYNC_INTERVAL_SECONDS: float = 1.0
 
 # Wandering-only pause behavior:
@@ -371,6 +373,11 @@ var _upgrade_registry: RefCounted = null
 var _upgrade_service: RefCounted = null
 var _is_upgrades_overlay_open: bool = false
 var _is_options_overlay_open: bool = false
+var _tracked_upgrade_was_unlockable: bool = false
+var _tracked_upgrade_button_cooldown_remaining: float = 0.0
+var _tracked_upgrade_node_cooldown_remaining: float = 0.0
+var _tracked_upgrade_button_jiggle_active: bool = false
+var _tracked_upgrade_node_jiggle_active: bool = false
 
 func _ready() -> void:
 	_rng.randomize()
@@ -414,6 +421,7 @@ func _ready() -> void:
 	GameState.resource_auto_mode_changed.connect(_on_resource_auto_mode_changed)
 	GameState.resource_wallet_capacity_changed.connect(_on_resource_wallet_capacity_changed)
 	GameState.money_changed.connect(_on_money_changed)
+	GameState.tracked_upgrade_changed.connect(_on_tracked_upgrade_changed)
 	GameState.pathogen_changed.connect(_on_pathogen_changed)
 	# Satiety wiring: satiety_changed fires on every point gained, while
 	# satiety_tier_state_changed fires only at tier boundaries (target reached,
@@ -616,6 +624,10 @@ func _wire_modal_overlay_ui() -> void:
 	if upgrades_tree_content != null and is_instance_valid(upgrades_tree_content):
 		if not upgrades_tree_content.node_pressed.is_connected(_on_upgrade_tree_node_pressed):
 			upgrades_tree_content.node_pressed.connect(_on_upgrade_tree_node_pressed)
+		if not upgrades_tree_content.node_track_requested.is_connected(_on_upgrade_tree_node_track_requested):
+			upgrades_tree_content.node_track_requested.connect(_on_upgrade_tree_node_track_requested)
+		if not upgrades_tree_content.node_hovered.is_connected(_on_upgrade_tree_node_hovered):
+			upgrades_tree_content.node_hovered.connect(_on_upgrade_tree_node_hovered)
 	else:
 		push_warning("Upgrades tree content is missing or does not have upgrade_tree_view.gd attached.")
 
@@ -830,6 +842,7 @@ func _close_options_overlay() -> void:
 func _on_upgrades_button_pressed() -> void:
 	# Clicking the button is the stopper for the upgrades reveal breadcrumb.
 	_stop_ui_jiggle(upgrades_button, "upgrades_click")
+	_start_tracked_upgrade_button_cooldown_if_unlockable()
 	_open_upgrades_overlay()
 
 func _on_options_button_pressed() -> void:
@@ -1289,6 +1302,7 @@ func _process(delta: float) -> void:
 	_handle_knocks_per_fudge_change()
 	_update_door_production(delta)
 	_update_door_decay_wait(delta)
+	_update_tracked_upgrade_jiggle_runtime(delta)
 	_tick_auto_knocker(delta)
 	_tick_minion_rat_population_sync(delta)
 	_update_unattended_wild_rat_fudge_runtime(delta)
@@ -1305,6 +1319,104 @@ func _process(delta: float) -> void:
 	_update_carried_fudge_follow_runtime()
 	if DEBUG_READOUT_ENABLED:
 		_update_readout()
+
+func _update_tracked_upgrade_jiggle_runtime(delta: float) -> void:
+	# Drives the tracked-upgrade reminder state. Affordability changes can start
+	# the breadcrumb immediately, while player dismissals use independent
+	# real-time cooldowns for the HUD button and the tracked tree node.
+	var tracked_id := GameState.get_tracked_upgrade_id()
+	if tracked_id == "":
+		_reset_tracked_upgrade_jiggle_state()
+		return
+	if _upgrade_service == null or not _upgrade_service.has_registry():
+		_reset_tracked_upgrade_jiggle_state()
+		return
+	if _upgrade_service.is_maxed(tracked_id):
+		GameState.clear_tracked_upgrade_id()
+		return
+
+	var is_unlockable: bool = _upgrade_service.can_unlock(tracked_id)
+	if not is_unlockable:
+		_stop_tracked_upgrade_button_jiggle()
+		_stop_tracked_upgrade_node_jiggle(tracked_id)
+		_tracked_upgrade_button_cooldown_remaining = 0.0
+		_tracked_upgrade_node_cooldown_remaining = 0.0
+		_tracked_upgrade_was_unlockable = false
+		return
+
+	if not _tracked_upgrade_was_unlockable:
+		_tracked_upgrade_was_unlockable = true
+		_start_tracked_upgrade_button_jiggle()
+		_start_tracked_upgrade_node_jiggle(tracked_id)
+		return
+
+	_tick_tracked_upgrade_jiggle_cooldowns(delta, tracked_id)
+
+func _tick_tracked_upgrade_jiggle_cooldowns(delta: float, tracked_id: String) -> void:
+	if not _tracked_upgrade_button_jiggle_active:
+		if _tracked_upgrade_button_cooldown_remaining > 0.0:
+			_tracked_upgrade_button_cooldown_remaining = maxf(0.0, _tracked_upgrade_button_cooldown_remaining - delta)
+		if _tracked_upgrade_button_cooldown_remaining <= 0.0:
+			_start_tracked_upgrade_button_jiggle()
+
+	if not _tracked_upgrade_node_jiggle_active:
+		if _tracked_upgrade_node_cooldown_remaining > 0.0:
+			_tracked_upgrade_node_cooldown_remaining = maxf(0.0, _tracked_upgrade_node_cooldown_remaining - delta)
+		if _tracked_upgrade_node_cooldown_remaining <= 0.0:
+			_start_tracked_upgrade_node_jiggle(tracked_id)
+
+func _reset_tracked_upgrade_jiggle_state() -> void:
+	_stop_tracked_upgrade_button_jiggle()
+	_stop_all_tracked_upgrade_node_jiggles()
+	_tracked_upgrade_button_cooldown_remaining = 0.0
+	_tracked_upgrade_node_cooldown_remaining = 0.0
+	_tracked_upgrade_was_unlockable = false
+
+func _start_tracked_upgrade_button_jiggle() -> void:
+	if upgrades_button == null or not is_instance_valid(upgrades_button):
+		return
+	_start_ui_jiggle(upgrades_button, TRACKED_UPGRADE_BUTTON_JIGGLE_STOPPER)
+	_tracked_upgrade_button_jiggle_active = true
+	_tracked_upgrade_button_cooldown_remaining = 0.0
+
+func _stop_tracked_upgrade_button_jiggle() -> void:
+	_stop_ui_jiggle(upgrades_button, TRACKED_UPGRADE_BUTTON_JIGGLE_STOPPER)
+	_tracked_upgrade_button_jiggle_active = false
+
+func _start_tracked_upgrade_node_jiggle(node_id: String) -> void:
+	if upgrades_tree_content == null or not is_instance_valid(upgrades_tree_content):
+		return
+	upgrades_tree_content.start_tracked_node_jiggle(node_id)
+	_tracked_upgrade_node_jiggle_active = true
+	_tracked_upgrade_node_cooldown_remaining = 0.0
+
+func _stop_tracked_upgrade_node_jiggle(node_id: String) -> void:
+	if upgrades_tree_content != null and is_instance_valid(upgrades_tree_content):
+		upgrades_tree_content.stop_tracked_node_jiggle(node_id)
+	_tracked_upgrade_node_jiggle_active = false
+
+func _stop_all_tracked_upgrade_node_jiggles() -> void:
+	if upgrades_tree_content != null and is_instance_valid(upgrades_tree_content):
+		upgrades_tree_content.stop_all_tracked_node_jiggles()
+	_tracked_upgrade_node_jiggle_active = false
+
+func _start_tracked_upgrade_button_cooldown_if_unlockable() -> void:
+	_stop_tracked_upgrade_button_jiggle()
+	if _is_tracked_upgrade_currently_unlockable():
+		_tracked_upgrade_button_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
+
+func _start_tracked_upgrade_node_cooldown_if_unlockable(node_id: String) -> void:
+	_stop_tracked_upgrade_node_jiggle(node_id)
+	if _is_tracked_upgrade_currently_unlockable():
+		_tracked_upgrade_node_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
+
+func _is_tracked_upgrade_currently_unlockable() -> bool:
+	var tracked_id := GameState.get_tracked_upgrade_id()
+	if tracked_id == "":
+		return false
+	if _upgrade_service == null or not _upgrade_service.has_registry():
+		return false
+	return _upgrade_service.can_unlock(tracked_id)
 
 func _tick_minion_rat_population_sync(delta: float) -> void:
 	# Drives a real-time heartbeat for minion population reconciliation so
@@ -1447,7 +1559,10 @@ func _on_upgrade_tree_node_pressed(node_id: String) -> void:
 
 	var result: Dictionary = _upgrade_service.unlock(node_id)
 	if bool(result.get("success", false)):
-		_refresh_upgrade_tree_ui()
+		if GameState.get_tracked_upgrade_id() == node_id:
+			GameState.clear_tracked_upgrade_id()
+		else:
+			_refresh_upgrade_tree_ui()
 		if DEBUG_READOUT_ENABLED:
 			print(
 				"UpgradeTree: unlocked '%s' -> rank=%d"
@@ -1460,6 +1575,41 @@ func _on_upgrade_tree_node_pressed(node_id: String) -> void:
 				"UpgradeTree: unlock failed for '%s' -> reason=%s"
 				% [node_id, String(result.get("reason", "unknown"))]
 			)
+
+func _on_upgrade_tree_node_track_requested(node_id: String) -> void:
+	if upgrades_tree_content == null or not is_instance_valid(upgrades_tree_content):
+		return
+	if not upgrades_tree_content.is_node_trackable(node_id):
+		return
+	if GameState.get_tracked_upgrade_id() == node_id:
+		GameState.clear_tracked_upgrade_id()
+	else:
+		GameState.set_tracked_upgrade_id(node_id)
+
+func _on_upgrade_tree_node_hovered(node_id: String) -> void:
+	if GameState.get_tracked_upgrade_id() != node_id:
+		return
+	_start_tracked_upgrade_node_cooldown_if_unlockable(node_id)
+
+func _on_tracked_upgrade_changed(new_node_id: String, old_node_id: String) -> void:
+	# Tracking is mutually exclusive, so changing the tracked id clears every
+	# active reminder/cooldown before seeding the new node's initial state.
+	if old_node_id != "":
+		_stop_tracked_upgrade_node_jiggle(old_node_id)
+	_stop_tracked_upgrade_button_jiggle()
+	_tracked_upgrade_button_cooldown_remaining = 0.0
+	_tracked_upgrade_node_cooldown_remaining = 0.0
+	_tracked_upgrade_was_unlockable = false
+	_refresh_upgrade_tree_ui()
+
+	if new_node_id == "":
+		return
+
+	var is_unlockable := _is_tracked_upgrade_currently_unlockable()
+	_tracked_upgrade_was_unlockable = is_unlockable
+	if is_unlockable:
+		_tracked_upgrade_button_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
+		_tracked_upgrade_node_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
 	
 # Feeding object activity interface (future animals, moving agents, etc.)
 # - If a node implements `is_feeding_active() -> bool`, we respect it.
@@ -1799,6 +1949,7 @@ func _on_resource_unlocked(resource_key: String) -> void:
 func _on_resource_amount_changed(resource_key: String, _new_amount: int, _delta: int) -> void:
 	_refresh_registered_resource_row(resource_key)
 	_request_minion_rat_overwatch_refresh()
+	_update_tracked_upgrade_jiggle_runtime(0.0)
 	# Positive resource changes normally pulse the row text block.
 	# When auto-sell or auto-feed is active, the resource still truly enters the
 	# wallet first, but it is immediately consumed again in GameState. In that
@@ -1899,6 +2050,7 @@ func _sync_pathogen_label() -> void:
 func _on_money_changed(_new_amount_cents: int, _delta_cents: int) -> void:
 	_refresh_currency_and_satiety_ui()
 	_sync_unlock_gated_ui_visibility()
+	_update_tracked_upgrade_jiggle_runtime(0.0)
 	if _delta_cents > 0:
 		_play_standard_increase_pulse(cash_label)
 

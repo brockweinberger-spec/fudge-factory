@@ -2,6 +2,10 @@ extends Button
 class_name UpgradeTreeNodeWidget
 
 signal node_pressed(node_id: String)
+signal node_track_requested(node_id: String)
+signal node_hovered(node_id: String)
+
+const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 
 const DEFAULT_BORDER_COLOR: Color = Color(1.0, 1.0, 1.0, 0.90)
 const TEXT_COLOR: Color = Color(1.0, 1.0, 1.0, 1.0)
@@ -14,6 +18,13 @@ const TOOLTIP_HEADER_COLOR: Color = Color(0.86, 0.90, 0.98, 1.0)
 const TOOLTIP_BODY_COLOR: Color = Color(0.96, 0.96, 0.96, 1.0)
 const TOOLTIP_X_OFFSET: float = 16.0
 const TOOLTIP_SCREEN_MARGIN: float = 8.0
+const TRACK_PROMPT_NONE: String = "none"
+const TRACK_PROMPT_AVAILABLE: String = "available"
+const TRACK_PROMPT_UNAVAILABLE: String = "unavailable"
+const TRACK_PROMPT_TRACKED: String = "tracked"
+const TRACK_PROMPT_TEXT: String = "Right click to track"
+const TRACK_PROMPT_PURPLE: Color = Color(0.48, 0.20, 0.72, 1.0)
+const TRACK_JIGGLE_STOPPER_KEY: String = "tracked_upgrade_node"
 const HOVER_TWEEN_TO_OVERSHOOT_SECONDS: float = 0.075
 const HOVER_TWEEN_TO_SETTLE_SECONDS: float = 0.090
 const HOVER_Z_INDEX: int = 50
@@ -22,6 +33,7 @@ var _node_id: String = ""
 var _player_title_text: String = ""
 var _player_tooltip_text: String = ""
 var _dev_tooltip_text: String = ""
+var _track_prompt_state: String = TRACK_PROMPT_NONE
 var _tooltip_popup: Control = null
 var _is_hovering: bool = false
 var _hover_tween: Tween = null
@@ -47,6 +59,8 @@ func _ready() -> void:
 		mouse_entered.connect(_on_mouse_entered)
 	if not mouse_exited.is_connected(_on_mouse_exited):
 		mouse_exited.connect(_on_mouse_exited)
+	if not gui_input.is_connected(_on_gui_input):
+		gui_input.connect(_on_gui_input)
 
 func configure(
 	node_id: String,
@@ -58,7 +72,8 @@ func configure(
 	hover_fill_ratio: Vector2,
 	hover_overshoot_fill_ratio: Vector2,
 	player_tooltip_text: String,
-	dev_tooltip_text: String
+	dev_tooltip_text: String,
+	track_prompt_state: String = TRACK_PROMPT_NONE
 ) -> void:
 	_node_id = node_id
 	_player_title_text = title if title != "" else node_id
@@ -68,6 +83,7 @@ func configure(
 	_hover_overshoot_fill_ratio = hover_overshoot_fill_ratio
 	_player_tooltip_text = player_tooltip_text
 	_dev_tooltip_text = dev_tooltip_text
+	_track_prompt_state = track_prompt_state
 
 	# Nodes are now compact grid markers, not text buttons.
 	# Player-facing naming lives in the tooltip instead.
@@ -178,7 +194,8 @@ func _create_tooltip_popup() -> Control:
 			_player_title_text,
 			_player_tooltip_text,
 			TOOLTIP_PLAYER_BG,
-			TOOLTIP_PLAYER_BORDER
+			TOOLTIP_PLAYER_BORDER,
+			_track_prompt_state
 		))
 
 	if _dev_tooltip_text != "":
@@ -192,7 +209,14 @@ func _create_tooltip_popup() -> Control:
 
 	return root
 
-func _make_tooltip_panel(header_text: String, title_text: String, body_text: String, bg_color: Color, border_color: Color) -> PanelContainer:
+func _make_tooltip_panel(
+	header_text: String,
+	title_text: String,
+	body_text: String,
+	bg_color: Color,
+	border_color: Color,
+	track_prompt_state: String = TRACK_PROMPT_NONE
+) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -234,15 +258,88 @@ func _make_tooltip_panel(header_text: String, title_text: String, body_text: Str
 		underline.color = TOOLTIP_BODY_COLOR
 		vbox.add_child(underline)
 
+	_add_tooltip_body_content(vbox, body_text, track_prompt_state)
+
+	return panel
+
+func _add_tooltip_body_content(vbox: VBoxContainer, body_text: String, track_prompt_state: String) -> void:
+	# Player upgrade tooltips reserve the final body row for the tracking cue so
+	# the instructional button sits beside the bottom-most text line.
+	var should_show_track_prompt := track_prompt_state != TRACK_PROMPT_NONE
+	if not should_show_track_prompt:
+		vbox.add_child(_make_tooltip_body_label(body_text))
+		return
+
+	var body_lines: Array[String] = []
+	for line in body_text.split("\n"):
+		body_lines.append(String(line))
+	var final_line := ""
+	if body_lines.size() > 0:
+		final_line = String(body_lines[body_lines.size() - 1])
+		body_lines.remove_at(body_lines.size() - 1)
+
+	var leading_text := "\n".join(body_lines)
+	if leading_text != "":
+		vbox.add_child(_make_tooltip_body_label(leading_text))
+
+	var bottom_row := HBoxContainer.new()
+	bottom_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom_row.add_theme_constant_override("separation", 8)
+	vbox.add_child(bottom_row)
+
+	var final_label := _make_tooltip_body_label(final_line)
+	final_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom_row.add_child(final_label)
+
+	bottom_row.add_child(_make_track_prompt_button(track_prompt_state))
+
+func _make_tooltip_body_label(body_text: String) -> Label:
 	var body := Label.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.text = body_text
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_font_size_override("font_size", 13)
 	body.add_theme_color_override("font_color", TOOLTIP_BODY_COLOR)
-	vbox.add_child(body)
+	return body
 
-	return panel
+func _make_track_prompt_button(track_prompt_state: String) -> Button:
+	var track_button := Button.new()
+	track_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track_button.focus_mode = Control.FOCUS_NONE
+	track_button.text = TRACK_PROMPT_TEXT
+	track_button.disabled = track_prompt_state == TRACK_PROMPT_UNAVAILABLE
+	if track_prompt_state == TRACK_PROMPT_TRACKED:
+		_apply_track_prompt_tracked_style(track_button)
+	return track_button
+
+func _apply_track_prompt_tracked_style(track_button: Button) -> void:
+	# The tracked state needs to stand apart from the regular enabled/disabled
+	# button colors, so it gets a compact purple override.
+	track_button.add_theme_stylebox_override("normal", _make_track_prompt_style(TRACK_PROMPT_PURPLE))
+	track_button.add_theme_stylebox_override("hover", _make_track_prompt_style(TRACK_PROMPT_PURPLE.lightened(0.08)))
+	track_button.add_theme_stylebox_override("pressed", _make_track_prompt_style(TRACK_PROMPT_PURPLE.darkened(0.10)))
+	track_button.add_theme_stylebox_override("focus", _make_track_prompt_style(TRACK_PROMPT_PURPLE))
+	track_button.add_theme_color_override("font_color", TOOLTIP_BODY_COLOR)
+	track_button.add_theme_color_override("font_hover_color", TOOLTIP_BODY_COLOR)
+	track_button.add_theme_color_override("font_pressed_color", TOOLTIP_BODY_COLOR)
+
+func _make_track_prompt_style(fill_color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill_color
+	style.border_color = Color(0.90, 0.80, 1.0, 0.95)
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
+	style.corner_radius_bottom_left = 4
+	style.content_margin_left = 8
+	style.content_margin_top = 3
+	style.content_margin_right = 8
+	style.content_margin_bottom = 3
+	return style
 
 func _make_tooltip_panel_style(bg_color: Color, border_color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -260,6 +357,7 @@ func _make_tooltip_panel_style(bg_color: Color, border_color: Color) -> StyleBox
 
 func _on_mouse_entered() -> void:
 	_is_hovering = true
+	emit_signal("node_hovered", _node_id)
 	_ensure_tooltip_popup()
 	_update_tooltip_popup_position()
 	_play_hover_enter_animation()
@@ -322,12 +420,20 @@ func _update_tooltip_popup_position() -> void:
 func _on_pressed() -> void:
 	emit_signal("node_pressed", _node_id)
 
+func _on_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mouse_event := event as InputEventMouseButton
+		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_RIGHT:
+			emit_signal("node_track_requested", _node_id)
+			accept_event()
+
 func _exit_tree() -> void:
 	_hide_tooltip_popup()
 	_kill_hover_tweens()
 
 func _play_hover_enter_animation() -> void:
 	_kill_hover_tweens()
+	stop_tracking_jiggle()
 
 	z_index = HOVER_Z_INDEX
 	var total_enter_seconds: float = HOVER_TWEEN_TO_OVERSHOOT_SECONDS + HOVER_TWEEN_TO_SETTLE_SECONDS
@@ -378,3 +484,28 @@ func _kill_hover_tweens() -> void:
 	if _rotation_tween != null and is_instance_valid(_rotation_tween):
 		_rotation_tween.kill()
 	_rotation_tween = null
+
+func start_tracking_jiggle() -> void:
+	var helper := _ensure_tracking_jiggle()
+	if helper == null:
+		return
+	helper.start_jiggle(TRACK_JIGGLE_STOPPER_KEY)
+
+func stop_tracking_jiggle() -> void:
+	var helper := get_node_or_null("UIStandardJiggle")
+	if helper == null:
+		return
+	helper.stop_jiggle(TRACK_JIGGLE_STOPPER_KEY)
+
+func _ensure_tracking_jiggle() -> Node:
+	# Upgrade nodes use the small breadcrumb profile because the rendered grid
+	# buttons are compact compared with regular HUD buttons.
+	var helper := get_node_or_null("UIStandardJiggle")
+	if helper == null:
+		helper = UIStandardJiggleData.new()
+		helper.name = "UIStandardJiggle"
+		add_child(helper)
+		helper.apply_to_control(self, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
+	elif helper.has_method("set_tilt_profile"):
+		helper.set_tilt_profile(GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
+	return helper
