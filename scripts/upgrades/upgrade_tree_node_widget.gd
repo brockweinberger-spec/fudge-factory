@@ -174,7 +174,7 @@ func _create_tooltip_popup() -> Control:
 
 	if _player_tooltip_text != "":
 		root.add_child(_make_tooltip_panel(
-			"Upgrade",
+			"",
 			_player_title_text,
 			_player_tooltip_text,
 			TOOLTIP_PLAYER_BG,
@@ -210,12 +210,13 @@ func _make_tooltip_panel(header_text: String, title_text: String, body_text: Str
 	vbox.add_theme_constant_override("separation", 4)
 	margin.add_child(vbox)
 
-	var header := Label.new()
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.text = header_text
-	header.add_theme_font_size_override("font_size", 11)
-	header.add_theme_color_override("font_color", TOOLTIP_HEADER_COLOR)
-	vbox.add_child(header)
+	if header_text.strip_edges() != "":
+		var header := Label.new()
+		header.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		header.text = header_text
+		header.add_theme_font_size_override("font_size", 11)
+		header.add_theme_color_override("font_color", TOOLTIP_HEADER_COLOR)
+		vbox.add_child(header)
 
 	if title_text.strip_edges() != "":
 		var title := Label.new()
