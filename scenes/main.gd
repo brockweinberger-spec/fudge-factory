@@ -1299,10 +1299,12 @@ func _dev_set_all_resource_wallet_caps(target_capacity: int) -> void:
 		GameState.apply_resource_bonus_int(resource_key, "wallet_capacity", needed_bonus, ["test_button"])
 
 func _process(delta: float) -> void:
+	GameState.advance_tracked_upgrade_pulse(delta)
 	_handle_knocks_per_fudge_change()
 	_update_door_production(delta)
 	_update_door_decay_wait(delta)
 	_update_tracked_upgrade_jiggle_runtime(delta)
+	_update_tracked_upgrade_button_visual()
 	_tick_auto_knocker(delta)
 	_tick_minion_rat_population_sync(delta)
 	_update_unattended_wild_rat_fudge_runtime(delta)
@@ -1417,6 +1419,76 @@ func _is_tracked_upgrade_currently_unlockable() -> bool:
 	if _upgrade_service == null or not _upgrade_service.has_registry():
 		return false
 	return _upgrade_service.can_unlock(tracked_id)
+
+func _update_tracked_upgrade_button_visual() -> void:
+	# Mirrors tracked-upgrade reminder color onto the HUD button. Affordable
+	# tracked upgrades pulse text and background in opposite color phases.
+	if upgrades_button == null or not is_instance_valid(upgrades_button):
+		return
+
+	var tracked_id := GameState.get_tracked_upgrade_id()
+	if tracked_id == "" or _upgrade_service == null or not _upgrade_service.has_registry():
+		_clear_tracked_upgrade_button_visual()
+		return
+	if _upgrade_service.is_maxed(tracked_id):
+		_clear_tracked_upgrade_button_visual()
+		return
+
+	if _is_tracked_upgrade_currently_unlockable():
+		var text_color := GameState.get_tracked_upgrade_pulse_color()
+		var bg_color := GameState.get_tracked_upgrade_pulse_color(true)
+		_apply_tracked_upgrade_button_text_color(text_color)
+		_apply_tracked_upgrade_button_background_color(bg_color)
+	else:
+		_apply_tracked_upgrade_button_text_color(GameState.tracked_upgrade_purple_color)
+		_clear_tracked_upgrade_button_background()
+
+func _apply_tracked_upgrade_button_text_color(text_color: Color) -> void:
+	upgrades_button.add_theme_color_override("font_color", text_color)
+	upgrades_button.add_theme_color_override("font_hover_color", text_color.lightened(0.08))
+	upgrades_button.add_theme_color_override("font_pressed_color", text_color.darkened(0.10))
+	upgrades_button.add_theme_color_override("font_focus_color", text_color)
+
+func _apply_tracked_upgrade_button_background_color(bg_color: Color) -> void:
+	var hover_color := bg_color.lightened(0.08)
+	var pressed_color := bg_color.darkened(0.10)
+	upgrades_button.add_theme_stylebox_override("normal", _make_tracked_upgrade_button_style(bg_color))
+	upgrades_button.add_theme_stylebox_override("hover", _make_tracked_upgrade_button_style(hover_color))
+	upgrades_button.add_theme_stylebox_override("pressed", _make_tracked_upgrade_button_style(pressed_color))
+	upgrades_button.add_theme_stylebox_override("focus", _make_tracked_upgrade_button_style(bg_color))
+
+func _make_tracked_upgrade_button_style(bg_color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg_color
+	style.border_color = GameState.tracked_upgrade_pulse_light_color
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.corner_radius_top_left = 4
+	style.corner_radius_top_right = 4
+	style.corner_radius_bottom_right = 4
+	style.corner_radius_bottom_left = 4
+	style.content_margin_left = 8
+	style.content_margin_top = 4
+	style.content_margin_right = 8
+	style.content_margin_bottom = 4
+	return style
+
+func _clear_tracked_upgrade_button_visual() -> void:
+	if upgrades_button == null or not is_instance_valid(upgrades_button):
+		return
+	upgrades_button.remove_theme_color_override("font_color")
+	upgrades_button.remove_theme_color_override("font_hover_color")
+	upgrades_button.remove_theme_color_override("font_pressed_color")
+	upgrades_button.remove_theme_color_override("font_focus_color")
+	_clear_tracked_upgrade_button_background()
+
+func _clear_tracked_upgrade_button_background() -> void:
+	upgrades_button.remove_theme_stylebox_override("normal")
+	upgrades_button.remove_theme_stylebox_override("hover")
+	upgrades_button.remove_theme_stylebox_override("pressed")
+	upgrades_button.remove_theme_stylebox_override("focus")
 
 func _tick_minion_rat_population_sync(delta: float) -> void:
 	# Drives a real-time heartbeat for minion population reconciliation so

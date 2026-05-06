@@ -25,7 +25,6 @@ const TRACK_PROMPT_TRACKED: String = "tracked"
 const TRACK_PROMPT_TEXT: String = "Right click to track"
 const TRACK_PROMPT_TRACKED_TEXT: String = "Tracked"
 const TRACK_PROMPT_FONT_SIZE: int = 13
-const TRACK_PROMPT_PURPLE: Color = Color(0.48, 0.20, 0.72, 1.0)
 const TRACK_PROMPT_IDLE_BG: Color = Color(0.10, 0.10, 0.12, 0.18)
 const TRACK_PROMPT_IDLE_BORDER: Color = Color(0.90, 0.80, 1.0, 0.95)
 const TRACK_PROMPT_DISABLED_BORDER: Color = Color(0.90, 0.80, 1.0, 0.45)
@@ -145,6 +144,11 @@ func _apply_styles(fill_color: Color) -> void:
 	add_theme_stylebox_override("hover", _make_style(fill_color.lightened(0.06)))
 	add_theme_stylebox_override("pressed", _make_style(fill_color.darkened(0.10)))
 	add_theme_stylebox_override("focus", _make_style(fill_color))
+
+func set_face_color(fill_color: Color) -> void:
+	# Lets the tree view pulse a tracked node's face without reconfiguring the
+	# whole widget, preserving hover transforms and tooltip state.
+	_apply_styles(fill_color)
 
 func _make_style(fill_color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -358,10 +362,11 @@ func _apply_track_prompt_base_style(track_button: Button) -> void:
 func _apply_track_prompt_tracked_style(track_button: Button) -> void:
 	# The tracked state needs to stand apart from the regular enabled/disabled
 	# button colors, so it gets a compact purple override.
-	track_button.add_theme_stylebox_override("normal", _make_track_prompt_style(TRACK_PROMPT_PURPLE, TRACK_PROMPT_IDLE_BORDER))
-	track_button.add_theme_stylebox_override("hover", _make_track_prompt_style(TRACK_PROMPT_PURPLE.lightened(0.08), TRACK_PROMPT_IDLE_BORDER))
-	track_button.add_theme_stylebox_override("pressed", _make_track_prompt_style(TRACK_PROMPT_PURPLE.darkened(0.10), TRACK_PROMPT_IDLE_BORDER))
-	track_button.add_theme_stylebox_override("focus", _make_track_prompt_style(TRACK_PROMPT_PURPLE, TRACK_PROMPT_IDLE_BORDER))
+	var tracked_color := GameState.tracked_upgrade_purple_color
+	track_button.add_theme_stylebox_override("normal", _make_track_prompt_style(tracked_color, TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("hover", _make_track_prompt_style(tracked_color.lightened(0.08), TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("pressed", _make_track_prompt_style(tracked_color.darkened(0.10), TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("focus", _make_track_prompt_style(tracked_color, TRACK_PROMPT_IDLE_BORDER))
 	track_button.add_theme_color_override("font_color", TOOLTIP_BODY_COLOR)
 	track_button.add_theme_color_override("font_hover_color", TOOLTIP_BODY_COLOR)
 	track_button.add_theme_color_override("font_pressed_color", TOOLTIP_BODY_COLOR)

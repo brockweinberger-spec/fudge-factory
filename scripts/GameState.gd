@@ -120,6 +120,32 @@ func advance_active_container_idx() -> int:
 	return active_container_idx
 
 # --- Balance / tuning knobs (easy to wire into upgrades later) ---
+# Tracked-upgrade reminder colors. The light/dark defaults are 25% lighter and
+# 25% darker than the base purple so all tracked UI can be retuned in one place.
+var tracked_upgrade_purple_color: Color = Color(0.48, 0.20, 0.72, 1.0)
+var tracked_upgrade_pulse_loop_seconds: float = 1.0
+var tracked_upgrade_pulse_light_color: Color = Color(0.61, 0.40, 0.79, 1.0)
+var tracked_upgrade_pulse_dark_color: Color = Color(0.36, 0.15, 0.54, 1.0)
+var _tracked_upgrade_pulse_elapsed_seconds: float = 0.0
+
+func advance_tracked_upgrade_pulse(delta: float) -> void:
+	# Advances the shared tracked-upgrade pulse clock in real seconds so HUD and
+	# tree reminders stay in the same color phase.
+	if delta <= 0.0:
+		return
+	var loop_seconds: float = maxf(0.01, tracked_upgrade_pulse_loop_seconds)
+	_tracked_upgrade_pulse_elapsed_seconds = fposmod(_tracked_upgrade_pulse_elapsed_seconds + delta, loop_seconds)
+
+func get_tracked_upgrade_pulse_color(invert_phase: bool = false) -> Color:
+	# Returns the current smooth ping-pong color between the authored dark and
+	# light tracked-upgrade pulse endpoints.
+	var loop_seconds: float = maxf(0.01, tracked_upgrade_pulse_loop_seconds)
+	var phase: float = fposmod(_tracked_upgrade_pulse_elapsed_seconds, loop_seconds) / loop_seconds
+	var light_weight: float = (cos(phase * TAU) + 1.0) * 0.5
+	if invert_phase:
+		light_weight = 1.0 - light_weight
+	return tracked_upgrade_pulse_dark_color.lerp(tracked_upgrade_pulse_light_color, light_weight)
+
 # Door -> Fudge
 # Type ids used across authored scenes and runtime helpers. Keep these strings
 # centralized so door spawning, animal rules, and container overflow all branch

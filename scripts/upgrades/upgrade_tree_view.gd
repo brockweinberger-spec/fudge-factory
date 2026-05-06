@@ -37,6 +37,10 @@ func _ready() -> void:
 	# This file should stay presentation-oriented. Unlock rules, affordability,
 	# effects, visibility logic, and persistence all live in the backend layer.
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_process(true)
+
+func _process(_delta: float) -> void:
+	_update_tracked_node_face_pulse()
 
 func setup(in_registry: UpgradeRegistry, in_service: UpgradeService) -> void:
 	# Attaches the live authored-data registry and runtime upgrade service, then
@@ -191,7 +195,7 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 	var track_prompt_state: String = _get_track_prompt_state(node_id)
 	var fill_color: Color = _get_node_fill_color(node_def, visual_state)
 	if track_prompt_state == UpgradeTreeNodeWidget.TRACK_PROMPT_TRACKED:
-		fill_color = UpgradeTreeNodeWidget.TRACK_PROMPT_PURPLE
+		fill_color = _get_tracked_node_face_color(node_id)
 	var border_color: Color = _get_node_path_state_color(node_id, visual_state)
 	var player_tooltip_text: String = _build_player_tooltip_text(node_id, node_def)
 	var dev_tooltip_text: String = _build_dev_tooltip_text(node_id, visual_state)
@@ -220,6 +224,26 @@ func _get_track_prompt_state(node_id: String) -> String:
 	if tracked_id == "":
 		return UpgradeTreeNodeWidget.TRACK_PROMPT_AVAILABLE
 	return UpgradeTreeNodeWidget.TRACK_PROMPT_UNAVAILABLE
+
+func _get_tracked_node_face_color(node_id: String) -> Color:
+	# Tracked nodes use the shared reminder purple, pulsing only when the node is
+	# currently affordable and prerequisite-ready.
+	if _service != null and _service.can_unlock(node_id):
+		return GameState.get_tracked_upgrade_pulse_color()
+	return GameState.tracked_upgrade_purple_color
+
+func _update_tracked_node_face_pulse() -> void:
+	# Updates the tracked node's face color every frame without rebuilding the
+	# tree, so the affordability pulse stays smooth.
+	if not _has_valid_backend():
+		return
+	var tracked_id := GameState.get_tracked_upgrade_id()
+	if tracked_id == "":
+		return
+	var widget := _node_widgets_by_id.get(tracked_id) as UpgradeTreeNodeWidget
+	if widget == null or not is_instance_valid(widget):
+		return
+	widget.set_face_color(_get_tracked_node_face_color(tracked_id))
 
 func _build_player_tooltip_text(node_id: String, node_def: Dictionary) -> String:
 	# Builds the player-facing tooltip body.
