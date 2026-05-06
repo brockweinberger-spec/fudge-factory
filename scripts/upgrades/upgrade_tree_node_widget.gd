@@ -23,7 +23,12 @@ const TRACK_PROMPT_AVAILABLE: String = "available"
 const TRACK_PROMPT_UNAVAILABLE: String = "unavailable"
 const TRACK_PROMPT_TRACKED: String = "tracked"
 const TRACK_PROMPT_TEXT: String = "Right click to track"
+const TRACK_PROMPT_TRACKED_TEXT: String = "Tracked"
+const TRACK_PROMPT_FONT_SIZE: int = 13
 const TRACK_PROMPT_PURPLE: Color = Color(0.48, 0.20, 0.72, 1.0)
+const TRACK_PROMPT_IDLE_BG: Color = Color(0.10, 0.10, 0.12, 0.18)
+const TRACK_PROMPT_IDLE_BORDER: Color = Color(0.90, 0.80, 1.0, 0.95)
+const TRACK_PROMPT_DISABLED_BORDER: Color = Color(0.90, 0.80, 1.0, 0.45)
 const TRACK_JIGGLE_STOPPER_KEY: String = "tracked_upgrade_node"
 const HOVER_TWEEN_TO_OVERSHOOT_SECONDS: float = 0.075
 const HOVER_TWEEN_TO_SETTLE_SECONDS: float = 0.090
@@ -320,27 +325,43 @@ func _make_track_prompt_button(track_prompt_state: String) -> Button:
 	var track_button := Button.new()
 	track_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_button.focus_mode = Control.FOCUS_NONE
-	track_button.text = TRACK_PROMPT_TEXT
+	track_button.text = TRACK_PROMPT_TRACKED_TEXT if track_prompt_state == TRACK_PROMPT_TRACKED else TRACK_PROMPT_TEXT
 	track_button.disabled = track_prompt_state == TRACK_PROMPT_UNAVAILABLE
+	track_button.add_theme_font_size_override("font_size", TRACK_PROMPT_FONT_SIZE)
+	_apply_track_prompt_base_style(track_button)
 	if track_prompt_state == TRACK_PROMPT_TRACKED:
 		_apply_track_prompt_tracked_style(track_button)
 	return track_button
 
+func _apply_track_prompt_base_style(track_button: Button) -> void:
+	# Tooltip tracking prompts are informational controls, so every state gets
+	# an explicit compact outline instead of falling back to the default theme.
+	track_button.add_theme_stylebox_override("normal", _make_track_prompt_style(TRACK_PROMPT_IDLE_BG, TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("hover", _make_track_prompt_style(TRACK_PROMPT_IDLE_BG.lightened(0.10), TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("pressed", _make_track_prompt_style(TRACK_PROMPT_IDLE_BG.darkened(0.10), TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("focus", _make_track_prompt_style(TRACK_PROMPT_IDLE_BG, TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("disabled", _make_track_prompt_style(Color(0.0, 0.0, 0.0, 0.0), TRACK_PROMPT_DISABLED_BORDER))
+	track_button.add_theme_color_override("font_color", TOOLTIP_BODY_COLOR)
+	track_button.add_theme_color_override("font_hover_color", TOOLTIP_BODY_COLOR)
+	track_button.add_theme_color_override("font_pressed_color", TOOLTIP_BODY_COLOR)
+	track_button.add_theme_color_override("font_focus_color", TOOLTIP_BODY_COLOR)
+	track_button.add_theme_color_override("font_disabled_color", TOOLTIP_BODY_COLOR.darkened(0.35))
+
 func _apply_track_prompt_tracked_style(track_button: Button) -> void:
 	# The tracked state needs to stand apart from the regular enabled/disabled
 	# button colors, so it gets a compact purple override.
-	track_button.add_theme_stylebox_override("normal", _make_track_prompt_style(TRACK_PROMPT_PURPLE))
-	track_button.add_theme_stylebox_override("hover", _make_track_prompt_style(TRACK_PROMPT_PURPLE.lightened(0.08)))
-	track_button.add_theme_stylebox_override("pressed", _make_track_prompt_style(TRACK_PROMPT_PURPLE.darkened(0.10)))
-	track_button.add_theme_stylebox_override("focus", _make_track_prompt_style(TRACK_PROMPT_PURPLE))
+	track_button.add_theme_stylebox_override("normal", _make_track_prompt_style(TRACK_PROMPT_PURPLE, TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("hover", _make_track_prompt_style(TRACK_PROMPT_PURPLE.lightened(0.08), TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("pressed", _make_track_prompt_style(TRACK_PROMPT_PURPLE.darkened(0.10), TRACK_PROMPT_IDLE_BORDER))
+	track_button.add_theme_stylebox_override("focus", _make_track_prompt_style(TRACK_PROMPT_PURPLE, TRACK_PROMPT_IDLE_BORDER))
 	track_button.add_theme_color_override("font_color", TOOLTIP_BODY_COLOR)
 	track_button.add_theme_color_override("font_hover_color", TOOLTIP_BODY_COLOR)
 	track_button.add_theme_color_override("font_pressed_color", TOOLTIP_BODY_COLOR)
 
-func _make_track_prompt_style(fill_color: Color) -> StyleBoxFlat:
+func _make_track_prompt_style(fill_color: Color, border_color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill_color
-	style.border_color = Color(0.90, 0.80, 1.0, 0.95)
+	style.border_color = border_color
 	style.border_width_left = 1
 	style.border_width_top = 1
 	style.border_width_right = 1
