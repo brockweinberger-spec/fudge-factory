@@ -84,6 +84,10 @@ func configure(
 	_player_tooltip_text = player_tooltip_text
 	_dev_tooltip_text = dev_tooltip_text
 	_track_prompt_state = track_prompt_state
+	var should_preserve_hover_visual := _is_hovering
+	var preserved_hover_scale := scale
+	var preserved_hover_rotation := rotation
+	var preserved_hover_z_index := z_index
 
 	# Nodes are now compact grid markers, not text buttons.
 	# Player-facing naming lives in the tooltip instead.
@@ -110,12 +114,11 @@ func configure(
 	_apply_styles(fill_color)
 
 	# Tracking refreshes reconfigure hovered nodes without another mouse_entered
-	# signal, so rebuild the floating tooltip immediately if it was visible.
-	var should_restore_tooltip := _is_hovering
+	# signal, so rebuild hover-only presentation that configure normally resets.
 	if _tooltip_popup != null and is_instance_valid(_tooltip_popup):
 		_tooltip_popup.queue_free()
 		_tooltip_popup = null
-	if should_restore_tooltip:
+	if should_preserve_hover_visual:
 		_ensure_tooltip_popup()
 		_update_tooltip_popup_position()
 
@@ -125,7 +128,12 @@ func configure(
 	if _rotation_tween != null and is_instance_valid(_rotation_tween):
 		_rotation_tween.kill()
 	_rotation_tween = null
-	rotation = 0.0
+	if should_preserve_hover_visual:
+		scale = preserved_hover_scale
+		rotation = preserved_hover_rotation
+		z_index = preserved_hover_z_index
+	else:
+		rotation = 0.0
 
 func _apply_styles(fill_color: Color) -> void:
 	add_theme_stylebox_override("normal", _make_style(fill_color))
