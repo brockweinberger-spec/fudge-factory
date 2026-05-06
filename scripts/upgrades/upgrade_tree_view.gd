@@ -179,7 +179,8 @@ func _draw() -> void:
 
 func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 	# Applies the current backend-driven state to a single node widget.
-	# Face color is now intentionally simpler than the backend visual state:
+	# Face color is intentionally simpler than the backend visual state:
+	# - tracked => purple reminder styling
 	# - locked or prereq-ready => locked-face styling
 	# - unlocked => unlocked-face styling
 	#
@@ -187,11 +188,13 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 	var node_def: Dictionary = _registry.get_node(node_id)
 	var title := String(node_def.get("title", node_id))
 	var visual_state: String = _service.get_visual_state(node_id)
+	var track_prompt_state: String = _get_track_prompt_state(node_id)
 	var fill_color: Color = _get_node_fill_color(node_def, visual_state)
+	if track_prompt_state == UpgradeTreeNodeWidget.TRACK_PROMPT_TRACKED:
+		fill_color = UpgradeTreeNodeWidget.TRACK_PROMPT_PURPLE
 	var border_color: Color = _get_node_path_state_color(node_id, visual_state)
 	var player_tooltip_text: String = _build_player_tooltip_text(node_id, node_def)
 	var dev_tooltip_text: String = _build_dev_tooltip_text(node_id, visual_state)
-	var track_prompt_state: String = _get_track_prompt_state(node_id)
 
 	widget.configure(
 		node_id,
