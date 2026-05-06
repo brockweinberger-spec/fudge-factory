@@ -190,6 +190,9 @@ const RESOURCE_TOOLTIP_TARGET_AUTO_FEED := "auto_feed"
 const RESOURCE_TOOLTIP_MIN_WIDTH: float = 144.0
 const BAR_TOOLTIP_FIXED_WIDTH: float = 360.0
 const BAR_TOOLTIP_BODY_WIDTH: float = BAR_TOOLTIP_FIXED_WIDTH - 20.0
+# Disabled reminder-dismiss cooldown duration. Kept so the old click/hover
+# cooldown paths can be re-enabled later without rediscovering the intended
+# timing, but current tracking reminders do not use it.
 const TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS: float = 90.0
 const TRACKED_UPGRADE_BUTTON_JIGGLE_STOPPER: String = "tracked_upgrade_button"
 const MINION_RAT_POPULATION_SYNC_INTERVAL_SECONDS: float = 1.0
@@ -841,8 +844,8 @@ func _close_options_overlay() -> void:
 
 func _on_upgrades_button_pressed() -> void:
 	# Clicking the button is the stopper for the upgrades reveal breadcrumb.
+	# Tracked-upgrade reminders intentionally keep jiggling through this click.
 	_stop_ui_jiggle(upgrades_button, "upgrades_click")
-	_start_tracked_upgrade_button_cooldown_if_unlockable()
 	_open_upgrades_overlay()
 
 func _on_options_button_pressed() -> void:
@@ -1324,8 +1327,9 @@ func _process(delta: float) -> void:
 
 func _update_tracked_upgrade_jiggle_runtime(delta: float) -> void:
 	# Drives the tracked-upgrade reminder state. Affordability changes can start
-	# the breadcrumb immediately, while player dismissals use independent
-	# real-time cooldowns for the HUD button and the tracked tree node.
+	# the breadcrumb immediately. Click/hover dismissal cooldowns are currently
+	# disabled, so active reminders keep running until tracking clears, the
+	# upgrade is bought, or the tracked upgrade becomes unaffordable.
 	var tracked_id := GameState.get_tracked_upgrade_id()
 	if tracked_id == "":
 		_reset_tracked_upgrade_jiggle_state()
@@ -1355,6 +1359,10 @@ func _update_tracked_upgrade_jiggle_runtime(delta: float) -> void:
 	_tick_tracked_upgrade_jiggle_cooldowns(delta, tracked_id)
 
 func _tick_tracked_upgrade_jiggle_cooldowns(delta: float, tracked_id: String) -> void:
+	# Disabled: tracked-upgrade reminders are no longer dismissed by clicking
+	# the Upgrades button or hovering the tracked node. This preserves the old
+	# cooldown seam for a future re-enable, but current behavior is continuous.
+	return
 	if not _tracked_upgrade_button_jiggle_active:
 		if _tracked_upgrade_button_cooldown_remaining > 0.0:
 			_tracked_upgrade_button_cooldown_remaining = maxf(0.0, _tracked_upgrade_button_cooldown_remaining - delta)
@@ -1403,11 +1411,17 @@ func _stop_all_tracked_upgrade_node_jiggles() -> void:
 	_tracked_upgrade_node_jiggle_active = false
 
 func _start_tracked_upgrade_button_cooldown_if_unlockable() -> void:
+	# Disabled: clicking the Upgrades button no longer pauses the tracked
+	# reminder. Keep this as a no-op seam for the old 90-second cooldown.
+	return
 	_stop_tracked_upgrade_button_jiggle()
 	if _is_tracked_upgrade_currently_unlockable():
 		_tracked_upgrade_button_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
 
 func _start_tracked_upgrade_node_cooldown_if_unlockable(node_id: String) -> void:
+	# Disabled: hovering the tracked upgrade node no longer pauses the tracked
+	# reminder. Keep this as a no-op seam for the old 90-second cooldown.
+	return
 	_stop_tracked_upgrade_node_jiggle(node_id)
 	if _is_tracked_upgrade_currently_unlockable():
 		_tracked_upgrade_node_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
@@ -1661,11 +1675,13 @@ func _on_upgrade_tree_node_track_requested(node_id: String) -> void:
 func _on_upgrade_tree_node_hovered(node_id: String) -> void:
 	if GameState.get_tracked_upgrade_id() != node_id:
 		return
+	# Hover no longer dismisses tracked-node reminders; this call is currently
+	# a disabled no-op kept as a re-enable seam for the old cooldown behavior.
 	_start_tracked_upgrade_node_cooldown_if_unlockable(node_id)
 
 func _on_tracked_upgrade_changed(new_node_id: String, old_node_id: String) -> void:
 	# Tracking is mutually exclusive, so changing the tracked id clears every
-	# active reminder/cooldown before seeding the new node's initial state.
+	# active reminder before seeding the new node's initial state.
 	if old_node_id != "":
 		_stop_tracked_upgrade_node_jiggle(old_node_id)
 	_stop_tracked_upgrade_button_jiggle()
@@ -1678,10 +1694,10 @@ func _on_tracked_upgrade_changed(new_node_id: String, old_node_id: String) -> vo
 		return
 
 	var is_unlockable := _is_tracked_upgrade_currently_unlockable()
-	_tracked_upgrade_was_unlockable = is_unlockable
 	if is_unlockable:
-		_tracked_upgrade_button_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
-		_tracked_upgrade_node_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
+		_start_tracked_upgrade_button_jiggle()
+		_start_tracked_upgrade_node_jiggle(new_node_id)
+		_tracked_upgrade_was_unlockable = true
 	
 # Feeding object activity interface (future animals, moving agents, etc.)
 # - If a node implements `is_feeding_active() -> bool`, we respect it.
