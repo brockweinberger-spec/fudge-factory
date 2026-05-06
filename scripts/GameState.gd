@@ -614,6 +614,7 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 # --- UI animation tuning ---
 const HOVER_BOUNCE_TILT_PROFILE_DEFAULT: StringName = &"default"
 const HOVER_BOUNCE_TILT_PROFILE_SMALL: StringName = &"small"
+const HOVER_BOUNCE_TILT_PROFILE_EXTRA_SMALL: StringName = &"extra_small"
 const HOVER_BOUNCE_TILT_PROFILE_BIG: StringName = &"big"
 
 # Rest-to-rest delay between jiggle sequences for breadcrumb-jiggled UI

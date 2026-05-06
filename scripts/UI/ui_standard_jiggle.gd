@@ -10,6 +10,7 @@ const UIJiggleData = preload("res://scripts/ui/ui_jiggle.gd")
 
 const TILT_RADIANS: float = 0.07        # ~4.0 degrees
 const SMALL_TILT_RADIANS: float = 0.14  # ~8.0 degrees
+const EXTRA_SMALL_TILT_RADIANS: float = 0.19  # ~10.9 degrees
 const BIG_TILT_RADIANS: float = 0.04    # ~2.3 degrees
 const PER_TILT_SECONDS: float = 0.06    # one full LRLR+return sequence = ~0.30s
 
@@ -42,6 +43,8 @@ func set_tilt_profile(tilt_profile: StringName) -> void:
 func _get_tilt_radians_for_profile(tilt_profile: StringName) -> float:
 	if tilt_profile == GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL:
 		return SMALL_TILT_RADIANS
+	if tilt_profile == GameState.HOVER_BOUNCE_TILT_PROFILE_EXTRA_SMALL:
+		return EXTRA_SMALL_TILT_RADIANS
 	if tilt_profile == GameState.HOVER_BOUNCE_TILT_PROFILE_BIG:
 		return BIG_TILT_RADIANS
 	return TILT_RADIANS

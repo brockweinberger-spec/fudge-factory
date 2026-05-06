@@ -559,14 +559,14 @@ func _resume_tracking_jiggle_after_hover() -> void:
 	helper.resume_after_hover()
 
 func _ensure_tracking_jiggle() -> Node:
-	# Upgrade nodes use the small breadcrumb profile because the rendered grid
-	# buttons are compact compared with regular HUD buttons.
+	# Upgrade nodes use a dedicated breadcrumb profile so their tracked reminder
+	# jiggle can be tuned independently from hover tilt and regular HUD jiggles.
 	var helper := get_node_or_null("UIStandardJiggle")
 	if helper == null:
 		helper = UIStandardJiggleData.new()
 		helper.name = "UIStandardJiggle"
 		add_child(helper)
-		helper.apply_to_control(self, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
+		helper.apply_to_control(self, GameState.HOVER_BOUNCE_TILT_PROFILE_EXTRA_SMALL)
 	elif helper.has_method("set_tilt_profile"):
-		helper.set_tilt_profile(GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
+		helper.set_tilt_profile(GameState.HOVER_BOUNCE_TILT_PROFILE_EXTRA_SMALL)
 	return helper
