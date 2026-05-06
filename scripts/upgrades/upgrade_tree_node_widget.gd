@@ -109,9 +109,15 @@ func configure(
 
 	_apply_styles(fill_color)
 
+	# Tracking refreshes reconfigure hovered nodes without another mouse_entered
+	# signal, so rebuild the floating tooltip immediately if it was visible.
+	var should_restore_tooltip := _is_hovering
 	if _tooltip_popup != null and is_instance_valid(_tooltip_popup):
 		_tooltip_popup.queue_free()
 		_tooltip_popup = null
+	if should_restore_tooltip:
+		_ensure_tooltip_popup()
+		_update_tooltip_popup_position()
 
 	if _hover_tween != null and is_instance_valid(_hover_tween):
 		_hover_tween.kill()
