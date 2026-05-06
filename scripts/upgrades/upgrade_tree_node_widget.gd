@@ -481,6 +481,7 @@ func _exit_tree() -> void:
 
 func _play_hover_enter_animation() -> void:
 	_kill_hover_tweens()
+	_pause_tracking_jiggle_for_hover()
 
 	z_index = HOVER_Z_INDEX
 	var total_enter_seconds: float = HOVER_TWEEN_TO_OVERSHOOT_SECONDS + HOVER_TWEEN_TO_SETTLE_SECONDS
@@ -496,11 +497,10 @@ func _play_hover_enter_animation() -> void:
 
 	# Upgrade nodes use their own hover scale math, but share the same authored
 	# random-tilt language as the rest of the game's hover-bounce UI.
-	if not _is_tracking_jiggling():
-		_rotation_tween = create_tween()
-		_rotation_tween.set_trans(Tween.TRANS_BACK)
-		_rotation_tween.set_ease(Tween.EASE_OUT)
-		_rotation_tween.tween_property(self, "rotation", target_rotation, total_enter_seconds)
+	_rotation_tween = create_tween()
+	_rotation_tween.set_trans(Tween.TRANS_BACK)
+	_rotation_tween.set_ease(Tween.EASE_OUT)
+	_rotation_tween.tween_property(self, "rotation", target_rotation, total_enter_seconds)
 
 func _play_hover_exit_animation() -> void:
 	_kill_hover_tweens()
@@ -513,16 +513,16 @@ func _play_hover_exit_animation() -> void:
 	_hover_tween.tween_property(self, "scale", _base_scale, HOVER_TWEEN_TO_SETTLE_SECONDS)
 	_hover_tween.finished.connect(_on_hover_exit_animation_finished)
 
-	if not _is_tracking_jiggling():
-		_rotation_tween = create_tween()
-		_rotation_tween.set_trans(Tween.TRANS_BACK)
-		_rotation_tween.set_ease(Tween.EASE_OUT)
-		_rotation_tween.tween_property(self, "rotation", 0.0, total_exit_seconds)
+	_rotation_tween = create_tween()
+	_rotation_tween.set_trans(Tween.TRANS_BACK)
+	_rotation_tween.set_ease(Tween.EASE_OUT)
+	_rotation_tween.tween_property(self, "rotation", 0.0, total_exit_seconds)
 
 func _on_hover_exit_animation_finished() -> void:
 	if _is_hovering:
 		return
 	z_index = 0
+	_resume_tracking_jiggle_after_hover()
 
 func _kill_hover_tweens() -> void:
 	# Scale and rotation are driven by separate tweens so re-hovering can swap
@@ -546,13 +546,17 @@ func stop_tracking_jiggle() -> void:
 		return
 	helper.stop_jiggle(TRACK_JIGGLE_STOPPER_KEY)
 
-func _is_tracking_jiggling() -> bool:
-	# Hover bounce can still scale a tracked node, but it should not fight the
-	# persistent tracking jiggle for rotation ownership.
+func _pause_tracking_jiggle_for_hover() -> void:
 	var helper := get_node_or_null("UIStandardJiggle")
-	if helper == null or not helper.has_method("is_jiggling"):
-		return false
-	return bool(helper.is_jiggling())
+	if helper == null or not helper.has_method("pause_for_hover"):
+		return
+	helper.pause_for_hover()
+
+func _resume_tracking_jiggle_after_hover() -> void:
+	var helper := get_node_or_null("UIStandardJiggle")
+	if helper == null or not helper.has_method("resume_after_hover"):
+		return
+	helper.resume_after_hover()
 
 func _ensure_tracking_jiggle() -> Node:
 	# Upgrade nodes use the small breadcrumb profile because the rendered grid

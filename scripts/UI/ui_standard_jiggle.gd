@@ -56,6 +56,20 @@ func stop_jiggle(stopper_key: String) -> void:
 		return
 	_core_jiggle.stop_jiggle(stopper_key)
 
+func pause_for_hover() -> void:
+	# Lets hover-bounce temporarily own rotation without ending non-mouseover
+	# breadcrumb triggers. Mouseover-ending triggers are completed by UIJiggle.
+	if _core_jiggle == null or not is_instance_valid(_core_jiggle):
+		return
+	if _core_jiggle.has_method("pause_for_hover"):
+		_core_jiggle.pause_for_hover()
+
+func resume_after_hover() -> void:
+	if _core_jiggle == null or not is_instance_valid(_core_jiggle):
+		return
+	if _core_jiggle.has_method("resume_after_hover"):
+		_core_jiggle.resume_after_hover()
+
 func is_jiggling() -> bool:
 	if _core_jiggle == null or not is_instance_valid(_core_jiggle):
 		return false

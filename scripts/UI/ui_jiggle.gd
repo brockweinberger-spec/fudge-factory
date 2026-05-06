@@ -18,12 +18,14 @@ extends Node
 # "pathogen bar first became visible" and "pathogen threshold met" both
 # using the mouse-over stopper — one mouse-over dismisses both).
 #
-# Rotation is the only property this helper writes. Hover-pulse helpers
-# that animate scale can run in tandem without coordination.
+# Rotation is the only property this helper writes. Hover-bounce helpers can
+# temporarily pause non-mouseover jiggles while they own hover rotation, then
+# resume those still-active jiggles after the cursor leaves.
 
 var _target: Control = null
 var _cycle_tween: Tween = null
 var _active_stoppers: Dictionary = {}
+var _paused_for_hover: bool = false
 # True while a graceful "return to rest" tween is running after the last
 # stopper cleared mid-sequence. Blocks _on_sequence_finished from queueing
 # another sequence if the return tween completes normally.
@@ -41,6 +43,7 @@ func setup_for_control(
 	# return the previous target to rest so we don't leave it rotated.
 	_kill_cycle_tween()
 	_clear_active_stoppers()
+	_paused_for_hover = false
 	_returning_to_rest = false
 	_disconnect_target_signals()
 	if _target != null and is_instance_valid(_target):
@@ -77,7 +80,7 @@ func start_jiggle(stopper_key: String) -> void:
 	var was_empty: bool = _active_stoppers.is_empty()
 	_active_stoppers[stopper_key] = true
 
-	if was_empty:
+	if was_empty and not _paused_for_hover:
 		_begin_jiggle_cycle_now()
 
 func stop_jiggle(stopper_key: String) -> void:
@@ -90,10 +93,42 @@ func stop_jiggle(stopper_key: String) -> void:
 	if not _active_stoppers.is_empty():
 		return
 
+	if _paused_for_hover:
+		_paused_for_hover = false
+		_kill_cycle_tween()
+		_returning_to_rest = false
+		return
+
 	_begin_return_to_rest()
 
 func is_jiggling() -> bool:
 	return not _active_stoppers.is_empty()
+
+func pause_for_hover() -> void:
+	# Lets hover-bounce own rotation while the cursor is over the target. Stopper
+	# keys whose end condition is mouseover are completed here; other active
+	# stoppers remain live and resume after hover leaves.
+	if _target == null or not is_instance_valid(_target):
+		return
+	_stop_mouseover_stoppers_for_hover()
+	if _active_stoppers.is_empty():
+		_paused_for_hover = false
+		_kill_cycle_tween()
+		_returning_to_rest = false
+		return
+
+	_paused_for_hover = true
+	_kill_cycle_tween()
+	_returning_to_rest = false
+
+func resume_after_hover() -> void:
+	# Restarts the breadcrumb loop only for stoppers that survived the hover.
+	if not _paused_for_hover:
+		return
+	_paused_for_hover = false
+	if _active_stoppers.is_empty():
+		return
+	_begin_jiggle_cycle_now()
 
 func _begin_jiggle_cycle_now() -> void:
 	# Builds one full jiggle sequence (4 LRLR tilts + return to rest) plus
@@ -127,9 +162,25 @@ func _on_sequence_finished() -> void:
 	if _returning_to_rest:
 		_returning_to_rest = false
 		return
+	if _paused_for_hover:
+		return
 	if _active_stoppers.is_empty():
 		return
 	_begin_jiggle_cycle_now()
+
+func _stop_mouseover_stoppers_for_hover() -> void:
+	var mouseover_keys: Array[String] = []
+	for stopper_key_any in _active_stoppers.keys():
+		var stopper_key := String(stopper_key_any)
+		if _is_mouseover_stopper_key(stopper_key):
+			mouseover_keys.append(stopper_key)
+
+	for stopper_key in mouseover_keys:
+		_active_stoppers.erase(stopper_key)
+
+func _is_mouseover_stopper_key(stopper_key: String) -> bool:
+	var lower_key := stopper_key.to_lower()
+	return lower_key.contains("mouseover") or lower_key.contains("mouse_over")
 
 func _begin_return_to_rest() -> void:
 	# Called when the last active stopper clears. If the target is already
@@ -192,5 +243,6 @@ func _disconnect_target_signals() -> void:
 func _exit_tree() -> void:
 	_kill_cycle_tween()
 	_clear_active_stoppers()
+	_paused_for_hover = false
 	_returning_to_rest = false
 	_disconnect_target_signals()

@@ -9,6 +9,8 @@ extends Node
 # - mouse exit: scale to undershoot, then settle back to base scale / 0 tilt
 # - keeps pivot centered so the control grows/shrinks/rotates around itself
 # - optional z-index bump while hovered
+# - pauses any active non-mouseover breadcrumb jiggle while hovered so hover
+#   scale + tilt can play in full, then resumes surviving jiggles after exit
 #
 # This is intentionally isolated so the same bounce language can be reused
 # across buttons and other UI controls throughout the project.
@@ -107,6 +109,7 @@ func set_enabled(enabled: bool) -> void:
 		_target.scale = _base_scale
 		_target.rotation = 0.0
 		_target.z_index = _base_z_index
+		_resume_target_jiggle_after_hover()
 		return
 
 	_connect_mouse_signals()
@@ -172,6 +175,7 @@ func _play_hover_enter_animation() -> void:
 		return
 
 	_kill_hover_tweens()
+	_pause_target_jiggle_for_hover()
 
 	_target.z_index = _hover_z_index
 	var total_enter_seconds: float = _tween_to_overshoot_seconds + _tween_to_settle_seconds
@@ -215,6 +219,26 @@ func _on_hover_exit_animation_finished() -> void:
 	if _is_hovering:
 		return
 	_target.z_index = _base_z_index
+	_resume_target_jiggle_after_hover()
+
+func _pause_target_jiggle_for_hover() -> void:
+	var helper := _get_target_standard_jiggle()
+	if helper == null:
+		return
+	if helper.has_method("pause_for_hover"):
+		helper.pause_for_hover()
+
+func _resume_target_jiggle_after_hover() -> void:
+	var helper := _get_target_standard_jiggle()
+	if helper == null:
+		return
+	if helper.has_method("resume_after_hover"):
+		helper.resume_after_hover()
+
+func _get_target_standard_jiggle() -> Node:
+	if _target == null or not is_instance_valid(_target):
+		return null
+	return _target.get_node_or_null("UIStandardJiggle")
 
 func _kill_hover_tweens() -> void:
 	# The scale and rotation tracks are managed separately so a re-hover or
