@@ -25,7 +25,7 @@ var _service: UpgradeService = null
 var _visible_node_ids: Array[String] = []
 var _node_widgets_by_id: Dictionary = {}
 var _untracked_prompt_jiggle_elapsed_seconds: float = 0.0
-var _track_prompt_jiggle_generation: int = 1
+var _track_prompt_jiggle_armed: bool = true
 
 func _ready() -> void:
 	# This control is the rendered upgrade-tree surface that lives inside the
@@ -43,7 +43,7 @@ func _ready() -> void:
 	set_process(true)
 
 func _process(_delta: float) -> void:
-	_update_track_prompt_jiggle_generation(_delta)
+	_update_track_prompt_jiggle_arm_state(_delta)
 	_update_tracked_node_face_pulse()
 
 func setup(in_registry: UpgradeRegistry, in_service: UpgradeService) -> void:
@@ -217,8 +217,7 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 		player_tooltip_text,
 		dev_tooltip_text,
 		track_prompt_state,
-		should_jiggle_track_prompt,
-		_track_prompt_jiggle_generation
+		should_jiggle_track_prompt
 	)
 
 func _get_track_prompt_state(node_id: String) -> String:
@@ -255,21 +254,25 @@ func _update_tracked_node_face_pulse() -> void:
 func _should_jiggle_track_prompt(node_id: String, track_prompt_state: String) -> bool:
 	# The prompt cue only nudges "right click to track" when nothing is tracked
 	# and this node is not currently buyable.
+	if not _track_prompt_jiggle_armed:
+		return false
 	if track_prompt_state != UpgradeTreeNodeWidget.TRACK_PROMPT_AVAILABLE:
 		return false
 	if _service == null:
 		return false
 	return not _service.can_unlock(node_id)
 
-func _update_track_prompt_jiggle_generation(delta: float) -> void:
-	# Arms a new one-shot prompt jiggle every 90 real seconds spent with no
-	# tracked upgrade. Existing hovered prompts are rebuilt when a new generation
-	# is armed so the visible not-button can play the cue immediately.
+func _update_track_prompt_jiggle_arm_state(delta: float) -> void:
+	# Keeps track-prompt breadcrumbs quiet while an upgrade is tracked, then
+	# re-arms them after 90 real seconds with no tracked upgrade.
 	if not _has_valid_backend():
 		_untracked_prompt_jiggle_elapsed_seconds = 0.0
 		return
 	if GameState.get_tracked_upgrade_id() != "":
 		_untracked_prompt_jiggle_elapsed_seconds = 0.0
+		_track_prompt_jiggle_armed = false
+		return
+	if _track_prompt_jiggle_armed:
 		return
 	if delta <= 0.0:
 		return
@@ -282,7 +285,7 @@ func _update_track_prompt_jiggle_generation(delta: float) -> void:
 		_untracked_prompt_jiggle_elapsed_seconds,
 		TRACK_PROMPT_JIGGLE_INTERVAL_SECONDS
 	)
-	_track_prompt_jiggle_generation += 1
+	_track_prompt_jiggle_armed = true
 	refresh_tree()
 
 func _build_player_tooltip_text(node_id: String, node_def: Dictionary) -> String:
