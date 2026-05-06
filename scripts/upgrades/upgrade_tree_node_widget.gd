@@ -29,6 +29,7 @@ const TRACK_PROMPT_IDLE_BG: Color = Color(0.10, 0.10, 0.12, 0.18)
 const TRACK_PROMPT_IDLE_BORDER: Color = Color(0.90, 0.80, 1.0, 0.95)
 const TRACK_PROMPT_DISABLED_BORDER: Color = Color(0.90, 0.80, 1.0, 0.45)
 const TRACK_JIGGLE_STOPPER_KEY: String = "tracked_upgrade_node"
+const TRACK_PROMPT_JIGGLE_STOPPER_KEY: String = "track_prompt_not_button"
 const HOVER_TWEEN_TO_OVERSHOOT_SECONDS: float = 0.075
 const HOVER_TWEEN_TO_SETTLE_SECONDS: float = 0.090
 const HOVER_Z_INDEX: int = 50
@@ -38,6 +39,9 @@ var _player_title_text: String = ""
 var _player_tooltip_text: String = ""
 var _dev_tooltip_text: String = ""
 var _track_prompt_state: String = TRACK_PROMPT_NONE
+var _should_jiggle_track_prompt: bool = false
+var _track_prompt_jiggle_generation: int = 0
+var _track_prompt_jiggle_last_generation_played: int = 0
 var _tooltip_popup: Control = null
 var _is_hovering: bool = false
 var _hover_tween: Tween = null
@@ -77,7 +81,9 @@ func configure(
 	hover_overshoot_fill_ratio: Vector2,
 	player_tooltip_text: String,
 	dev_tooltip_text: String,
-	track_prompt_state: String = TRACK_PROMPT_NONE
+	track_prompt_state: String = TRACK_PROMPT_NONE,
+	should_jiggle_track_prompt: bool = false,
+	track_prompt_jiggle_generation: int = 0
 ) -> void:
 	_node_id = node_id
 	_player_title_text = title if title != "" else node_id
@@ -88,6 +94,8 @@ func configure(
 	_player_tooltip_text = player_tooltip_text
 	_dev_tooltip_text = dev_tooltip_text
 	_track_prompt_state = track_prompt_state
+	_should_jiggle_track_prompt = should_jiggle_track_prompt
+	_track_prompt_jiggle_generation = track_prompt_jiggle_generation
 	var should_preserve_hover_visual := _is_hovering
 	var preserved_hover_scale := scale
 	var preserved_hover_rotation := rotation
@@ -218,7 +226,8 @@ func _create_tooltip_popup() -> Control:
 			_player_tooltip_text,
 			TOOLTIP_PLAYER_BG,
 			TOOLTIP_PLAYER_BORDER,
-			_track_prompt_state
+			_track_prompt_state,
+			_should_jiggle_track_prompt
 		))
 
 	if _dev_tooltip_text != "":
@@ -238,7 +247,8 @@ func _make_tooltip_panel(
 	body_text: String,
 	bg_color: Color,
 	border_color: Color,
-	track_prompt_state: String = TRACK_PROMPT_NONE
+	track_prompt_state: String = TRACK_PROMPT_NONE,
+	should_jiggle_track_prompt: bool = false
 ) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -281,11 +291,16 @@ func _make_tooltip_panel(
 		underline.color = TOOLTIP_BODY_COLOR
 		vbox.add_child(underline)
 
-	_add_tooltip_body_content(vbox, body_text, track_prompt_state)
+	_add_tooltip_body_content(vbox, body_text, track_prompt_state, should_jiggle_track_prompt)
 
 	return panel
 
-func _add_tooltip_body_content(vbox: VBoxContainer, body_text: String, track_prompt_state: String) -> void:
+func _add_tooltip_body_content(
+	vbox: VBoxContainer,
+	body_text: String,
+	track_prompt_state: String,
+	should_jiggle_track_prompt: bool
+) -> void:
 	# Player upgrade tooltips reserve the final body row for the tracking cue so
 	# the instructional button sits beside the bottom-most text line.
 	var should_show_track_prompt := track_prompt_state != TRACK_PROMPT_NONE
@@ -314,7 +329,7 @@ func _add_tooltip_body_content(vbox: VBoxContainer, body_text: String, track_pro
 	final_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom_row.add_child(final_label)
 
-	bottom_row.add_child(_make_track_prompt_button(track_prompt_state))
+	bottom_row.add_child(_make_track_prompt_button(track_prompt_state, should_jiggle_track_prompt))
 
 func _make_tooltip_body_label(body_text: String) -> Label:
 	var body := Label.new()
@@ -325,7 +340,7 @@ func _make_tooltip_body_label(body_text: String) -> Label:
 	body.add_theme_color_override("font_color", TOOLTIP_BODY_COLOR)
 	return body
 
-func _make_track_prompt_button(track_prompt_state: String) -> Button:
+func _make_track_prompt_button(track_prompt_state: String, should_jiggle_track_prompt: bool) -> Button:
 	var track_button := Button.new()
 	track_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_button.focus_mode = Control.FOCUS_NONE
@@ -343,7 +358,34 @@ func _make_track_prompt_button(track_prompt_state: String) -> Button:
 		maxf(inactive_prompt_width, track_button.get_combined_minimum_size().x),
 		0.0
 	)
+	_try_start_track_prompt_button_jiggle(track_button, should_jiggle_track_prompt)
 	return track_button
+
+func _try_start_track_prompt_button_jiggle(track_button: Button, should_jiggle_track_prompt: bool) -> void:
+	# Plays one standard breadcrumb sequence on eligible track prompts. The node
+	# remembers the generation so rebuilding a tooltip does not repeat the same
+	# cue until the tree view arms the next 90-second generation.
+	if not should_jiggle_track_prompt:
+		return
+	if _track_prompt_jiggle_generation <= _track_prompt_jiggle_last_generation_played:
+		return
+	_track_prompt_jiggle_last_generation_played = _track_prompt_jiggle_generation
+
+	var helper := UIStandardJiggleData.new()
+	helper.name = "TrackPromptJiggle"
+	track_button.add_child(helper)
+	helper.apply_to_control(track_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
+	helper.start_jiggle(TRACK_PROMPT_JIGGLE_STOPPER_KEY)
+
+	var tree := get_tree()
+	if tree == null:
+		return
+	var one_sequence_seconds: float = UIStandardJiggleData.PER_TILT_SECONDS * 5.0
+	var timer := tree.create_timer(one_sequence_seconds)
+	timer.timeout.connect(func() -> void:
+		if helper != null and is_instance_valid(helper):
+			helper.stop_jiggle(TRACK_PROMPT_JIGGLE_STOPPER_KEY)
+	)
 
 func _apply_track_prompt_base_style(track_button: Button) -> void:
 	# Tooltip tracking prompts are informational controls, so every state gets

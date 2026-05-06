@@ -8,6 +8,7 @@ signal node_hovered(node_id: String)
 const UpgradeDefsData = preload("res://scripts/upgrades/upgrade_defs.gd")
 const DEFAULT_NODE_FACE_LOCKED: Color = Color(0.45, 0.45, 0.45, 1.0)
 const DEFAULT_NODE_FACE_UNLOCKED: Color = Color(1.0, 1.0, 1.0, 1.0)
+const TRACK_PROMPT_JIGGLE_INTERVAL_SECONDS: float = 90.0
 
 @export var node_fill_ratio: Vector2 = Vector2(0.60, 0.60)
 @export var node_hover_fill_ratio: Vector2 = Vector2(1.00, 1.00)
@@ -23,6 +24,8 @@ var _registry: UpgradeRegistry = null
 var _service: UpgradeService = null
 var _visible_node_ids: Array[String] = []
 var _node_widgets_by_id: Dictionary = {}
+var _untracked_prompt_jiggle_elapsed_seconds: float = 0.0
+var _track_prompt_jiggle_generation: int = 1
 
 func _ready() -> void:
 	# This control is the rendered upgrade-tree surface that lives inside the
@@ -40,6 +43,7 @@ func _ready() -> void:
 	set_process(true)
 
 func _process(_delta: float) -> void:
+	_update_track_prompt_jiggle_generation(_delta)
 	_update_tracked_node_face_pulse()
 
 func setup(in_registry: UpgradeRegistry, in_service: UpgradeService) -> void:
@@ -199,6 +203,7 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 	var border_color: Color = _get_node_path_state_color(node_id, visual_state)
 	var player_tooltip_text: String = _build_player_tooltip_text(node_id, node_def)
 	var dev_tooltip_text: String = _build_dev_tooltip_text(node_id, visual_state)
+	var should_jiggle_track_prompt := _should_jiggle_track_prompt(node_id, track_prompt_state)
 
 	widget.configure(
 		node_id,
@@ -211,7 +216,9 @@ func _configure_widget(widget: UpgradeTreeNodeWidget, node_id: String) -> void:
 		node_hover_overshoot_fill_ratio,
 		player_tooltip_text,
 		dev_tooltip_text,
-		track_prompt_state
+		track_prompt_state,
+		should_jiggle_track_prompt,
+		_track_prompt_jiggle_generation
 	)
 
 func _get_track_prompt_state(node_id: String) -> String:
@@ -244,6 +251,39 @@ func _update_tracked_node_face_pulse() -> void:
 	if widget == null or not is_instance_valid(widget):
 		return
 	widget.set_face_color(_get_tracked_node_face_color(tracked_id))
+
+func _should_jiggle_track_prompt(node_id: String, track_prompt_state: String) -> bool:
+	# The prompt cue only nudges "right click to track" when nothing is tracked
+	# and this node is not currently buyable.
+	if track_prompt_state != UpgradeTreeNodeWidget.TRACK_PROMPT_AVAILABLE:
+		return false
+	if _service == null:
+		return false
+	return not _service.can_unlock(node_id)
+
+func _update_track_prompt_jiggle_generation(delta: float) -> void:
+	# Arms a new one-shot prompt jiggle every 90 real seconds spent with no
+	# tracked upgrade. Existing hovered prompts are rebuilt when a new generation
+	# is armed so the visible not-button can play the cue immediately.
+	if not _has_valid_backend():
+		_untracked_prompt_jiggle_elapsed_seconds = 0.0
+		return
+	if GameState.get_tracked_upgrade_id() != "":
+		_untracked_prompt_jiggle_elapsed_seconds = 0.0
+		return
+	if delta <= 0.0:
+		return
+
+	_untracked_prompt_jiggle_elapsed_seconds += delta
+	if _untracked_prompt_jiggle_elapsed_seconds < TRACK_PROMPT_JIGGLE_INTERVAL_SECONDS:
+		return
+
+	_untracked_prompt_jiggle_elapsed_seconds = fposmod(
+		_untracked_prompt_jiggle_elapsed_seconds,
+		TRACK_PROMPT_JIGGLE_INTERVAL_SECONDS
+	)
+	_track_prompt_jiggle_generation += 1
+	refresh_tree()
 
 func _build_player_tooltip_text(node_id: String, node_def: Dictionary) -> String:
 	# Builds the player-facing tooltip body.
