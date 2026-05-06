@@ -325,12 +325,20 @@ func _make_track_prompt_button(track_prompt_state: String) -> Button:
 	var track_button := Button.new()
 	track_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_button.focus_mode = Control.FOCUS_NONE
-	track_button.text = TRACK_PROMPT_TRACKED_TEXT if track_prompt_state == TRACK_PROMPT_TRACKED else TRACK_PROMPT_TEXT
+	var display_text := TRACK_PROMPT_TRACKED_TEXT if track_prompt_state == TRACK_PROMPT_TRACKED else TRACK_PROMPT_TEXT
+	track_button.text = TRACK_PROMPT_TEXT
 	track_button.disabled = track_prompt_state == TRACK_PROMPT_UNAVAILABLE
 	track_button.add_theme_font_size_override("font_size", TRACK_PROMPT_FONT_SIZE)
 	_apply_track_prompt_base_style(track_button)
 	if track_prompt_state == TRACK_PROMPT_TRACKED:
 		_apply_track_prompt_tracked_style(track_button)
+	# Keep the prompt outline stable when the tracked state swaps in shorter text.
+	var inactive_prompt_width := track_button.get_combined_minimum_size().x
+	track_button.text = display_text
+	track_button.custom_minimum_size = Vector2(
+		maxf(inactive_prompt_width, track_button.get_combined_minimum_size().x),
+		0.0
+	)
 	return track_button
 
 func _apply_track_prompt_base_style(track_button: Button) -> void:
