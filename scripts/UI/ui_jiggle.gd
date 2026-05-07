@@ -16,7 +16,7 @@ extends Node
 # jiggle only ends once every active key has been removed. This lets two
 # triggers coalesce into one animation and share a stopper (for example,
 # "pathogen bar first became visible" and "pathogen threshold met" both
-# using the mouse-over stopper — one mouse-over dismisses both).
+# using the mouse-over stopper; one mouse-over dismisses both).
 #
 # Rotation is the only property this helper writes. Hover-bounce helpers can
 # temporarily pause non-mouseover jiggles while they own hover rotation, then

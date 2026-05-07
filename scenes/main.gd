@@ -376,6 +376,9 @@ var _upgrade_registry: RefCounted = null
 var _upgrade_service: RefCounted = null
 var _is_upgrades_overlay_open: bool = false
 var _is_options_overlay_open: bool = false
+# Tracked-upgrade reminder runtime. The cooldown fields are intentionally idle
+# while click/hover dismissal is disabled, but remain here so the old 90-second
+# behavior can be restored without changing saved orchestration shape again.
 var _tracked_upgrade_was_unlockable: bool = false
 var _tracked_upgrade_button_cooldown_remaining: float = 0.0
 var _tracked_upgrade_node_cooldown_remaining: float = 0.0

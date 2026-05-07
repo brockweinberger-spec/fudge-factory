@@ -337,6 +337,8 @@ func _make_tooltip_body_label(body_text: String) -> Label:
 	return body
 
 func _make_track_prompt_button(track_prompt_state: String, should_jiggle_track_prompt: bool) -> Button:
+	# Visual-only tooltip cue. The tooltip ignores mouse input; right-click
+	# tracking is handled by this node's own gui_input signal instead.
 	var track_button := Button.new()
 	track_button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	track_button.focus_mode = Control.FOCUS_NONE
@@ -571,6 +573,8 @@ func stop_tracking_jiggle() -> void:
 	helper.stop_jiggle(TRACK_JIGGLE_STOPPER_KEY)
 
 func _pause_tracking_jiggle_for_hover() -> void:
+	# Upgrade nodes own custom hover scale math, so they manually use the same
+	# pause/resume contract that UIHoverBounce applies to normal controls.
 	var helper := get_node_or_null("UIStandardJiggle")
 	if helper == null or not helper.has_method("pause_for_hover"):
 		return

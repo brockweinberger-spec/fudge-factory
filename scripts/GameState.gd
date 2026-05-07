@@ -612,6 +612,9 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 ]
 
 # --- UI animation tuning ---
+# Profile ids are shared by hover-bounce and breadcrumb-jiggle helpers. A helper
+# may intentionally treat a profile as default unless it has distinct tuning for
+# that control class; extra_small is currently a breadcrumb-jiggle profile.
 const HOVER_BOUNCE_TILT_PROFILE_DEFAULT: StringName = &"default"
 const HOVER_BOUNCE_TILT_PROFILE_SMALL: StringName = &"small"
 const HOVER_BOUNCE_TILT_PROFILE_EXTRA_SMALL: StringName = &"extra_small"
@@ -706,6 +709,8 @@ signal satiety_tier_state_changed()
 signal pathogen_changed(new_amount: int, delta: int)
 signal upgrade_rank_changed(node_id: String, new_rank: int, old_rank: int)
 signal first_unlocked_upgrade_changed(node_id: String)
+# Single tracked-upgrade state lives here so the HUD button, upgrade tree view,
+# and tooltip prompt can all stay synchronized without owning duplicate state.
 signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
@@ -872,6 +877,8 @@ var _has_ever_gained_pathogen: bool = false
 # These hold only player progress/state, not authored upgrade definitions.
 # The first unlocked node becomes the visibility-square origin for that save.
 # Ranks are stored per upgrade id so future multi-rank nodes are supported.
+# _tracked_upgrade_id is a nullable-by-empty-string pointer used for one-at-a-time
+# upgrade reminders; eligibility and affordability remain UpgradeService concerns.
 var first_unlocked_upgrade_id: String = ""
 var _upgrade_ranks: Dictionary = {}
 var _tracked_upgrade_id: String = ""

@@ -92,9 +92,9 @@ func setup_for_control(
 func set_enabled(enabled: bool) -> void:
 	# Toggles whether the helper reacts to hover. When disabling, any in-flight
 	# bounce is killed and the target snaps back to its base scale / z_index so
-	# the UI does not get stuck enlarged. When enabling while the mouse is
-	# already inside the target's rect, the enter animation is kicked off
-	# manually (Godot does not re-fire mouse_entered for a stationary cursor).
+	# the UI does not get stuck enlarged, tilted, or hover-paused. When enabling
+	# while the mouse is already inside the target's rect, the enter animation is
+	# kicked off manually (Godot does not re-fire mouse_entered for a stationary cursor).
 	if _enabled == enabled:
 		return
 	_enabled = enabled

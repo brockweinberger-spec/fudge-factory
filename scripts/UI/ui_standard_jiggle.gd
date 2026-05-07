@@ -33,7 +33,7 @@ func apply_to_control(
 	_core_jiggle.setup_for_control(target, _get_tilt_radians_for_profile(tilt_profile), PER_TILT_SECONDS)
 
 func set_tilt_profile(tilt_profile: StringName) -> void:
-	# Lets already-attached meter helpers switch standard/big tilt by width
+	# Lets already-attached helpers switch profile-specific tilt intensity
 	# without restarting an active breadcrumb animation.
 	if _core_jiggle == null or not is_instance_valid(_core_jiggle):
 		return

@@ -538,6 +538,8 @@ func is_node_trackable(node_id: String) -> bool:
 	return _is_node_trackable(node_id)
 
 func start_tracked_node_jiggle(node_id: String) -> void:
+	# Presentation bridge used by main.gd: the view owns node widgets, while
+	# Main owns the affordability/reminder rules that decide when to jiggle.
 	var widget := _node_widgets_by_id.get(node_id) as UpgradeTreeNodeWidget
 	if widget == null or not is_instance_valid(widget):
 		return
