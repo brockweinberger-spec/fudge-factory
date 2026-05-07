@@ -29,6 +29,10 @@ Architecture
 - `scenes/main.gd` — scene orchestration. Spawns and wires actors (doors, animals, fudge, resources), binds UI, and routes input to GameState.
 - Focused subsystem scripts handle larger features (e.g. the upgrades tree under `scripts/upgrades/` has its own defs/registry/service/view). New large subsystems follow this pattern instead of growing `main.gd`.
 
+Upgrade tree
+The upgrade tree lives under `scripts/upgrades/`: `upgrade_defs.gd` declares authored node/effect data, `upgrade_registry.gd` normalizes and exposes it, `upgrade_service.gd` validates costs/prereqs and applies ranks through `GameState`, and `upgrade_tree_view.gd` / `upgrade_tree_node_widget.gd` render the overlay.
+Visible nodes, connector lines, outlines, and faces relay ownership, prerequisite path state, affordability, and tracking with white/grey/red/green/purple styling; right-click tracking stores one target in `GameState`, pulses/jiggles when it becomes buyable, and mirrors reminders between the HUD button and tree node.
+
 Actor model
 Movement is shared across actors; fudge interaction is species-parallel. When changing pathing, feeding-area entry/exit, wander routing, or
 movement state machines, work through shared actor helpers. When changing how minion rats claim / carry / drop / deliver / switch eat-vs-transport, edit that's minion-specific runtime logic in `main.gd` with `GameState` supplying the tunable knobs and signals.
