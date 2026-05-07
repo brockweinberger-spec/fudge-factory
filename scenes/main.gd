@@ -1361,22 +1361,11 @@ func _update_tracked_upgrade_jiggle_runtime(delta: float) -> void:
 
 	_tick_tracked_upgrade_jiggle_cooldowns(delta, tracked_id)
 
-func _tick_tracked_upgrade_jiggle_cooldowns(delta: float, tracked_id: String) -> void:
+func _tick_tracked_upgrade_jiggle_cooldowns(_delta: float, _tracked_id: String) -> void:
 	# Disabled: tracked-upgrade reminders are no longer dismissed by clicking
 	# the Upgrades button or hovering the tracked node. This preserves the old
 	# cooldown seam for a future re-enable, but current behavior is continuous.
 	return
-	if not _tracked_upgrade_button_jiggle_active:
-		if _tracked_upgrade_button_cooldown_remaining > 0.0:
-			_tracked_upgrade_button_cooldown_remaining = maxf(0.0, _tracked_upgrade_button_cooldown_remaining - delta)
-		if _tracked_upgrade_button_cooldown_remaining <= 0.0:
-			_start_tracked_upgrade_button_jiggle()
-
-	if not _tracked_upgrade_node_jiggle_active:
-		if _tracked_upgrade_node_cooldown_remaining > 0.0:
-			_tracked_upgrade_node_cooldown_remaining = maxf(0.0, _tracked_upgrade_node_cooldown_remaining - delta)
-		if _tracked_upgrade_node_cooldown_remaining <= 0.0:
-			_start_tracked_upgrade_node_jiggle(tracked_id)
 
 func _reset_tracked_upgrade_jiggle_state() -> void:
 	_stop_tracked_upgrade_button_jiggle()
@@ -1417,17 +1406,11 @@ func _start_tracked_upgrade_button_cooldown_if_unlockable() -> void:
 	# Disabled: clicking the Upgrades button no longer pauses the tracked
 	# reminder. Keep this as a no-op seam for the old 90-second cooldown.
 	return
-	_stop_tracked_upgrade_button_jiggle()
-	if _is_tracked_upgrade_currently_unlockable():
-		_tracked_upgrade_button_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
 
-func _start_tracked_upgrade_node_cooldown_if_unlockable(node_id: String) -> void:
+func _start_tracked_upgrade_node_cooldown_if_unlockable(_node_id: String) -> void:
 	# Disabled: hovering the tracked upgrade node no longer pauses the tracked
 	# reminder. Keep this as a no-op seam for the old 90-second cooldown.
 	return
-	_stop_tracked_upgrade_node_jiggle(node_id)
-	if _is_tracked_upgrade_currently_unlockable():
-		_tracked_upgrade_node_cooldown_remaining = TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS
 
 func _is_tracked_upgrade_currently_unlockable() -> bool:
 	var tracked_id := GameState.get_tracked_upgrade_id()
