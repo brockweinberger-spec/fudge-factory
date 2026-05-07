@@ -361,7 +361,9 @@ func _make_track_prompt_button(track_prompt_state: String, should_jiggle_track_p
 
 func _try_start_track_prompt_button_jiggle(track_button: Button, should_jiggle_track_prompt: bool) -> void:
 	# Runs the standard looping breadcrumb cadence on eligible track prompts
-	# while the tree view's no-tracked-upgrade prompt cue is armed.
+	# while the tree view's no-tracked-upgrade prompt cue is armed. The helper is
+	# parented to the tooltip's visual not-button, so closing/rebuilding the
+	# tooltip naturally stops the loop without extra teardown.
 	if not should_jiggle_track_prompt:
 		return
 
@@ -588,7 +590,8 @@ func _resume_tracking_jiggle_after_hover() -> void:
 
 func _ensure_tracking_jiggle() -> Node:
 	# Upgrade nodes use a dedicated breadcrumb profile so their tracked reminder
-	# jiggle can be tuned independently from hover tilt and regular HUD jiggles.
+	# jiggle can be tuned independently from hover tilt, regular HUD jiggles,
+	# and the tooltip prompt's standard-size jiggle.
 	var helper := get_node_or_null("UIStandardJiggle")
 	if helper == null:
 		helper = UIStandardJiggleData.new()

@@ -8,6 +8,8 @@ extends Node
 
 const UIJiggleData = preload("res://scripts/ui/ui_jiggle.gd")
 
+# Profile names describe target-control size, not always motion strength.
+# Extra-small upgrade nodes need the strongest angle so the breadcrumb reads.
 const TILT_RADIANS: float = 0.07        # ~4.0 degrees
 const SMALL_TILT_RADIANS: float = 0.14  # ~8.0 degrees
 const EXTRA_SMALL_TILT_RADIANS: float = 0.19  # ~10.9 degrees

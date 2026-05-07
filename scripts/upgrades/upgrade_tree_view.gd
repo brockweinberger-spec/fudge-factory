@@ -8,6 +8,8 @@ signal node_hovered(node_id: String)
 const UpgradeDefsData = preload("res://scripts/upgrades/upgrade_defs.gd")
 const DEFAULT_NODE_FACE_LOCKED: Color = Color(0.45, 0.45, 0.45, 1.0)
 const DEFAULT_NODE_FACE_UNLOCKED: Color = Color(1.0, 1.0, 1.0, 1.0)
+# Delay before untracked, unaffordable "Right click to track" prompts resume
+# their looping breadcrumb after the player clears or loses a tracked upgrade.
 const TRACK_PROMPT_JIGGLE_INTERVAL_SECONDS: float = 90.0
 
 @export var node_fill_ratio: Vector2 = Vector2(0.60, 0.60)
@@ -25,6 +27,8 @@ var _service: UpgradeService = null
 var _visible_node_ids: Array[String] = []
 var _node_widgets_by_id: Dictionary = {}
 var _untracked_prompt_jiggle_elapsed_seconds: float = 0.0
+# Starts armed so the first eligible prompt can jiggle immediately on first
+# tooltip view. Tracking any node disarms this until the 90s timer completes.
 var _track_prompt_jiggle_armed: bool = true
 
 func _ready() -> void:
@@ -252,8 +256,9 @@ func _update_tracked_node_face_pulse() -> void:
 	widget.set_face_color(_get_tracked_node_face_color(tracked_id))
 
 func _should_jiggle_track_prompt(node_id: String, track_prompt_state: String) -> bool:
-	# The prompt cue only nudges "right click to track" when nothing is tracked
-	# and this node is not currently buyable.
+	# The prompt cue only runs on available "Right click to track" prompts for
+	# nodes that are not buyable right now. The widget owns the actual looping
+	# helper; this view only decides whether the helper should be attached.
 	if not _track_prompt_jiggle_armed:
 		return false
 	if track_prompt_state != UpgradeTreeNodeWidget.TRACK_PROMPT_AVAILABLE:
@@ -263,8 +268,10 @@ func _should_jiggle_track_prompt(node_id: String, track_prompt_state: String) ->
 	return not _service.can_unlock(node_id)
 
 func _update_track_prompt_jiggle_arm_state(delta: float) -> void:
-	# Keeps track-prompt breadcrumbs quiet while an upgrade is tracked, then
-	# re-arms them after 90 real seconds with no tracked upgrade.
+	# Keeps track-prompt breadcrumbs quiet while an upgrade is tracked. Once the
+	# tracked id becomes empty, the timer starts from 0 and re-arms prompts after
+	# 90 real seconds. Refreshing the tree rebuilds any open tooltip so the
+	# visible not-button can attach its looping jiggle helper immediately.
 	if not _has_valid_backend():
 		_untracked_prompt_jiggle_elapsed_seconds = 0.0
 		return
