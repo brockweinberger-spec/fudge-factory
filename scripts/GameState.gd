@@ -842,13 +842,12 @@ var satiety_active: bool = true
 var satiety_all_complete: bool = false
 
 # --- Satiety burn ---
-# While a tier is actively being filled, 1 satiety point is subtracted every
-# `satiety_burn_rate_seconds` real seconds. Gives the player a gentle
-# pressure to keep feeding. Any successful satiety gain resets the burn timer,
-# so each feed grants a full burn-rate interval before decay resumes. Disabled
-# entirely by setting `satiety_burn_enabled = false`. Uses real process time,
-# so it does not advance while the game is closed.
-var satiety_burn_enabled: bool = true
+# Disabled: satiety is now stable and only changes through feed gains, tier
+# claims, or other explicit transactions. This preserved burn code can be
+# re-enabled later by setting `satiety_burn_enabled = true`; when enabled, it
+# subtracts 1 satiety point every `satiety_burn_rate_seconds` real seconds while
+# a tier is being filled and does not advance while the game is closed.
+var satiety_burn_enabled: bool = false
 var satiety_burn_rate_seconds: float = 1.0
 var _satiety_burn_accum: float = 0.0
 
@@ -2377,11 +2376,11 @@ func format_money_from_cents(amount_cents: int) -> String:
 	return "%s$%d.%02d" % [prefix, dollars, cents]
 
 func _process(delta: float) -> void:
-	# Drives the satiety burn: subtracts 1 satiety point every
-	# `satiety_burn_rate_seconds` real seconds while a tier is being filled.
-	# Skipped when burn is disabled, the rate is non-positive, the current
-	# tier is locked awaiting reward claim, all tiers are complete, or the
-	# bar is already empty. Uses a while loop so a long frame can catch up
+	# Preserved but disabled satiety burn. When re-enabled, this subtracts 1
+	# satiety point every `satiety_burn_rate_seconds` real seconds while a tier
+	# is being filled. Skipped when burn is disabled, the rate is non-positive,
+	# the current tier is locked awaiting reward claim, all tiers are complete,
+	# or the bar is already empty. Uses a while loop so a long frame can catch up
 	# (bounded by the current satiety_points, so it cannot spin).
 	if not satiety_burn_enabled:
 		return
@@ -2402,8 +2401,8 @@ func add_satiety_points(delta: int) -> void:
 	# Adds satiety points toward the current tier target.
 	# Ignored when satiety is inactive (tier full or all complete).
 	# Clamped to the current tier target so overshoot is impossible. Positive
-	# gains also restart the burn timer, giving each feed a full interval before
-	# the next point can burn away.
+	# gains still clear the preserved burn timer, which only matters if satiety
+	# burn is explicitly re-enabled later.
 	if delta == 0:
 		return
 	if not satiety_active:
