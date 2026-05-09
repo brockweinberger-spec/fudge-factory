@@ -331,24 +331,22 @@ var mutt_chum_unlocked: bool = false
 var cat_chum_unlocked: bool = false
 var skunk_chum_unlocked: bool = false
 var balanced_chum_unlocked: bool = false
-# Master trad-variant overrides. These force future trad spawns to use the
-# chosen subtype for every species, regardless of the per-species bools below.
-# Mega wins over super if both are enabled at once.
+# Global trad-variant spawn gates. When enabled, these make that variant
+# eligible for every species and use the global chance instead of per-species
+# chance knobs. Mega still rolls before super.
 var all_trad_animals_super_enabled: bool = false
 var all_trad_animals_mega_enabled: bool = false
+var all_trad_animals_super_spawn_chance_percent: float = 0.0
+var all_trad_animals_mega_spawn_chance_percent: float = 0.0
 # Universal subtype-stat overrides. These apply one shared value to every
 # species currently spawning as super or mega, but only for the specific stat
 # whose paired enable flag is turned on.
-var all_super_trad_animals_spawn_weight_override_enabled: bool = false
-var all_super_trad_animals_spawn_weight_override: int = 10
 var all_super_trad_animals_move_speed_px_per_second_override_enabled: bool = false
 var all_super_trad_animals_move_speed_px_per_second_override: float = 220.0
 var all_super_trad_animals_eat_time_seconds_override_enabled: bool = false
 var all_super_trad_animals_eat_time_seconds_override: float = 2.0
 var all_super_trad_animals_fudge_capacity_override_enabled: bool = false
 var all_super_trad_animals_fudge_capacity_override: int = 15
-var all_mega_trad_animals_spawn_weight_override_enabled: bool = false
-var all_mega_trad_animals_spawn_weight_override: int = 10
 var all_mega_trad_animals_move_speed_px_per_second_override_enabled: bool = false
 var all_mega_trad_animals_move_speed_px_per_second_override: float = 220.0
 var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = false
@@ -374,6 +372,7 @@ var trash_panda_shiny_objects_min_per_feed: int = 1
 var trash_panda_shiny_objects_max_per_feed: int = 2
 var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var trash_panda_super_enabled: bool = false
+var trash_panda_super_spawn_chance_percent: float = 0.0
 var trash_panda_super_size_width_px: float = 96.0
 var trash_panda_super_size_height_px: float = 48.0
 var trash_panda_super_move_speed_px_per_second: float = 175.0
@@ -383,6 +382,7 @@ var trash_panda_super_drop_min_per_feed: int = 1
 var trash_panda_super_drop_max_per_feed: int = 2
 var trash_panda_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var trash_panda_mega_enabled: bool = false
+var trash_panda_mega_spawn_chance_percent: float = 0.0
 var trash_panda_mega_size_width_px: float = 96.0
 var trash_panda_mega_size_height_px: float = 48.0
 var trash_panda_mega_move_speed_px_per_second: float = 175.0
@@ -402,6 +402,7 @@ var squirrel_nuts_min_per_feed: int = 1
 var squirrel_nuts_max_per_feed: int = 3
 var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var squirrel_super_enabled: bool = false
+var squirrel_super_spawn_chance_percent: float = 0.0
 var squirrel_super_size_width_px: float = 72.0
 var squirrel_super_size_height_px: float = 36.0
 var squirrel_super_move_speed_px_per_second: float = 250.0
@@ -411,6 +412,7 @@ var squirrel_super_drop_min_per_feed: int = 1
 var squirrel_super_drop_max_per_feed: int = 3
 var squirrel_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var squirrel_mega_enabled: bool = false
+var squirrel_mega_spawn_chance_percent: float = 0.0
 var squirrel_mega_size_width_px: float = 72.0
 var squirrel_mega_size_height_px: float = 36.0
 var squirrel_mega_move_speed_px_per_second: float = 250.0
@@ -430,6 +432,7 @@ var mutt_bones_min_per_feed: int = 1
 var mutt_bones_max_per_feed: int = 1
 var mutt_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var mutt_super_enabled: bool = false
+var mutt_super_spawn_chance_percent: float = 0.0
 var mutt_super_size_width_px: float = 96.0
 var mutt_super_size_height_px: float = 48.0
 var mutt_super_move_speed_px_per_second: float = 235.0
@@ -439,6 +442,7 @@ var mutt_super_drop_min_per_feed: int = 1
 var mutt_super_drop_max_per_feed: int = 1
 var mutt_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var mutt_mega_enabled: bool = false
+var mutt_mega_spawn_chance_percent: float = 0.0
 var mutt_mega_size_width_px: float = 96.0
 var mutt_mega_size_height_px: float = 48.0
 var mutt_mega_move_speed_px_per_second: float = 235.0
@@ -458,6 +462,7 @@ var cat_cat_nip_min_per_feed: int = 2
 var cat_cat_nip_max_per_feed: int = 3
 var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var cat_super_enabled: bool = false
+var cat_super_spawn_chance_percent: float = 0.0
 var cat_super_size_width_px: float = 84.0
 var cat_super_size_height_px: float = 42.0
 var cat_super_move_speed_px_per_second: float = 175.0
@@ -467,6 +472,7 @@ var cat_super_drop_min_per_feed: int = 2
 var cat_super_drop_max_per_feed: int = 3
 var cat_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var cat_mega_enabled: bool = false
+var cat_mega_spawn_chance_percent: float = 0.0
 var cat_mega_size_width_px: float = 84.0
 var cat_mega_size_height_px: float = 42.0
 var cat_mega_move_speed_px_per_second: float = 175.0
@@ -486,6 +492,7 @@ var skunk_stink_glands_min_per_feed: int = 1
 var skunk_stink_glands_max_per_feed: int = 3
 var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var skunk_super_enabled: bool = false
+var skunk_super_spawn_chance_percent: float = 0.0
 var skunk_super_size_width_px: float = 84.0
 var skunk_super_size_height_px: float = 42.0
 var skunk_super_move_speed_px_per_second: float = 125.0
@@ -495,6 +502,7 @@ var skunk_super_drop_min_per_feed: int = 1
 var skunk_super_drop_max_per_feed: int = 3
 var skunk_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var skunk_mega_enabled: bool = false
+var skunk_mega_spawn_chance_percent: float = 0.0
 var skunk_mega_size_width_px: float = 84.0
 var skunk_mega_size_height_px: float = 42.0
 var skunk_mega_move_speed_px_per_second: float = 125.0
@@ -1165,8 +1173,8 @@ func _is_universal_trad_animal_variant_override_enabled(variant_id: String, stat
 	return bool(get(property_name))
 
 func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
-	# Returns the live spawn weight for a species after its currently active
-	# chum override, variant, and any universal super/mega override have been applied.
+	# Returns the live species weight after chum. Variant spawn chances are rolled
+	# only after a species has already been selected.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return 0
@@ -1174,14 +1182,6 @@ func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
 	var chum_weight: int = get_active_chum_spawn_weight_for_species(clean_species)
 	if chum_weight >= 0:
 		return chum_weight
-
-	var active_variant: String = get_active_trad_animal_variant_for_species(clean_species)
-	if _is_universal_trad_animal_variant_override_enabled(active_variant, "spawn_weight"):
-		var override_property: String = _get_universal_trad_animal_variant_property_name(
-			active_variant,
-			"spawn_weight_override"
-		)
-		return maxi(0, int(get(override_property)))
 
 	var property_name := "%s_spawn_weight" % clean_species
 	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
@@ -1220,20 +1220,88 @@ func get_trad_animal_resource_key_for_species(species_id: String) -> String:
 		_:
 			return ""
 
-func get_active_trad_animal_variant_for_species(species_id: String) -> String:
+func _is_trad_animal_variant_spawnable_for_species(species_id: String, variant_id: String) -> bool:
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return false
+
+	match normalize_trad_animal_variant_id(variant_id):
+		TRAD_ANIMAL_VARIANT_MEGA:
+			return all_trad_animals_mega_enabled or bool(get("%s_mega_enabled" % clean_species))
+		TRAD_ANIMAL_VARIANT_SUPER:
+			return all_trad_animals_super_enabled or bool(get("%s_super_enabled" % clean_species))
+		_:
+			return false
+
+func get_trad_animal_variant_spawn_chance_percent_for_species(species_id: String, variant_id: String) -> float:
+	# Resolves the active per-species or global spawn chance for one variant.
+	# Global enable flags make that variant eligible for every species.
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return 0.0
+
+	match normalize_trad_animal_variant_id(variant_id):
+		TRAD_ANIMAL_VARIANT_MEGA:
+			if all_trad_animals_mega_enabled:
+				return clampf(all_trad_animals_mega_spawn_chance_percent, 0.0, 100.0)
+			if bool(get("%s_mega_enabled" % clean_species)):
+				return clampf(float(get("%s_mega_spawn_chance_percent" % clean_species)), 0.0, 100.0)
+		TRAD_ANIMAL_VARIANT_SUPER:
+			if all_trad_animals_super_enabled:
+				return clampf(all_trad_animals_super_spawn_chance_percent, 0.0, 100.0)
+			if bool(get("%s_super_enabled" % clean_species)):
+				return clampf(float(get("%s_super_spawn_chance_percent" % clean_species)), 0.0, 100.0)
+
+	return 0.0
+
+func roll_trad_animal_variant_for_species(species_id: String) -> String:
+	# Rolls the variant for a selected species without affecting the species
+	# spawn table. Mega claims chance first; super can only claim the remainder.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return TRAD_ANIMAL_VARIANT_STANDARD
 
-	if all_trad_animals_mega_enabled:
+	var remaining_percent: float = 100.0
+	var mega_percent: float = 0.0
+	var super_percent: float = 0.0
+
+	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_MEGA):
+		mega_percent = minf(
+			remaining_percent,
+			get_trad_animal_variant_spawn_chance_percent_for_species(clean_species, TRAD_ANIMAL_VARIANT_MEGA)
+		)
+		remaining_percent -= mega_percent
+
+	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_SUPER):
+		super_percent = minf(
+			remaining_percent,
+			get_trad_animal_variant_spawn_chance_percent_for_species(clean_species, TRAD_ANIMAL_VARIANT_SUPER)
+		)
+
+	var roll_percent: float = randf() * 100.0
+	if roll_percent < mega_percent:
 		return TRAD_ANIMAL_VARIANT_MEGA
-	if all_trad_animals_super_enabled:
-		return TRAD_ANIMAL_VARIANT_SUPER
-	if bool(get("%s_mega_enabled" % clean_species)):
-		return TRAD_ANIMAL_VARIANT_MEGA
-	if bool(get("%s_super_enabled" % clean_species)):
+	if roll_percent < mega_percent + super_percent:
 		return TRAD_ANIMAL_VARIANT_SUPER
 	return TRAD_ANIMAL_VARIANT_STANDARD
+
+func get_highest_spawnable_trad_animal_variant_for_species(species_id: String) -> String:
+	# Tooltip/recommendation scoring uses the highest special variant currently
+	# allowed for this species, while actual drops remain per spawned instance.
+	var clean_species: String = normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return TRAD_ANIMAL_VARIANT_STANDARD
+
+	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_MEGA):
+		return TRAD_ANIMAL_VARIANT_MEGA
+	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_SUPER):
+		return TRAD_ANIMAL_VARIANT_SUPER
+	return TRAD_ANIMAL_VARIANT_STANDARD
+
+func get_active_trad_animal_variant_for_species(species_id: String) -> String:
+	# Legacy helper name for callers that need a single calculation variant.
+	# Spawn code should use roll_trad_animal_variant_for_species() instead.
+	return get_highest_spawnable_trad_animal_variant_for_species(species_id)
 
 func has_any_special_trad_animal_variant_enabled() -> bool:
 	# Container compaction keys off this helper so runtime code can detect when
@@ -1402,10 +1470,10 @@ func get_resource_average_drop_rate(resource_key: String) -> float:
 				_:
 					return 1.0
 
-			var active_variant: String = get_active_trad_animal_variant_for_species(species_id)
-			min_drop = get_trad_animal_drop_min_per_feed_for_variant(species_id, active_variant)
-			max_drop = get_trad_animal_drop_max_per_feed_for_variant(species_id, active_variant)
-			var resource_variant_id: String = get_trad_animal_resource_variant_id_for_variant(species_id, active_variant)
+			var calculation_variant: String = get_highest_spawnable_trad_animal_variant_for_species(species_id)
+			min_drop = get_trad_animal_drop_min_per_feed_for_variant(species_id, calculation_variant)
+			max_drop = get_trad_animal_drop_max_per_feed_for_variant(species_id, calculation_variant)
+			var resource_variant_id: String = get_trad_animal_resource_variant_id_for_variant(species_id, calculation_variant)
 			collect_multiplier = get_resource_variant_collect_amount(resource_variant_id)
 
 	return ((float(min_drop) + float(max_drop)) / 2.0) * float(collect_multiplier)

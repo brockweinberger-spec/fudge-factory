@@ -1185,7 +1185,7 @@ func _spawn_one_passive_trad_animal() -> bool:
 	if species_id == "":
 		return false
 
-	var variant_id: String = GameState.get_active_trad_animal_variant_for_species(species_id)
+	var variant_id: String = GameState.roll_trad_animal_variant_for_species(species_id)
 	var initial_capacity: int = _get_initial_trad_animal_fudge_capacity_for_species_id(species_id, variant_id)
 	var trad_animal_ctrl := scene_to_spawn.instantiate() as Control
 	if trad_animal_ctrl == null:
