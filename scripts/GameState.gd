@@ -331,9 +331,14 @@ var mutt_chum_unlocked: bool = false
 var cat_chum_unlocked: bool = false
 var skunk_chum_unlocked: bool = false
 var balanced_chum_unlocked: bool = false
-# Global trad-variant spawn gates. When enabled, these make that variant
-# eligible for every species and use the global chance instead of per-species
-# chance knobs. Mega still rolls before super.
+# Global trad-variant spawn gates for the SECOND spawn roll.
+# Spawn flow is:
+# 1) pick the trad species from spawn_weight / chum
+# 2) pick that species' standard/super/mega variant from variant chance knobs
+#
+# When a global gate is enabled, that variant is eligible for every species and
+# uses the global chance here instead of the per-species chance knobs below.
+# Mega still rolls before super.
 var all_trad_animals_super_enabled: bool = false
 var all_trad_animals_mega_enabled: bool = false
 var all_trad_animals_super_spawn_chance_percent: float = 0.0
@@ -362,6 +367,9 @@ var all_mega_trad_animals_fudge_capacity_override: int = 75
 # "spawn weight" here means the weight used when a trad-animal spawn event has
 # already occurred and we are selecting WHICH species to spawn.
 # It does not affect whether a spawn event happens in the first place.
+# The *_super_spawn_chance_percent / *_mega_spawn_chance_percent knobs do not
+# change species odds. They only run after this species has already won the
+# species-weight roll.
 var trash_panda_size_width_px: float = 96.0
 var trash_panda_size_height_px: float = 48.0
 var trash_panda_spawn_weight: int = 50
@@ -1173,8 +1181,9 @@ func _is_universal_trad_animal_variant_override_enabled(variant_id: String, stat
 	return bool(get(property_name))
 
 func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
-	# Returns the live species weight after chum. Variant spawn chances are rolled
-	# only after a species has already been selected.
+	# FIRST spawn roll: choose which species appears.
+	# Chum can replace these species weights, but super/mega variant chances do
+	# not participate here. Those are handled by roll_trad_animal_variant_for_species().
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return 0
@@ -1221,6 +1230,9 @@ func get_trad_animal_resource_key_for_species(species_id: String) -> String:
 			return ""
 
 func _is_trad_animal_variant_spawnable_for_species(species_id: String, variant_id: String) -> bool:
+	# Variant enable flags only mean "this variant may be selected after this
+	# species wins the species roll." They never make the species itself more or
+	# less likely to be picked.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return false
@@ -1234,8 +1246,9 @@ func _is_trad_animal_variant_spawnable_for_species(species_id: String, variant_i
 			return false
 
 func get_trad_animal_variant_spawn_chance_percent_for_species(species_id: String, variant_id: String) -> float:
-	# Resolves the active per-species or global spawn chance for one variant.
-	# Global enable flags make that variant eligible for every species.
+	# SECOND spawn roll tuning: resolve the active chance for one already-chosen
+	# species to appear as this variant. Global gates override per-species chance
+	# values and make that variant eligible for every species.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return 0.0
@@ -1255,8 +1268,9 @@ func get_trad_animal_variant_spawn_chance_percent_for_species(species_id: String
 	return 0.0
 
 func roll_trad_animal_variant_for_species(species_id: String) -> String:
-	# Rolls the variant for a selected species without affecting the species
-	# spawn table. Mega claims chance first; super can only claim the remainder.
+	# SECOND spawn roll: choose standard/super/mega for an already-selected
+	# species. This does not affect the species spawn table. Mega claims chance
+	# first; super can only claim the remainder; standard receives anything left.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return TRAD_ANIMAL_VARIANT_STANDARD
