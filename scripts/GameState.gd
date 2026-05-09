@@ -331,17 +331,21 @@ var mutt_chum_unlocked: bool = false
 var cat_chum_unlocked: bool = false
 var skunk_chum_unlocked: bool = false
 var balanced_chum_unlocked: bool = false
-# Global trad-variant spawn gates for the SECOND spawn roll.
+# Global trad-variant controls for the SECOND spawn roll.
 # Spawn flow is:
 # 1) pick the trad species from spawn_weight / chum
 # 2) pick that species' standard/super/mega variant from variant chance knobs
 #
-# When a global gate is enabled, that variant is eligible for every species and
-# uses the global chance here instead of the per-species chance knobs below.
-# Mega still rolls before super.
+# When on, the enabled bools make that variant eligible for every species,
+# overriding the per-species enabled bools. The chance override bools only
+# control whether the global percentages override the per-species chance
+# percentages; they do not enable variants by themselves. Mega still rolls
+# before super.
 var all_trad_animals_super_enabled: bool = false
 var all_trad_animals_mega_enabled: bool = false
+var all_trad_animals_super_spawn_chance_override_enabled: bool = false
 var all_trad_animals_super_spawn_chance_percent: float = 0.0
+var all_trad_animals_mega_spawn_chance_override_enabled: bool = false
 var all_trad_animals_mega_spawn_chance_percent: float = 0.0
 # Universal subtype-stat overrides. These apply one shared value to every
 # species currently spawning as super or mega, but only for the specific stat
@@ -1231,39 +1235,47 @@ func get_trad_animal_resource_key_for_species(species_id: String) -> String:
 
 func _is_trad_animal_variant_spawnable_for_species(species_id: String, variant_id: String) -> bool:
 	# Variant enable flags only mean "this variant may be selected after this
-	# species wins the species roll." They never make the species itself more or
-	# less likely to be picked.
+	# species wins the species roll." When on, global enabled bools make the
+	# variant eligible for every species, but they never make the species itself
+	# more or less likely to be picked.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return false
 
 	match normalize_trad_animal_variant_id(variant_id):
 		TRAD_ANIMAL_VARIANT_MEGA:
-			return all_trad_animals_mega_enabled or bool(get("%s_mega_enabled" % clean_species))
+			if all_trad_animals_mega_enabled:
+				return true
+			return bool(get("%s_mega_enabled" % clean_species))
 		TRAD_ANIMAL_VARIANT_SUPER:
-			return all_trad_animals_super_enabled or bool(get("%s_super_enabled" % clean_species))
+			if all_trad_animals_super_enabled:
+				return true
+			return bool(get("%s_super_enabled" % clean_species))
 		_:
 			return false
 
 func get_trad_animal_variant_spawn_chance_percent_for_species(species_id: String, variant_id: String) -> float:
 	# SECOND spawn roll tuning: resolve the active chance for one already-chosen
-	# species to appear as this variant. Global gates override per-species chance
-	# values and make that variant eligible for every species.
+	# species to appear as this variant. Global chance override bools choose the
+	# global percentages when this variant is already spawnable; otherwise each
+	# species keeps its own chance.
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return 0.0
 
-	match normalize_trad_animal_variant_id(variant_id):
+	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
+	if not _is_trad_animal_variant_spawnable_for_species(clean_species, clean_variant):
+		return 0.0
+
+	match clean_variant:
 		TRAD_ANIMAL_VARIANT_MEGA:
-			if all_trad_animals_mega_enabled:
+			if all_trad_animals_mega_spawn_chance_override_enabled:
 				return clampf(all_trad_animals_mega_spawn_chance_percent, 0.0, 100.0)
-			if bool(get("%s_mega_enabled" % clean_species)):
-				return clampf(float(get("%s_mega_spawn_chance_percent" % clean_species)), 0.0, 100.0)
+			return clampf(float(get("%s_mega_spawn_chance_percent" % clean_species)), 0.0, 100.0)
 		TRAD_ANIMAL_VARIANT_SUPER:
-			if all_trad_animals_super_enabled:
+			if all_trad_animals_super_spawn_chance_override_enabled:
 				return clampf(all_trad_animals_super_spawn_chance_percent, 0.0, 100.0)
-			if bool(get("%s_super_enabled" % clean_species)):
-				return clampf(float(get("%s_super_spawn_chance_percent" % clean_species)), 0.0, 100.0)
+			return clampf(float(get("%s_super_spawn_chance_percent" % clean_species)), 0.0, 100.0)
 
 	return 0.0
 
