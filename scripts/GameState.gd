@@ -231,9 +231,9 @@ const CHUM_SPAWN_WEIGHT_TABLES := {
 	},
 }
 
-var knocks_per_fudge: int = 3
+var knocks_per_fudge: int = 1
 var knock_bar_fill_speed: float = 0.05
-var fudge_production_time: float = 3.0
+var fudge_production_time: float = 0.5
 var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
 # Special-fudge spawn pool knobs.
@@ -242,7 +242,7 @@ var fudge_per_trigger: int = 1
 # remaining chance, and Regular inherits whatever is left.
 var super_fudge_enabled: bool = false
 var mega_fudge_enabled: bool = false
-var super_fudge_spawn_chance_percent: float = 25.0
+var super_fudge_spawn_chance_percent: float = 100.0
 var mega_fudge_spawn_chance_percent: float = 35.0
 # Special-fudge values are always expressed in regular-fudge units so container
 # intake, overflow decomposition, and future balance changes all share one scale.
@@ -258,7 +258,7 @@ var mega_fudge_value_in_fudges: int = 25
 # wait full interval -> knock. There is no in-game UI for this yet; toggle
 # auto_knocker_enabled via the debugger / code.
 var auto_knocker_enabled: bool = true
-var auto_knocker_interval_seconds: float = 0.25
+var auto_knocker_interval_seconds: float = 0.2
 
 # Hard ceiling on fudge that exists outside the container. Counts landed
 # feeding-area fudge, fudge being carried by minion rats, fudge in the act of
@@ -303,7 +303,7 @@ var minion_rat_fa_cap: int = 4
 # - MRMs fill next up to their cap
 # - standard minion rats fill any remaining space
 var minion_rat_mutant_enabled: bool = false
-var minion_rat_mutant_cap: int = 8
+var minion_rat_mutant_cap: int = 15
 var minion_rat_mutant_move_speed_px_per_second: float = 220.0
 var minion_rat_mutant_eat_time_seconds: float = 2.0
 var minion_rat_king_enabled: bool = false
