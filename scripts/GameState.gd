@@ -62,7 +62,7 @@ var container_defs: Array[Dictionary] = [
 ]
 
 # One-spot knob: default to Small Trough (index 2); see get_container_index_map_text() for the full map.
-var active_container_idx: int = 2
+var active_container_idx: int = 1
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -231,9 +231,9 @@ const CHUM_SPAWN_WEIGHT_TABLES := {
 	},
 }
 
-var knocks_per_fudge: int = 1
+var knocks_per_fudge: int = 3
 var knock_bar_fill_speed: float = 0.05
-var fudge_production_time: float = 0.5
+var fudge_production_time: float = 2
 var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
 # Special-fudge spawn pool knobs.
@@ -242,7 +242,7 @@ var fudge_per_trigger: int = 1
 # remaining chance, and Regular inherits whatever is left.
 var super_fudge_enabled: bool = false
 var mega_fudge_enabled: bool = false
-var super_fudge_spawn_chance_percent: float = 100.0
+var super_fudge_spawn_chance_percent: float = 50.0
 var mega_fudge_spawn_chance_percent: float = 35.0
 # Special-fudge values are always expressed in regular-fudge units so container
 # intake, overflow decomposition, and future balance changes all share one scale.
@@ -257,8 +257,8 @@ var mega_fudge_value_in_fudges: int = 25
 # -> ... -> threshold -> production -> (timer dormant) -> production done ->
 # wait full interval -> knock. There is no in-game UI for this yet; toggle
 # auto_knocker_enabled via the debugger / code.
-var auto_knocker_enabled: bool = true
-var auto_knocker_interval_seconds: float = 0.2
+var auto_knocker_enabled: bool = false
+var auto_knocker_interval_seconds: float = 0.3
 
 # Hard ceiling on fudge that exists outside the container. Counts landed
 # feeding-area fudge, fudge being carried by minion rats, fudge in the act of
@@ -288,14 +288,14 @@ var rat_eat_time_seconds: float = 2.0
 # actively pursuing or eating its assigned fudge. Future behavior should PAUSE
 # this timer during pursue/eat states, not reset it.
 var wild_rat_fudge_quit_seconds: float = 15.0
-var rat_move_speed_px_per_second: float = 220.0
+var rat_move_speed_px_per_second: float = 500.0
 var rat_wander_retarget_min_seconds: float = 0.5
 var rat_wander_retarget_max_seconds: float = 3.0
 
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 4
+var minion_rat_fa_cap: int = 0
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -303,7 +303,7 @@ var minion_rat_fa_cap: int = 4
 # - MRMs fill next up to their cap
 # - standard minion rats fill any remaining space
 var minion_rat_mutant_enabled: bool = false
-var minion_rat_mutant_cap: int = 15
+var minion_rat_mutant_cap: int = 2
 var minion_rat_mutant_move_speed_px_per_second: float = 220.0
 var minion_rat_mutant_eat_time_seconds: float = 2.0
 var minion_rat_king_enabled: bool = false
@@ -313,7 +313,7 @@ var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 15
+var trad_animal_fa_cap: int = 3
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -343,10 +343,10 @@ var balanced_chum_unlocked: bool = false
 # before super.
 var all_trad_animals_super_enabled: bool = false
 var all_trad_animals_mega_enabled: bool = false
-var all_trad_animals_super_spawn_chance_override_enabled: bool = false
-var all_trad_animals_super_spawn_chance_percent: float = 0.0
+var all_trad_animals_super_spawn_chance_override_enabled: bool = true
+var all_trad_animals_super_spawn_chance_percent: float = 50.0
 var all_trad_animals_mega_spawn_chance_override_enabled: bool = false
-var all_trad_animals_mega_spawn_chance_percent: float = 0.0
+var all_trad_animals_mega_spawn_chance_percent: float = 50.0
 # Universal subtype-stat overrides. These apply one shared value to every
 # species currently spawning as super or mega, but only for the specific stat
 # whose paired enable flag is turned on.
@@ -384,7 +384,7 @@ var trash_panda_shiny_objects_min_per_feed: int = 1
 var trash_panda_shiny_objects_max_per_feed: int = 2
 var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var trash_panda_super_enabled: bool = false
-var trash_panda_super_spawn_chance_percent: float = 0.0
+var trash_panda_super_spawn_chance_percent: float = 100.0
 var trash_panda_super_size_width_px: float = 96.0
 var trash_panda_super_size_height_px: float = 48.0
 var trash_panda_super_move_speed_px_per_second: float = 175.0
@@ -394,7 +394,7 @@ var trash_panda_super_drop_min_per_feed: int = 1
 var trash_panda_super_drop_max_per_feed: int = 2
 var trash_panda_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
 var trash_panda_mega_enabled: bool = false
-var trash_panda_mega_spawn_chance_percent: float = 0.0
+var trash_panda_mega_spawn_chance_percent: float = 50.0
 var trash_panda_mega_size_width_px: float = 96.0
 var trash_panda_mega_size_height_px: float = 48.0
 var trash_panda_mega_move_speed_px_per_second: float = 175.0
@@ -414,7 +414,7 @@ var squirrel_nuts_min_per_feed: int = 1
 var squirrel_nuts_max_per_feed: int = 3
 var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var squirrel_super_enabled: bool = false
-var squirrel_super_spawn_chance_percent: float = 0.0
+var squirrel_super_spawn_chance_percent: float = 100.0
 var squirrel_super_size_width_px: float = 72.0
 var squirrel_super_size_height_px: float = 36.0
 var squirrel_super_move_speed_px_per_second: float = 250.0
