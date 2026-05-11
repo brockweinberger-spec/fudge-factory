@@ -313,7 +313,7 @@ var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area after the container-
 # derived population target is calculated. Kept deliberately high by default
 # so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 3
+var trad_animal_fa_cap: int = 4
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -379,7 +379,7 @@ var trash_panda_size_height_px: float = 48.0
 var trash_panda_spawn_weight: int = 50
 var trash_panda_move_speed_px_per_second: float = 225.0
 var trash_panda_eat_time_seconds: float = 2.0
-var trash_panda_fudge_capacity: int = 4
+var trash_panda_fudge_capacity: int = 2
 var trash_panda_shiny_objects_min_per_feed: int = 1
 var trash_panda_shiny_objects_max_per_feed: int = 2
 var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
@@ -439,7 +439,7 @@ var mutt_size_height_px: float = 48.0
 var mutt_spawn_weight: int = 10
 var mutt_move_speed_px_per_second: float = 285.0
 var mutt_eat_time_seconds: float = 2.0
-var mutt_fudge_capacity: int = 5
+var mutt_fudge_capacity: int = 3
 var mutt_bones_min_per_feed: int = 1
 var mutt_bones_max_per_feed: int = 1
 var mutt_resource_variant_id: String = RESOURCE_VARIANT_BASE
@@ -469,7 +469,7 @@ var cat_size_height_px: float = 42.0
 var cat_spawn_weight: int = 10
 var cat_move_speed_px_per_second: float = 225.0
 var cat_eat_time_seconds: float = 2.0
-var cat_fudge_capacity: int = 2
+var cat_fudge_capacity: int = 1
 var cat_cat_nip_min_per_feed: int = 2
 var cat_cat_nip_max_per_feed: int = 3
 var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
@@ -499,7 +499,7 @@ var skunk_size_height_px: float = 42.0
 var skunk_spawn_weight: int = 5
 var skunk_move_speed_px_per_second: float = 175.0
 var skunk_eat_time_seconds: float = 2.0
-var skunk_fudge_capacity: int = 3
+var skunk_fudge_capacity: int = 1
 var skunk_stink_glands_min_per_feed: int = 1
 var skunk_stink_glands_max_per_feed: int = 3
 var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
