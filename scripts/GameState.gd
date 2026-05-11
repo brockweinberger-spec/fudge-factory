@@ -62,7 +62,7 @@ var container_defs: Array[Dictionary] = [
 ]
 
 # One-spot knob: default to Small Trough (index 2); see get_container_index_map_text() for the full map.
-var active_container_idx: int = 2
+var active_container_idx: int = 1
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -231,9 +231,9 @@ const CHUM_SPAWN_WEIGHT_TABLES := {
 	},
 }
 
-var knocks_per_fudge: int = 2
+var knocks_per_fudge: int = 3
 var knock_bar_fill_speed: float = 0.05
-var fudge_production_time: float = 1
+var fudge_production_time: float = 2
 var knock_decay_delay_seconds: float = 2.0
 var fudge_per_trigger: int = 1
 # Special-fudge spawn pool knobs.
@@ -242,7 +242,7 @@ var fudge_per_trigger: int = 1
 # remaining chance, and Regular inherits whatever is left.
 var super_fudge_enabled: bool = false
 var mega_fudge_enabled: bool = false
-var super_fudge_spawn_chance_percent: float = 100.0
+var super_fudge_spawn_chance_percent: float = 50.0
 var mega_fudge_spawn_chance_percent: float = 35.0
 # Special-fudge values are always expressed in regular-fudge units so container
 # intake, overflow decomposition, and future balance changes all share one scale.
@@ -257,7 +257,7 @@ var mega_fudge_value_in_fudges: int = 25
 # -> ... -> threshold -> production -> (timer dormant) -> production done ->
 # wait full interval -> knock. There is no in-game UI for this yet; toggle
 # auto_knocker_enabled via the debugger / code.
-var auto_knocker_enabled: bool = true
+var auto_knocker_enabled: bool = false
 var auto_knocker_interval_seconds: float = 0.3
 
 # Hard ceiling on fudge that exists outside the container. Counts landed
@@ -288,14 +288,14 @@ var rat_eat_time_seconds: float = 2.0
 # actively pursuing or eating its assigned fudge. Future behavior should PAUSE
 # this timer during pursue/eat states, not reset it.
 var wild_rat_fudge_quit_seconds: float = 15.0
-var rat_move_speed_px_per_second: float = 325.0
+var rat_move_speed_px_per_second: float = 500.0
 var rat_wander_retarget_min_seconds: float = 0.5
 var rat_wander_retarget_max_seconds: float = 3.0
 
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 3
+var minion_rat_fa_cap: int = 0
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -377,7 +377,7 @@ var all_mega_trad_animals_fudge_capacity_override: int = 75
 var trash_panda_size_width_px: float = 96.0
 var trash_panda_size_height_px: float = 48.0
 var trash_panda_spawn_weight: int = 50
-var trash_panda_move_speed_px_per_second: float = 225.0
+var trash_panda_move_speed_px_per_second: float = 175.0
 var trash_panda_eat_time_seconds: float = 2.0
 var trash_panda_fudge_capacity: int = 4
 var trash_panda_shiny_objects_min_per_feed: int = 1
@@ -407,7 +407,7 @@ var trash_panda_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var squirrel_size_width_px: float = 72.0
 var squirrel_size_height_px: float = 36.0
 var squirrel_spawn_weight: int = 25
-var squirrel_move_speed_px_per_second: float = 300.0
+var squirrel_move_speed_px_per_second: float = 250.0
 var squirrel_eat_time_seconds: float = 2.0
 var squirrel_fudge_capacity: int = 1
 var squirrel_nuts_min_per_feed: int = 1
@@ -437,7 +437,7 @@ var squirrel_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var mutt_size_width_px: float = 96.0
 var mutt_size_height_px: float = 48.0
 var mutt_spawn_weight: int = 10
-var mutt_move_speed_px_per_second: float = 285.0
+var mutt_move_speed_px_per_second: float = 235.0
 var mutt_eat_time_seconds: float = 2.0
 var mutt_fudge_capacity: int = 5
 var mutt_bones_min_per_feed: int = 1
@@ -467,7 +467,7 @@ var mutt_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var cat_size_width_px: float = 84.0
 var cat_size_height_px: float = 42.0
 var cat_spawn_weight: int = 10
-var cat_move_speed_px_per_second: float = 225.0
+var cat_move_speed_px_per_second: float = 175.0
 var cat_eat_time_seconds: float = 2.0
 var cat_fudge_capacity: int = 2
 var cat_cat_nip_min_per_feed: int = 2
@@ -497,7 +497,7 @@ var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 var skunk_size_width_px: float = 84.0
 var skunk_size_height_px: float = 42.0
 var skunk_spawn_weight: int = 5
-var skunk_move_speed_px_per_second: float = 175.0
+var skunk_move_speed_px_per_second: float = 125.0
 var skunk_eat_time_seconds: float = 2.0
 var skunk_fudge_capacity: int = 3
 var skunk_stink_glands_min_per_feed: int = 1
