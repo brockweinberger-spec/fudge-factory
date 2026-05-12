@@ -2390,7 +2390,7 @@ func add_money_cents(delta_cents: int) -> void:
 	if delta_cents == 0:
 		return
 	var old := money_cents
-	money_cents = maxi(0, money_cents + delta_cents)
+	money_cents = clampi(money_cents + delta_cents, 0, get_cash_wallet_capacity_cents())
 	if money_cents != old:
 		if money_cents > old:
 			_has_ever_gained_money = true
