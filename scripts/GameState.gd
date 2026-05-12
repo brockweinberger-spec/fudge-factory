@@ -564,6 +564,7 @@ var global_pathogen_multiplier: float = 1.0
 const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"knocks_per_fudge",
 	"fudge_per_trigger",
+	"cash_wallet_capacity_cents",
 	"crumbs_min",
 	"crumbs_max",
 	"minion_rat_fa_cap",
@@ -2401,7 +2402,7 @@ func get_money_cents() -> int:
 
 func get_cash_wallet_capacity_cents() -> int:
 	# Exposes the authored cash wallet size for UI and future upgrade hooks.
-	return maxi(0, cash_wallet_capacity_cents)
+	return maxi(0, cash_wallet_capacity_cents + get_tuning_int_bonus("cash_wallet_capacity_cents"))
 
 func has_ever_gained_money() -> bool:
 	# One-time UI unlock helper: stays true after the first positive cash gain,
