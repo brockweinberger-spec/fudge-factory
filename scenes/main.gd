@@ -1707,11 +1707,12 @@ func _sync_resource_auto_buttons(resource_key: String, auto_sell_button: Button,
 	# Syncs the two auto-mode toggle buttons for a given resource row.
 	# This is generic row logic; later, other resource rows can reuse it.
 	var mode := GameState.get_resource_auto_mode(resource_key)
+	var auto_sell_pending := GameState.is_auto_sell_restore_pending(resource_key)
 
-	auto_sell_button.button_pressed = (mode == GameState.AutoMode.SELL)
+	auto_sell_button.button_pressed = (mode == GameState.AutoMode.SELL or auto_sell_pending)
 	auto_feed_button.button_pressed = (mode == GameState.AutoMode.FEED)
 
-	_set_cycle_button_visual(auto_sell_button, auto_sell_button.button_pressed)
+	_set_cycle_button_visual(auto_sell_button, auto_sell_button.button_pressed and not auto_sell_pending)
 	_set_cycle_button_visual(auto_feed_button, auto_feed_button.button_pressed)
 	
 func _build_resource_chart_rows() -> void:
@@ -1966,8 +1967,8 @@ func _refresh_resource_row(
 
 	var amount := GameState.get_resource_amount(resource_key)
 	amount_label.text = _format_resource_wallet_amount_text(resource_key, amount)
-	sell_button.disabled = (amount <= 0)
-	feed_button.disabled = (amount <= 0)
+	sell_button.disabled = not GameState.can_sell_resource(resource_key)
+	feed_button.disabled = not GameState.can_feed_resource(resource_key)
 	# --- Satiety gate (UI layer) ---
 	# There are three independent things at play here, and they each do a
 	# different job. Read this once and the rest is obvious:
@@ -2126,6 +2127,7 @@ func _sync_pathogen_label() -> void:
 
 func _on_money_changed(_new_amount_cents: int, _delta_cents: int) -> void:
 	_refresh_currency_and_satiety_ui()
+	_refresh_all_registered_resource_rows()
 	_sync_unlock_gated_ui_visibility()
 	_update_tracked_upgrade_jiggle_runtime(0.0)
 	if _delta_cents > 0:
@@ -8455,6 +8457,8 @@ func _on_resource_auto_sell_toggled(pressed: bool, resource_key: String) -> void
 	var cur := GameState.get_resource_auto_mode(resource_key)
 	if pressed:
 		GameState.set_resource_auto_mode(resource_key, GameState.AutoMode.SELL)
+	elif GameState.is_auto_sell_restore_pending(resource_key):
+		GameState.cancel_auto_sell_restore(resource_key)
 	elif cur == GameState.AutoMode.SELL:
 		GameState.set_resource_auto_mode(resource_key, GameState.AutoMode.NONE)
 

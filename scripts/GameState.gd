@@ -933,6 +933,8 @@ var _resource_auto_mode: Dictionary = {
 # Captured in _deselect_all_auto_feed and re-applied in claim_satiety_tier_reward
 # when a new tier starts, so players don't have to re-toggle auto-feed every tier.
 var _auto_feed_restore_on_next_tier: Array[String] = []
+var _auto_sell_restore_when_cash_available: Array[String] = []
+var _is_pausing_auto_sell_for_cash_cap: bool = false
 
 # Re-entry guard for auto-sell / auto-feed.
 # Positive resource gains funnel through add_resource(...), which may
@@ -2241,8 +2243,8 @@ func add_resource(resource_key: String, delta: int) -> void:
 func _apply_resource_auto_mode_after_positive_gain(resource_key: String) -> void:
 	# Centralized post-gain automation seam.
 	# This runs only after a positive resource gain has already been applied to
-	# the wallet. From there, the current auto mode decides whether the full
-	# current wallet amount should immediately be bulk-sold or bulk-fed.
+	# the wallet. From there, the current auto mode decides whether the wallet
+	# contents should be processed by sell/feed rules.
 	#
 	# Keeping this in GameState ensures the behavior applies uniformly to every
 	# valid gain path: player pickup, minion pickup, dev grants, and future
@@ -2266,10 +2268,76 @@ func _apply_resource_auto_mode_after_positive_gain(resource_key: String) -> void
 
 	_is_applying_resource_auto_mode = true
 	if mode == AutoMode.SELL:
-		sell_all_resource(resource_key)
+		if has_cash_wallet_space():
+			sell_all_resource(resource_key)
+		else:
+			_pause_all_auto_sell_until_cash_available()
 	elif mode == AutoMode.FEED:
 		feed_all_resource(resource_key)
 	_is_applying_resource_auto_mode = false
+
+func has_cash_wallet_space() -> bool:
+	return get_cash_wallet_space_cents() > 0
+
+func get_cash_wallet_space_cents() -> int:
+	return maxi(0, get_cash_wallet_capacity_cents() - money_cents)
+
+func _get_sellable_amount_for_cash_space(resource_key: String, requested_amount: int) -> int:
+	# Allows one final resource sale to overrun the remaining cash space so the
+	# wallet receives the partial value and the excess proceeds are wasted.
+	var available_amount: int = mini(get_resource_amount(resource_key), requested_amount)
+	if available_amount <= 0 or not has_cash_wallet_space():
+		return 0
+	var sell_value_cents: int = get_resource_sell_value_cents(resource_key)
+	if sell_value_cents <= 0:
+		return available_amount
+	@warning_ignore("integer_division")
+	var units_that_can_add_cash: int = (get_cash_wallet_space_cents() + sell_value_cents - 1) / sell_value_cents
+	return mini(available_amount, maxi(1, units_that_can_add_cash))
+
+func _remember_auto_sell_restore(resource_key: String) -> void:
+	var clean_resource := String(resource_key).strip_edges()
+	if clean_resource == "" or _auto_sell_restore_when_cash_available.has(clean_resource):
+		return
+	_auto_sell_restore_when_cash_available.append(clean_resource)
+
+func _forget_auto_sell_restore(resource_key: String) -> void:
+	var clean_resource := String(resource_key).strip_edges()
+	var index := _auto_sell_restore_when_cash_available.find(clean_resource)
+	if index >= 0:
+		_auto_sell_restore_when_cash_available.remove_at(index)
+
+func is_auto_sell_restore_pending(resource_key: String) -> bool:
+	return _auto_sell_restore_when_cash_available.has(String(resource_key).strip_edges())
+
+func cancel_auto_sell_restore(resource_key: String) -> void:
+	# Lets the UI treat a paused auto-sell toggle click as the player's manual
+	# opt-out from resuming that auto-sell when cash space returns.
+	_forget_auto_sell_restore(resource_key)
+	resource_auto_mode_changed.emit(resource_key, get_resource_auto_mode(resource_key))
+
+func _pause_all_auto_sell_until_cash_available() -> void:
+	# Temporarily drops auto-sell modes while the cash wallet is full, preserving
+	# the player's intent so those modes can resume once spending opens space.
+	if has_cash_wallet_space():
+		return
+	_is_pausing_auto_sell_for_cash_cap = true
+	for resource_key in _resource_auto_mode.keys():
+		var clean_resource := String(resource_key)
+		if get_resource_auto_mode(clean_resource) == AutoMode.SELL:
+			_remember_auto_sell_restore(clean_resource)
+			set_resource_auto_mode(clean_resource, AutoMode.NONE)
+	_is_pausing_auto_sell_for_cash_cap = false
+
+func _restore_auto_sell_when_cash_available() -> void:
+	# Re-enables any cash-cap-paused auto-sells as soon as wallet space returns.
+	if not has_cash_wallet_space() or _auto_sell_restore_when_cash_available.is_empty():
+		return
+	var to_restore: Array[String] = _auto_sell_restore_when_cash_available.duplicate()
+	_auto_sell_restore_when_cash_available.clear()
+	for resource_key in to_restore:
+		if has_cash_wallet_space() and get_resource_auto_mode(resource_key) == AutoMode.NONE:
+			set_resource_auto_mode(resource_key, AutoMode.SELL)
 
 func can_sell_resource(resource_key: String, amount: int = 1) -> bool:
 	# Returns true if the requested resource amount can be sold right now.
@@ -2277,6 +2345,8 @@ func can_sell_resource(resource_key: String, amount: int = 1) -> bool:
 	if amount <= 0:
 		return false
 	if not resource_exists(resource_key):
+		return false
+	if not has_cash_wallet_space():
 		return false
 	return get_resource_amount(resource_key) >= amount
 
@@ -2286,8 +2356,11 @@ func sell_resource(resource_key: String, amount: int = 1) -> bool:
 	if not can_sell_resource(resource_key, amount):
 		return false
 
-	var total_value_cents: int = get_resource_sell_value_cents(resource_key) * amount
-	add_resource(resource_key, -amount)
+	var sell_amount: int = _get_sellable_amount_for_cash_space(resource_key, amount)
+	if sell_amount <= 0:
+		return false
+	var total_value_cents: int = get_resource_sell_value_cents(resource_key) * sell_amount
+	add_resource(resource_key, -sell_amount)
 	add_money_cents(total_value_cents)
 	return true
 
@@ -2297,9 +2370,9 @@ func sell_one_resource(resource_key: String) -> bool:
 	return sell_resource(resource_key, 1)
 
 func sell_all_resource(resource_key: String) -> bool:
-	# Bulk-sells the entire current wallet amount for this resource.
-	# This is intended for auto-sell mode, which should flush the full gained
-	# amount immediately rather than stepping one unit at a time.
+	# Bulk-sells as much of the current wallet amount as the cash wallet allows.
+	# This is intended for auto-sell mode, which should process as much as the
+	# current cash wallet can accept rather than stepping one unit at a time.
 	var amount := get_resource_amount(resource_key)
 	if amount <= 0:
 		return false
@@ -2366,7 +2439,7 @@ func set_resource_auto_mode(resource_key: String, new_mode: int) -> void:
 	#
 	# Behavior:
 	# - NONE: disable automation and leave wallet contents alone
-	# - SELL: immediately bulk-sell whatever is already in wallet
+	# - SELL: immediately bulk-sell whatever the cash wallet can currently accept
 	# - FEED: immediately bulk-feed whatever is already in wallet
 	#
 	# Future positive gains are then handled by
@@ -2374,13 +2447,23 @@ func set_resource_auto_mode(resource_key: String, new_mode: int) -> void:
 	var mode := int(new_mode)
 	if mode < AutoMode.NONE or mode > AutoMode.SELL:
 		mode = AutoMode.NONE
+	if mode != AutoMode.SELL and not _is_pausing_auto_sell_for_cash_cap:
+		_forget_auto_sell_restore(resource_key)
+	if mode == AutoMode.SELL and not has_cash_wallet_space():
+		_remember_auto_sell_restore(resource_key)
+		if get_resource_auto_mode(resource_key) != AutoMode.NONE:
+			_resource_auto_mode[resource_key] = AutoMode.NONE
+			resource_auto_mode_changed.emit(resource_key, AutoMode.NONE)
+		else:
+			resource_auto_mode_changed.emit(resource_key, AutoMode.NONE)
+		return
 	if get_resource_auto_mode(resource_key) == mode:
 		return
 	_resource_auto_mode[resource_key] = mode
 	resource_auto_mode_changed.emit(resource_key, mode)
 	if mode == AutoMode.SELL:
-		# Turning auto-sell on should immediately flush any resource already
-		# sitting in the wallet, rather than waiting for the next positive gain.
+		# Turning auto-sell on should immediately process any resource already
+		# sitting in the wallet, up to the current cash-space limit.
 		sell_all_resource(resource_key)
 	elif mode == AutoMode.FEED:
 		# Turning auto-feed on should immediately flush any resource already
@@ -2396,6 +2479,10 @@ func add_money_cents(delta_cents: int) -> void:
 		if money_cents > old:
 			_has_ever_gained_money = true
 		money_changed.emit(money_cents, money_cents - old)
+		if has_cash_wallet_space():
+			_restore_auto_sell_when_cash_available()
+		else:
+			_pause_all_auto_sell_until_cash_available()
 
 func get_money_cents() -> int:
 	return money_cents
