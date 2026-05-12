@@ -858,7 +858,7 @@ func _refresh_chum_button() -> void:
 	if chum_button == null or not is_instance_valid(chum_button):
 		return
 
-	chum_button.text = "Chum: %s" % GameState.get_active_chum_type_display_name()
+	chum_button.text = "CHUM: %s" % GameState.get_active_chum_type_display_name().to_upper()
 
 func _reveal_chum_button() -> void:
 	# Centralizes the Chum unlock reveal so debug triggers and the future upgrade
@@ -2051,9 +2051,12 @@ func _on_resource_wallet_capacity_changed(resource_key: String, _new_capacity: i
 	_request_minion_rat_overwatch_refresh()
 
 func _refresh_currency_and_satiety_ui() -> void:
-	# Refreshes the cash label. Satiety text is now owned by _sync_satiety_bar().
+	# Refreshes the cash label with current money and the wallet size.
+	# Satiety text is now owned by _sync_satiety_bar().
 	if cash_label != null and is_instance_valid(cash_label):
-		cash_label.text = "CASH: %s" % GameState.format_money_from_cents(GameState.get_money_cents())
+		var current_money_text := GameState.format_money_from_cents(GameState.get_money_cents())
+		var wallet_size_text := GameState.format_money_from_cents(GameState.get_cash_wallet_capacity_cents())
+		cash_label.text = "%s / %s" % [current_money_text, wallet_size_text]
 
 func _setup_pathogen_bar() -> void:
 	if pathogen_bar_root == null or not is_instance_valid(pathogen_bar_root):

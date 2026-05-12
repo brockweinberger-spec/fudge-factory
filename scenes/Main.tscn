@@ -314,7 +314,7 @@ layout_mode = 2
 
 [node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/CashPlaceholder" unique_id=1413130166]
 layout_mode = 2
-text = "CASH"
+text = "$0.00 / $10.00"
 horizontal_alignment = 1
 
 [node name="UpgradesButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack" unique_id=1504777269]
@@ -333,7 +333,7 @@ unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(288, 54)
 layout_mode = 2
-text = "CHUM"
+text = "CHUM: NONE"
 
 [node name="ResourcesPlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC" unique_id=366095654]
 custom_minimum_size = Vector2(365, 432)

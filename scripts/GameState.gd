@@ -843,6 +843,7 @@ var _resource_feed_bonus_sources: Dictionary = {}
 var _resource_wallet_capacity_bonus_sources: Dictionary = {}
 
 # Stored as integer cents (e.g. 123 = $1.23)
+var cash_wallet_capacity_cents: int = 1000
 var money_cents: int = 0
 var _has_ever_gained_money: bool = false
 
@@ -2397,6 +2398,10 @@ func add_money_cents(delta_cents: int) -> void:
 
 func get_money_cents() -> int:
 	return money_cents
+
+func get_cash_wallet_capacity_cents() -> int:
+	# Exposes the authored cash wallet size for UI and future upgrade hooks.
+	return maxi(0, cash_wallet_capacity_cents)
 
 func has_ever_gained_money() -> bool:
 	# One-time UI unlock helper: stays true after the first positive cash gain,
