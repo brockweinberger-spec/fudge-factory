@@ -440,6 +440,7 @@ func _ready() -> void:
 	GameState.satiety_tier_state_changed.connect(_on_satiety_tier_state_changed)
 	GameState.minion_rat_cap_changed.connect(_on_minion_rat_cap_changed)
 	GameState.minion_rat_population_config_changed.connect(_on_minion_rat_population_config_changed)
+	GameState.trad_animal_cap_changed.connect(_on_trad_animal_cap_changed)
 	GameState.chum_type_unlocked.connect(_on_chum_type_unlocked)
 	GameState.active_chum_type_changed.connect(_on_active_chum_type_changed)
 
@@ -929,6 +930,11 @@ func _on_minion_rat_population_config_changed() -> void:
 	# replacement spawns, so always run the full composition sync.
 	_sync_minion_rat_population_to_cap()
 	_request_minion_rat_overwatch_refresh()
+
+func _on_trad_animal_cap_changed(_new_cap: int, _old_cap: int) -> void:
+	# Runtime cap increases from upgrades should resume passive trad spawning
+	# immediately instead of waiting for an existing animal to exit.
+	_ensure_trad_animal_spawn_timer_running_if_needed()
 
 func _request_minion_rat_overwatch_refresh() -> void:
 	# Event-driven assignment requests coalesce here and are serviced once in

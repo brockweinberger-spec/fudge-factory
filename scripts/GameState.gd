@@ -62,7 +62,7 @@ var container_defs: Array[Dictionary] = [
 ]
 
 # One-spot knob: default to Small Trough (index 2); see get_container_index_map_text() for the full map.
-var active_container_idx: int = 2
+var active_container_idx: int = 1
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -80,20 +80,11 @@ func get_container_id_by_index(idx: int) -> String:
 	var d := get_container_def_by_index(idx)
 	return String(d.get("id", ""))
 
-func get_container_trad_animal_cap_by_index(idx: int) -> int:
-	# Trad-animal cap is derived automatically from the container's max fudge capacity.
-	var d := get_container_def_by_index(idx)
-	var container_capacity: int = maxi(0, int(d.get("capacity", 0)))
-	return maxi(0, ceili(float(container_capacity) * 1.0))
-
-func get_active_container_trad_animal_cap() -> int:
-	return get_container_trad_animal_cap_by_index(active_container_idx)
-
 func get_trad_animal_cap() -> int:
-	# Trad animals still scale from the active container's authored capacity,
-	# but this final getter also applies the standalone FA cap knob so callers
-	# can clamp passive population without rewriting container balance.
-	return mini(get_active_container_trad_animal_cap(), get_trad_animal_fa_cap())
+	# Trad-animal population is controlled only by the effective Feeding Area cap.
+	# Container capacity controls contained fudge, not how many trad animals may
+	# exist in the Feeding Area.
+	return get_trad_animal_fa_cap()
 
 # Handy for debugging / future dev UI: prints which index is which container.
 func get_container_index_map_text() -> String:
@@ -310,10 +301,10 @@ var minion_rat_king_enabled: bool = false
 var minion_rat_king_cap: int = 5
 var minion_rat_king_move_speed_px_per_second: float = 220.0
 var minion_rat_king_eat_time_seconds: float = 2.0
-# Hard ceiling on live trad animals in the feeding area after the container-
-# derived population target is calculated. Kept deliberately high by default
-# so existing balance is preserved until this knob is tuned lower.
-var trad_animal_fa_cap: int = 4
+# Hard ceiling on live trad animals in the feeding area. Container capacity no
+# longer participates in trad-animal population sizing; upgrades should adjust
+# this value through set_trad_animal_fa_cap() or the trad_animal_fa_cap tuning key.
+var trad_animal_fa_cap: int = 14
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -334,11 +325,11 @@ var balanced_chum_unlocked: bool = false
 # Chum V2 toggles add a shared targeted-feeding effect for the active species.
 # They are GameState-owned so future upgrades/debug tools can enable each one
 # without adding chum UI state.
-var squirrel_chum_v2_active: bool = false
-var mutt_chum_v2_active: bool = false
-var cat_chum_v2_active: bool = false
-var skunk_chum_v2_active: bool = false
-var chum_v2_cooldown_seconds: float = 50.0
+var squirrel_chum_v2_active: bool = true
+var mutt_chum_v2_active: bool = true
+var cat_chum_v2_active: bool = true
+var skunk_chum_v2_active: bool = true
+var chum_v2_cooldown_seconds: float = 10.0
 # Global trad-variant controls for the SECOND spawn roll.
 # Spawn flow is:
 # 1) pick the trad species from spawn_weight / chum
@@ -504,7 +495,7 @@ var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 var skunk_size_width_px: float = 84.0
 var skunk_size_height_px: float = 42.0
-var skunk_spawn_weight: int = 5
+var skunk_spawn_weight: int = 1
 var skunk_move_speed_px_per_second: float = 175.0
 var skunk_eat_time_seconds: float = 2.0
 var skunk_fudge_capacity: int = 1
@@ -744,6 +735,7 @@ signal first_unlocked_upgrade_changed(node_id: String)
 signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
+signal trad_animal_cap_changed(new_cap: int, old_cap: int)
 signal chum_type_unlocked(chum_type_id: String)
 signal active_chum_type_changed(new_chum_type_id: String, old_chum_type_id: String)
 
@@ -1601,6 +1593,7 @@ func clear_upgrade_effect_state() -> void:
 	# Authored upgrade definitions and saved rank progress remain untouched.
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	var old_trad_animal_cap: int = get_trad_animal_cap()
 	_upgrade_flags.clear()
 	_upgrade_flag_sources.clear()
 	_tuning_int_bonus.clear()
@@ -1615,6 +1608,7 @@ func clear_upgrade_effect_state() -> void:
 	_resource_wallet_capacity_bonus_sources.clear()
 	_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
+	_emit_trad_animal_cap_changed_if_needed(old_trad_animal_cap)
 
 func set_upgrade_flag(flag_name: String, enabled: bool, sources: Array = []) -> void:
 	# Stores a persistent boolean flag derived from unlocked upgrades.
@@ -1649,6 +1643,7 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 		return
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	var old_trad_animal_cap: int = get_trad_animal_cap()
 	if total == 0:
 		_tuning_int_bonus.erase(clean_key)
 		_tuning_int_sources.erase(clean_key)
@@ -1659,12 +1654,20 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 		_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	if clean_key in ["minion_rat_fa_cap", "minion_rat_mutant_cap", "minion_rat_king_cap"]:
 		_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
+	if clean_key == "trad_animal_fa_cap":
+		_emit_trad_animal_cap_changed_if_needed(old_trad_animal_cap)
 
 func _emit_minion_rat_cap_changed_if_needed(old_cap: int) -> void:
 	var new_cap: int = get_minion_rat_cap()
 	if new_cap == old_cap:
 		return
 	minion_rat_cap_changed.emit(new_cap, old_cap)
+
+func _emit_trad_animal_cap_changed_if_needed(old_cap: int) -> void:
+	var new_cap: int = get_trad_animal_cap()
+	if new_cap == old_cap:
+		return
+	trad_animal_cap_changed.emit(new_cap, old_cap)
 
 func _get_minion_rat_population_config_signature() -> Dictionary:
 	# Captures the effective target mix for the shared minion pool so callers only
@@ -2037,6 +2040,16 @@ func set_minion_rat_king_cap(value: int) -> void:
 
 func get_trad_animal_fa_cap() -> int:
 	return maxi(0, trad_animal_fa_cap + get_tuning_int_bonus("trad_animal_fa_cap"))
+
+func set_trad_animal_fa_cap(value: int) -> void:
+	# Updates the authored trad-animal population cap through one helper so
+	# runtime callers emit the same change signal as upgrade tuning bonuses.
+	var new_value: int = maxi(0, value)
+	if trad_animal_fa_cap == new_value:
+		return
+	var old_cap: int = get_trad_animal_cap()
+	trad_animal_fa_cap = new_value
+	_emit_trad_animal_cap_changed_if_needed(old_cap)
 
 func get_trad_animal_spawn_min_seconds() -> float:
 	return maxf(0.0, trad_animal_spawn_min_seconds + get_tuning_float_bonus("trad_animal_spawn_min_seconds"))
