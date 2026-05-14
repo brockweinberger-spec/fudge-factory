@@ -329,7 +329,7 @@ var squirrel_chum_v2_active: bool = false
 var mutt_chum_v2_active: bool = false
 var cat_chum_v2_active: bool = false
 var skunk_chum_v2_active: bool = false
-var chum_v2_cooldown_seconds: float = 50.0
+var chum_v2_cooldown_seconds: float = 30.0
 # Global trad-variant controls for the SECOND spawn roll.
 # Spawn flow is:
 # 1) pick the trad species from spawn_weight / chum

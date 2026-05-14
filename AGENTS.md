@@ -48,7 +48,7 @@ Fudge Types
 - Regular Fudge is the standard fudge: worth 1, spawnable normally, edible by wild/minion rats, and directly transportable into the container by all minion rats. In code, it uses the default single-fudge path.
 - Super and Mega Fudge are larger special variants worth 5 and 25 regular fudges. Wild rats ignore them, and dropping them on the container converts them into regular contained fudges plus overflow if needed.
 
-Chum button: Cycles through unlocked chum types. The active chum type changes the trad animal spawn table, increasing or balancing the chance that certain trad animals spawn when a trad animal spawn happens. Chum: None uses the normal base spawn weights.
+Chum button: Cycles through unlocked chum types. The active chum type changes the trad animal spawn table, increasing or balancing the chance that certain trad animals spawn when a trad animal spawn happens. Chum: None uses the normal base spawn weights. Most of the chums have a toggleable V2 mode, which prioritize their matching trad animal species as the next fresh feeder (on a cooldown), also forcing that species on the next natural spawn if none are present already.
 
 Resources
 Can be clicked by the player or picked up by minion rats, at which point the resources chart gains an entry for that resource (showing resource name, quantity held, sell button, feed button, automation toggles). Helper functions are implemented for adding money, formatting money for UI, adding satiety, checking whether a resource wallet can accept more. 
