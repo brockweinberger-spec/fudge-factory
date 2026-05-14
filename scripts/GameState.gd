@@ -62,7 +62,7 @@ var container_defs: Array[Dictionary] = [
 ]
 
 # One-spot knob: default to Small Trough (index 2); see get_container_index_map_text() for the full map.
-var active_container_idx: int = 1
+var active_container_idx: int = 2
 
 func get_active_container_def() -> Dictionary:
 	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
@@ -304,7 +304,7 @@ var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area. Container capacity no
 # longer participates in trad-animal population sizing; upgrades should adjust
 # this value through set_trad_animal_fa_cap() or the trad_animal_fa_cap tuning key.
-var trad_animal_fa_cap: int = 14
+var trad_animal_fa_cap: int = 4
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -325,11 +325,11 @@ var balanced_chum_unlocked: bool = false
 # Chum V2 toggles add a shared targeted-feeding effect for the active species.
 # They are GameState-owned so future upgrades/debug tools can enable each one
 # without adding chum UI state.
-var squirrel_chum_v2_active: bool = true
-var mutt_chum_v2_active: bool = true
-var cat_chum_v2_active: bool = true
-var skunk_chum_v2_active: bool = true
-var chum_v2_cooldown_seconds: float = 10.0
+var squirrel_chum_v2_active: bool = false
+var mutt_chum_v2_active: bool = false
+var cat_chum_v2_active: bool = false
+var skunk_chum_v2_active: bool = false
+var chum_v2_cooldown_seconds: float = 50.0
 # Global trad-variant controls for the SECOND spawn roll.
 # Spawn flow is:
 # 1) pick the trad species from spawn_weight / chum
@@ -495,7 +495,7 @@ var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
 
 var skunk_size_width_px: float = 84.0
 var skunk_size_height_px: float = 42.0
-var skunk_spawn_weight: int = 1
+var skunk_spawn_weight: int = 5
 var skunk_move_speed_px_per_second: float = 175.0
 var skunk_eat_time_seconds: float = 2.0
 var skunk_fudge_capacity: int = 1
@@ -1021,6 +1021,14 @@ func get_active_chum_type_id() -> String:
 
 func get_active_chum_type_display_name() -> String:
 	return get_chum_type_display_name(get_active_chum_type_id())
+
+func get_active_chum_button_display_name() -> String:
+	# HUD label helper: add the V2 suffix only when the active chum has its
+	# matching V2 toggle enabled.
+	var display_name: String = get_active_chum_type_display_name()
+	if get_active_chum_v2_species_id() != "":
+		display_name += " V2"
+	return display_name
 
 func is_chum_type_unlocked(chum_type_id: String) -> bool:
 	var clean_chum: String = normalize_chum_type_id(chum_type_id)

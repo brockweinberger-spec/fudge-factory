@@ -862,7 +862,7 @@ func _refresh_chum_button() -> void:
 	if chum_button == null or not is_instance_valid(chum_button):
 		return
 
-	chum_button.text = "CHUM: %s" % GameState.get_active_chum_type_display_name().to_upper()
+	chum_button.text = "CHUM: %s" % GameState.get_active_chum_button_display_name().to_upper()
 
 func _reveal_chum_button() -> void:
 	# Centralizes the Chum unlock reveal so debug triggers and the future upgrade
