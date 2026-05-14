@@ -307,6 +307,9 @@ var _trad_animal_container_feed_slot: Dictionary = {}
 var _trad_animal_center_waypoints_remaining: Dictionary = {}
 var _trad_animal_spawn_timer_active: bool = false
 var _trad_animal_spawn_timer_generation: int = 0
+var _chum_v2_cooldown_remaining_seconds: float = 0.0
+var _chum_v2_marked_trad_animal: Control = null
+var _chum_v2_pending_forced_species_id: String = ""
 
 # Feeding-area occupancy + landing reservations
 #
@@ -898,6 +901,8 @@ func _on_chum_type_unlocked(_chum_type_id: String) -> void:
 func _on_active_chum_type_changed(_new_chum_type_id: String, _old_chum_type_id: String) -> void:
 	_refresh_chum_button()
 	_refresh_chum_tooltip_if_visible()
+	_refresh_chum_v2_runtime_state()
+	_try_apply_chum_v2_effect()
 
 func _deferred_initial_minion_rat_population_sync() -> void:
 	# Startup sync must wait until after _ready() has finished and Control
@@ -1107,13 +1112,7 @@ func _trad_animal_count_line() -> String:
 	_prune_invalid_trad_animal_runtime_state()
 	return "Trad_Animals = %d" % _trad_animals.size()
 
-func _choose_weighted_trad_animal_spawn_spec() -> Dictionary:
-	# Chooses WHICH trad species should spawn for an already-authorized passive
-	# trad spawn event.
-	#
-	# This function does NOT decide whether a spawn event happens at all.
-	# It only converts the authored GameState weights into one species choice.
-	# Species with a missing scene or a non-positive weight are skipped.
+func _get_trad_animal_spawn_specs() -> Array[Dictionary]:
 	var specs: Array[Dictionary] = [
 		{
 			"species_id": "trash_panda",
@@ -1141,11 +1140,34 @@ func _choose_weighted_trad_animal_spawn_spec() -> Dictionary:
 			"weight": GameState.get_skunk_spawn_weight(),
 		},
 	]
+	return specs
 
+func _get_trad_animal_spawn_spec_for_species(species_id: String) -> Dictionary:
+	var clean_species: String = GameState.normalize_trad_animal_species_id(species_id)
+	if clean_species == "":
+		return {}
+
+	for spec in _get_trad_animal_spawn_specs():
+		if String(spec.get("species_id", "")) != clean_species:
+			continue
+		var scene: PackedScene = spec.get("scene", null) as PackedScene
+		if scene == null:
+			return {}
+		return spec
+
+	return {}
+
+func _choose_weighted_trad_animal_spawn_spec() -> Dictionary:
+	# Chooses WHICH trad species should spawn for an already-authorized passive
+	# trad spawn event.
+	#
+	# This function does NOT decide whether a spawn event happens at all.
+	# It only converts the authored GameState weights into one species choice.
+	# Species with a missing scene or a non-positive weight are skipped.
 	var valid_specs: Array[Dictionary] = []
 	var total_weight: int = 0
 
-	for spec in specs:
+	for spec in _get_trad_animal_spawn_specs():
 		var scene: PackedScene = spec.get("scene", null) as PackedScene
 		var weight: int = int(spec.get("weight", 0))
 		if scene == null:
@@ -1172,7 +1194,16 @@ func _spawn_one_passive_trad_animal() -> bool:
 	# - choose a legal home side (left/right only)
 	# - spawn from that feeding edge
 	# - keep that side as the animal's authored home side for later wandering/exit rules
-	var spawn_spec: Dictionary = _choose_weighted_trad_animal_spawn_spec()
+	var forced_species_id: String = _get_valid_chum_v2_pending_forced_species_id()
+	var spawn_spec: Dictionary = {}
+	if forced_species_id != "":
+		spawn_spec = _get_trad_animal_spawn_spec_for_species(forced_species_id)
+		if spawn_spec.is_empty():
+			_clear_chum_v2_pending_forced_species()
+			forced_species_id = ""
+
+	if spawn_spec.is_empty():
+		spawn_spec = _choose_weighted_trad_animal_spawn_spec()
 	if spawn_spec.is_empty():
 		return false
 
@@ -1200,6 +1231,9 @@ func _spawn_one_passive_trad_animal() -> bool:
 		trad_animal_ctrl,
 		initial_capacity
 	)
+	if forced_species_id != "":
+		_clear_chum_v2_pending_forced_species()
+		_set_chum_v2_marked_trad_animal(trad_animal_ctrl)
 	_begin_trad_animal_home_side_entry(trad_animal_ctrl, home_side)
 	return true
 
@@ -1319,6 +1353,7 @@ func _process(delta: float) -> void:
 	_run_minion_rat_overwatch_refresh_if_requested()
 	_update_wild_rat_behavior_runtime(delta)
 	_update_minion_rat_behavior_runtime(delta)
+	_tick_chum_v2_runtime(delta)
 	_sync_trad_animal_container_fudge_assignments()
 	_update_trad_animal_behavior_runtime(delta)
 	_prune_invalid_wild_rat_runtime_state()
@@ -1327,6 +1362,115 @@ func _process(delta: float) -> void:
 	_update_carried_fudge_follow_runtime()
 	if DEBUG_READOUT_ENABLED:
 		_update_readout()
+
+func _tick_chum_v2_runtime(delta: float) -> void:
+	# Advances the shared Chum V2 cooldown and starts one pending priority effect
+	# when the active chum has its matching V2 toggle enabled.
+	if delta > 0.0:
+		_chum_v2_cooldown_remaining_seconds = maxf(0.0, _chum_v2_cooldown_remaining_seconds - delta)
+
+	_refresh_chum_v2_runtime_state()
+	_try_apply_chum_v2_effect()
+
+func _refresh_chum_v2_runtime_state() -> void:
+	var active_species_id: String = GameState.get_active_chum_v2_species_id()
+
+	if _chum_v2_pending_forced_species_id != "":
+		if active_species_id == "" or _chum_v2_pending_forced_species_id != active_species_id:
+			_clear_chum_v2_pending_forced_species()
+
+	if _chum_v2_marked_trad_animal != null:
+		if active_species_id == "":
+			_clear_chum_v2_marked_trad_animal()
+		elif not _is_chum_v2_mark_candidate(_chum_v2_marked_trad_animal, active_species_id, false):
+			_clear_chum_v2_marked_trad_animal()
+
+func _try_apply_chum_v2_effect() -> void:
+	if _chum_v2_cooldown_remaining_seconds > 0.0:
+		return
+
+	var active_species_id: String = GameState.get_active_chum_v2_species_id()
+	if active_species_id == "":
+		return
+	if _chum_v2_marked_trad_animal != null or _chum_v2_pending_forced_species_id != "":
+		return
+
+	var target_trad_animal := _find_best_chum_v2_mark_candidate(active_species_id)
+	if target_trad_animal != null:
+		_set_chum_v2_marked_trad_animal(target_trad_animal)
+		_start_chum_v2_cooldown()
+		return
+
+	if not _get_trad_animal_spawn_spec_for_species(active_species_id).is_empty():
+		_chum_v2_pending_forced_species_id = active_species_id
+		_start_chum_v2_cooldown()
+
+func _start_chum_v2_cooldown() -> void:
+	_chum_v2_cooldown_remaining_seconds = GameState.get_chum_v2_cooldown_seconds()
+
+func _set_chum_v2_marked_trad_animal(trad_animal_ctrl: Control) -> void:
+	_chum_v2_marked_trad_animal = trad_animal_ctrl
+
+func _clear_chum_v2_marked_trad_animal() -> void:
+	_chum_v2_marked_trad_animal = null
+
+func _clear_chum_v2_pending_forced_species() -> void:
+	_chum_v2_pending_forced_species_id = ""
+
+func _get_valid_chum_v2_pending_forced_species_id() -> String:
+	_refresh_chum_v2_runtime_state()
+	if _chum_v2_pending_forced_species_id == "":
+		return ""
+	return _chum_v2_pending_forced_species_id
+
+func _get_chum_v2_marked_trad_animal_for_assignment() -> Control:
+	var active_species_id: String = GameState.get_active_chum_v2_species_id()
+	if active_species_id == "":
+		return null
+	if _chum_v2_marked_trad_animal == null:
+		return null
+	if not _is_chum_v2_mark_candidate(_chum_v2_marked_trad_animal, active_species_id, false):
+		_clear_chum_v2_marked_trad_animal()
+		return null
+	if not _is_trad_animal_inside_feeding_area(_chum_v2_marked_trad_animal):
+		return null
+	return _chum_v2_marked_trad_animal
+
+func _find_best_chum_v2_mark_candidate(species_id: String) -> Control:
+	# Chooses the highest present variant for the armed species. Ties preserve
+	# live trad-animal order so the existing population bookkeeping remains the
+	# stable fallback.
+	var variant_order: Array[String] = [
+		TRAD_ANIMAL_VARIANT_MEGA,
+		TRAD_ANIMAL_VARIANT_SUPER,
+		TRAD_ANIMAL_VARIANT_STANDARD,
+	]
+	for variant_id in variant_order:
+		for trad_animal_ctrl in _trad_animals:
+			if not _is_chum_v2_mark_candidate(trad_animal_ctrl, species_id, true):
+				continue
+			if _get_trad_animal_variant_id(trad_animal_ctrl) == variant_id:
+				return trad_animal_ctrl
+	return null
+
+func _is_chum_v2_mark_candidate(
+	trad_animal_ctrl: Control,
+	species_id: String,
+	require_inside_feeding_area: bool
+) -> bool:
+	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
+		return false
+	if not _trad_animals.has(trad_animal_ctrl):
+		return false
+	if _get_trad_animal_species_id(trad_animal_ctrl) != GameState.normalize_trad_animal_species_id(species_id):
+		return false
+	if not _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl):
+		return false
+	if _get_trad_animal_consumed_fudge_count(trad_animal_ctrl) != 0:
+		return false
+	if require_inside_feeding_area and not _is_trad_animal_inside_feeding_area(trad_animal_ctrl):
+		return false
+	return true
 
 func _update_tracked_upgrade_jiggle_runtime(delta: float) -> void:
 	# Drives the tracked-upgrade reminder state. Affordability changes can start
@@ -3499,6 +3643,8 @@ func _unregister_trad_animal(trad_animal_ctrl: Control) -> void:
 	_trad_animal_variant_id.erase(trad_animal_ctrl)
 	_trad_animal_consumed_fudge_count.erase(trad_animal_ctrl)
 	_trad_animal_center_waypoints_remaining.erase(trad_animal_ctrl)
+	if _chum_v2_marked_trad_animal == trad_animal_ctrl:
+		_clear_chum_v2_marked_trad_animal()
 
 	var idx := _trad_animals.find(trad_animal_ctrl)
 	if idx != -1:
@@ -3896,12 +4042,15 @@ func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 	# Container-fudge assignment priority:
 	# 1) currently feeding animals get first dibs on newly added contained fudge
 	# 2) then partially fed trad animals, regardless of their current feeding-area rect
-	# 3) then any other eligible non-center-excursing trad animals
-	# 4) only if none of the above exist, center-excursing animals become eligible
+	# 3) then the Chum V2 marked fresh animal, if it is ready inside the Feeding Area
+	# 4) then any other eligible non-center-excursing trad animals
+	# 5) only if none of the above exist, center-excursing animals become eligible
 	var feeding_animals: Array[Control] = []
 	var partially_fed_animals: Array[Control] = []
+	var chum_v2_animals: Array[Control] = []
 	var non_center_animals: Array[Control] = []
 	var center_excursion_animals: Array[Control] = []
+	var chum_v2_marked_animal := _get_chum_v2_marked_trad_animal_for_assignment()
 
 	for trad_animal_ctrl in _trad_animals:
 		if not _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl):
@@ -3915,6 +4064,13 @@ func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 			partially_fed_animals.append(trad_animal_ctrl)
 			continue
 
+		if trad_animal_ctrl == chum_v2_marked_animal:
+			chum_v2_animals.append(trad_animal_ctrl)
+			continue
+
+		if trad_animal_ctrl == _chum_v2_marked_trad_animal:
+			continue
+
 		if _is_trad_animal_currently_center_excursing(trad_animal_ctrl):
 			center_excursion_animals.append(trad_animal_ctrl)
 			continue
@@ -3925,6 +4081,8 @@ func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 	for trad_animal_ctrl in feeding_animals:
 		ordered.append(trad_animal_ctrl)
 	for trad_animal_ctrl in partially_fed_animals:
+		ordered.append(trad_animal_ctrl)
+	for trad_animal_ctrl in chum_v2_animals:
 		ordered.append(trad_animal_ctrl)
 	for trad_animal_ctrl in non_center_animals:
 		ordered.append(trad_animal_ctrl)
@@ -4888,6 +5046,8 @@ func _assign_fudge_to_trad_animal(fudge_ctrl: Control, trad_animal_ctrl: Control
 		queue.append(fudge_ctrl)
 	_trad_animal_to_fudges[trad_animal_ctrl] = queue
 	_sync_trad_animal_active_target_from_queue(trad_animal_ctrl)
+	if _chum_v2_marked_trad_animal == trad_animal_ctrl:
+		_clear_chum_v2_marked_trad_animal()
 
 func _clear_trad_animal_assignment_for_fudge(fudge_ctrl: Control) -> void:
 	if fudge_ctrl == null:

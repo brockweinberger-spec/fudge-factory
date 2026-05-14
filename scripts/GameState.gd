@@ -331,6 +331,14 @@ var mutt_chum_unlocked: bool = false
 var cat_chum_unlocked: bool = false
 var skunk_chum_unlocked: bool = false
 var balanced_chum_unlocked: bool = false
+# Chum V2 toggles add a shared targeted-feeding effect for the active species.
+# They are GameState-owned so future upgrades/debug tools can enable each one
+# without adding chum UI state.
+var squirrel_chum_v2_active: bool = false
+var mutt_chum_v2_active: bool = false
+var cat_chum_v2_active: bool = false
+var skunk_chum_v2_active: bool = false
+var chum_v2_cooldown_seconds: float = 50.0
 # Global trad-variant controls for the SECOND spawn roll.
 # Spawn flow is:
 # 1) pick the trad species from spawn_weight / chum
@@ -630,6 +638,7 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 	"minion_resource_pickup_cleanup_duration_seconds",
 	"global_pathogen_multiplier",
 	"auto_knocker_interval_seconds",
+	"chum_v2_cooldown_seconds",
 ]
 
 # --- UI animation tuning ---
@@ -765,32 +774,32 @@ const RESOURCE_DEFS := {
 	},
 	RES_BONES: {
 		"display_name": "Bones",
-		"sell_value_cents": 375,
-		"feed_value": 75,
+		"sell_value_cents": 285,
+		"feed_value": 65,
 		"wallet_capacity": 5,
 	},
 	RES_SHINY_OBJECTS: {
 		"display_name": "Shiny Objects",
-		"sell_value_cents": 120,
-		"feed_value": 20,
+		"sell_value_cents": 135,
+		"feed_value": 30,
 		"wallet_capacity": 15,
 	},
 	RES_NUTS: {
 		"display_name": "Nuts",
-		"sell_value_cents": 15,
-		"feed_value": 10,
+		"sell_value_cents": 20,
+		"feed_value": 8,
 		"wallet_capacity": 15,
 	},
 	RES_CAT_NIP: {
 		"display_name": "Cat Nip",
-		"sell_value_cents": 40,
-		"feed_value": 20,
+		"sell_value_cents": 35,
+		"feed_value": 14,
 		"wallet_capacity": 10,
 	},
 	RES_STINK_GLANDS: {
 		"display_name": "Stink Glands",
-		"sell_value_cents": 185,
-		"feed_value": 55,
+		"sell_value_cents": 95,
+		"feed_value": 28,
 		"wallet_capacity": 10,
 	},
 }
@@ -1112,6 +1121,24 @@ func cycle_active_chum_type() -> String:
 	var next_chum: String = unlocked_chum_types[next_index]
 	set_active_chum_type_id(next_chum)
 	return get_active_chum_type_id()
+
+func get_active_chum_v2_species_id() -> String:
+	# Resolves the one trad species currently armed by Chum V2. The V2 effect is
+	# species-specific and only runs when the matching chum is the active chum.
+	match get_active_chum_type_id():
+		CHUM_TYPE_SQUIRREL:
+			return CHUM_TYPE_SQUIRREL if squirrel_chum_v2_active else ""
+		CHUM_TYPE_MUTT:
+			return CHUM_TYPE_MUTT if mutt_chum_v2_active else ""
+		CHUM_TYPE_CAT:
+			return CHUM_TYPE_CAT if cat_chum_v2_active else ""
+		CHUM_TYPE_SKUNK:
+			return CHUM_TYPE_SKUNK if skunk_chum_v2_active else ""
+		_:
+			return ""
+
+func get_chum_v2_cooldown_seconds() -> float:
+	return maxf(0.0, chum_v2_cooldown_seconds + get_tuning_float_bonus("chum_v2_cooldown_seconds"))
 
 func get_active_chum_spawn_weight_for_species(species_id: String) -> int:
 	# Returns -1 when None is active so callers can preserve normal spawn_weight
