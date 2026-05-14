@@ -932,8 +932,8 @@ func _on_minion_rat_population_config_changed() -> void:
 	_request_minion_rat_overwatch_refresh()
 
 func _on_trad_animal_cap_changed(_new_cap: int, _old_cap: int) -> void:
-	# Runtime cap increases from upgrades should resume passive trad spawning
-	# immediately instead of waiting for an existing animal to exit.
+	# Runtime cap changes may open new trad-animal slots through upgrades. The
+	# spawn-timer guard is inert if the current population is still at/above cap.
 	_ensure_trad_animal_spawn_timer_running_if_needed()
 
 func _request_minion_rat_overwatch_refresh() -> void:
@@ -1203,6 +1203,8 @@ func _spawn_one_passive_trad_animal() -> bool:
 	var forced_species_id: String = _get_valid_chum_v2_pending_forced_species_id()
 	var spawn_spec: Dictionary = {}
 	if forced_species_id != "":
+		# Chum V2 can force only the species for the next natural spawn. Variant
+		# selection below still uses the normal super/mega roll for that species.
 		spawn_spec = _get_trad_animal_spawn_spec_for_species(forced_species_id)
 		if spawn_spec.is_empty():
 			_clear_chum_v2_pending_forced_species()
@@ -1238,6 +1240,8 @@ func _spawn_one_passive_trad_animal() -> bool:
 		initial_capacity
 	)
 	if forced_species_id != "":
+		# The forced animal becomes the V2 priority target once normal feeding
+		# assignment sees it as eligible inside the Feeding Area.
 		_clear_chum_v2_pending_forced_species()
 		_set_chum_v2_marked_trad_animal(trad_animal_ctrl)
 	_begin_trad_animal_home_side_entry(trad_animal_ctrl, home_side)
@@ -4075,6 +4079,8 @@ func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
 			continue
 
 		if trad_animal_ctrl == _chum_v2_marked_trad_animal:
+			# Keep an unready mark from falling through into ordinary fresh-animal
+			# priority. It will join the V2 tier once it enters the Feeding Area.
 			continue
 
 		if _is_trad_animal_currently_center_excursing(trad_animal_ctrl):
