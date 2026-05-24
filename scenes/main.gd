@@ -5,6 +5,7 @@ static var DEBUG_READOUT_ENABLED: bool = OS.is_debug_build()
 const UpgradeDefsData = preload("res://scripts/upgrades/upgrade_defs.gd")
 const UpgradeRegistryData = preload("res://scripts/upgrades/upgrade_registry.gd")
 const UpgradeServiceData = preload("res://scripts/upgrades/upgrade_service.gd")
+const ResourceDropDirectorData = preload("res://scripts/gameplay/resource_drop_director.gd")
 const UIStandardHoverBounceData = preload("res://scripts/ui/ui_standard_hover_bounce.gd")
 const UIStandardIncreasePulseData = preload("res://scripts/ui/ui_standard_increase_pulse.gd")
 const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
@@ -344,8 +345,8 @@ var _landing_reservations: Dictionary = {} # int -> Rect2
 var _last_overlap_pairs: Array[Vector2i] = []
 var _overlap_line: String = "Feeding_Overlap = none"
 
-var _collectible_scenes_by_resource: Dictionary = {}
 var _resource_rows: Dictionary = {}
+var _resource_drop_director = null
 var _syncing_resource_auto: bool = false
 
 # Shared resource-row hold-repeat runtime state.
@@ -389,7 +390,7 @@ func _ready() -> void:
 	_build_resource_chart_rows()
 	_register_resource_rows()
 	_connect_registered_resource_row_signals()
-	_register_collectible_scenes()
+	_setup_resource_drop_director()
 	_ensure_standard_increase_pulse(cash_label)
 	_ensure_standard_increase_pulse(satiety_label)
 	_setup_top_left_meter_layout()
@@ -1856,38 +1857,26 @@ func _get_resource_row_data(resource_key: String) -> Dictionary:
 	# If the resource has no registered row yet, returns an empty dictionary.
 	return _resource_rows.get(resource_key, {})
 
-func _register_collectible_scenes() -> void:
-	# Registers which world collectible scenes belong to each resource key +
-	# resource-variant pairing.
-	_collectible_scenes_by_resource.clear()
-	_collectible_scenes_by_resource[GameState.RES_CHEESE_CRUMBS] = {
-		GameState.RESOURCE_VARIANT_BASE: cheese_crumb_scene,
-	}
-	_collectible_scenes_by_resource[GameState.RES_BONES] = {
-		GameState.RESOURCE_VARIANT_BASE: bone_scene,
-		GameState.RESOURCE_VARIANT_SUPER: super_bone_scene,
-		GameState.RESOURCE_VARIANT_MEGA: mega_bone_scene,
-	}
-	_collectible_scenes_by_resource[GameState.RES_SHINY_OBJECTS] = {
-		GameState.RESOURCE_VARIANT_BASE: shiny_object_scene,
-		GameState.RESOURCE_VARIANT_SUPER: super_shiny_object_scene,
-		GameState.RESOURCE_VARIANT_MEGA: mega_shiny_object_scene,
-	}
-	_collectible_scenes_by_resource[GameState.RES_NUTS] = {
-		GameState.RESOURCE_VARIANT_BASE: nut_scene,
-		GameState.RESOURCE_VARIANT_SUPER: super_nut_scene,
-		GameState.RESOURCE_VARIANT_MEGA: mega_nut_scene,
-	}
-	_collectible_scenes_by_resource[GameState.RES_CAT_NIP] = {
-		GameState.RESOURCE_VARIANT_BASE: cat_nip_scene,
-		GameState.RESOURCE_VARIANT_SUPER: super_cat_nip_scene,
-		GameState.RESOURCE_VARIANT_MEGA: mega_cat_nip_scene,
-	}
-	_collectible_scenes_by_resource[GameState.RES_STINK_GLANDS] = {
-		GameState.RESOURCE_VARIANT_BASE: stink_gland_scene,
-		GameState.RESOURCE_VARIANT_SUPER: super_stink_gland_scene,
-		GameState.RESOURCE_VARIANT_MEGA: mega_stink_gland_scene,
-	}
+func _setup_resource_drop_director() -> void:
+	# Builds the resource-drop catalog used by loose pickups now and creature
+	# output later. Main still owns placement because it owns the world layers.
+	_resource_drop_director = ResourceDropDirectorData.new()
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_CHEESE_CRUMBS, GameState.RESOURCE_VARIANT_BASE, cheese_crumb_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_BASE, bone_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_SUPER, super_bone_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_MEGA, mega_bone_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_BASE, shiny_object_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_SUPER, super_shiny_object_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_MEGA, mega_shiny_object_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_NUTS, GameState.RESOURCE_VARIANT_BASE, nut_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_NUTS, GameState.RESOURCE_VARIANT_SUPER, super_nut_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_NUTS, GameState.RESOURCE_VARIANT_MEGA, mega_nut_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_CAT_NIP, GameState.RESOURCE_VARIANT_BASE, cat_nip_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_CAT_NIP, GameState.RESOURCE_VARIANT_SUPER, super_cat_nip_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_CAT_NIP, GameState.RESOURCE_VARIANT_MEGA, mega_cat_nip_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_STINK_GLANDS, GameState.RESOURCE_VARIANT_BASE, stink_gland_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_STINK_GLANDS, GameState.RESOURCE_VARIANT_SUPER, super_stink_gland_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_STINK_GLANDS, GameState.RESOURCE_VARIANT_MEGA, mega_stink_gland_scene)
 
 func _connect_registered_resource_row_signals() -> void:
 	# Connects button/toggle signals for every currently registered ResourceRow.
@@ -1907,35 +1896,10 @@ func _connect_registered_resource_row_signals() -> void:
 		if not row.auto_sell_toggled.is_connected(_on_resource_auto_sell_toggled):
 			row.auto_sell_toggled.connect(_on_resource_auto_sell_toggled)
 
-func _get_collectible_scene_for_resource(resource_key: String) -> PackedScene:
-	return _get_collectible_scene_for_resource_variant(resource_key, GameState.RESOURCE_VARIANT_BASE)
-
 func _get_collectible_scene_for_resource_variant(resource_key: String, resource_variant_id: String) -> PackedScene:
-	# Resolves the collectible scene for one resource + variant pairing.
-	var resource_scenes: Variant = _collectible_scenes_by_resource.get(resource_key, {})
-	if not (resource_scenes is Dictionary):
+	if _resource_drop_director == null:
 		return null
-
-	var variant_scenes: Dictionary = resource_scenes
-	var clean_variant: String = GameState.normalize_resource_variant_id(resource_variant_id)
-	var scene_to_spawn := variant_scenes.get(clean_variant, null) as PackedScene
-	if scene_to_spawn != null:
-		return scene_to_spawn
-	return variant_scenes.get(GameState.RESOURCE_VARIANT_BASE, null) as PackedScene
-
-func _configure_resource_collectible_instance(
-	collectible_ctrl: Control,
-	resource_key: String,
-	resource_variant_id: String
-) -> void:
-	# Keep variant collectibles on the existing resource wallets while letting
-	# super/mega scenes override visuals and collect_amount.
-	if collectible_ctrl == null or not is_instance_valid(collectible_ctrl):
-		return
-	if collectible_ctrl.get("resource_key") != null:
-		collectible_ctrl.set("resource_key", resource_key)
-	if collectible_ctrl.get("collect_amount") != null:
-		collectible_ctrl.set("collect_amount", GameState.get_resource_variant_collect_amount(resource_variant_id))
+	return _resource_drop_director.get_collectible_scene(resource_key, resource_variant_id)
 
 func _refresh_registered_resource_row(resource_key: String) -> void:
 	# Refreshes a registered resource row by key.
@@ -10065,17 +10029,11 @@ func _spawn_resource_collectible_group_above_actor(
 		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
 		return
 
-	var preview := scene_to_spawn.instantiate() as Control
-	if preview == null:
-		push_error("Main: collectible scene for resource '%s' did not instantiate as Control." % resource_key)
+	if _resource_drop_director == null:
+		push_error("Main: resource drop director is not initialized.")
 		return
 
-	var collectible_size: Vector2 = Vector2(18.0, 18.0)
-	if preview.size != Vector2.ZERO:
-		collectible_size = preview.size
-	elif preview.custom_minimum_size != Vector2.ZERO:
-		collectible_size = preview.custom_minimum_size
-	preview.queue_free()
+	var collectible_size: Vector2 = _resource_drop_director.get_collectible_size(resource_key, resource_variant_id)
 
 	var row_width: float = float(count) * collectible_size.x + float(maxi(0, count - 1)) * CRUMB_GAP_X
 	var row_size: Vector2 = Vector2(row_width, collectible_size.y)
@@ -10095,15 +10053,13 @@ func _spawn_resource_collectible_group_above_actor(
 	var target_positions: Array[Vector2] = []
 
 	for i in range(count):
-		var collectible = scene_to_spawn.instantiate()
-		var collectible_ctrl := collectible as Control
+		var collectible_ctrl: Control = _resource_drop_director.instantiate_collectible(resource_key, resource_variant_id)
 		if collectible_ctrl == null:
 			continue
-		_configure_resource_collectible_instance(collectible_ctrl, resource_key, resource_variant_id)
 
-		spawn_layer.add_child(collectible)
+		spawn_layer.add_child(collectible_ctrl)
 		_active_collectibles += 1
-		collectible.tree_exited.connect(_on_collectible_tree_exited)
+		collectible_ctrl.tree_exited.connect(_on_collectible_tree_exited)
 		_register_feeding_occupant(collectible_ctrl)
 
 		var x_offset: float = float(i) * (collectible_size.x + CRUMB_GAP_X)
@@ -10143,29 +10099,28 @@ func _spawn_resource_collectibles_at(
 		return
 
 	_spawn_collectible_row(
-		scene_to_spawn,
 		resource_key,
 		resource_variant_id,
 		count,
-		start_pos,
-		"Main: collectible scene lookup failed for resource '%s' variant '%s'." % [resource_key, resource_variant_id]
+		start_pos
 	)
 
 func _spawn_collectible_row(
-	scene_to_spawn: PackedScene,
 	resource_key: String,
 	resource_variant_id: String,
 	count: int,
-	start_pos: Vector2,
-	missing_scene_error: String
+	start_pos: Vector2
 ) -> void:
 	# Spawns a left-to-right row of collectible scenes, registers them with the
 	# Feeding Area systems, and applies the normal overlap-placement handling.
 	#
 	# This is generic world-spawn plumbing. Resource/source-specific wrappers
 	# decide which scene to use and how many to spawn.
-	if scene_to_spawn == null:
-		push_error(missing_scene_error)
+	if _resource_drop_director == null:
+		push_error("Main: resource drop director is not initialized.")
+		return
+	if _get_collectible_scene_for_resource_variant(resource_key, resource_variant_id) == null:
+		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
 		return
 	if count <= 0:
 		return
@@ -10174,29 +10129,26 @@ func _spawn_collectible_row(
 	var y := start_pos.y
 
 	for i in range(count):
-		var collectible = scene_to_spawn.instantiate()
-		var collectible_ctrl := collectible as Control
-		if collectible_ctrl != null:
-			_configure_resource_collectible_instance(collectible_ctrl, resource_key, resource_variant_id)
-		spawn_layer.add_child(collectible)
+		var collectible_ctrl: Control = _resource_drop_director.instantiate_collectible(resource_key, resource_variant_id)
+		if collectible_ctrl == null:
+			continue
+		spawn_layer.add_child(collectible_ctrl)
 
 		_active_collectibles += 1
-		collectible.tree_exited.connect(_on_collectible_tree_exited)
-		if collectible_ctrl != null:
-			_register_feeding_occupant(collectible_ctrl)
+		collectible_ctrl.tree_exited.connect(_on_collectible_tree_exited)
+		_register_feeding_occupant(collectible_ctrl)
 
 		var collectible_size := Vector2(18, 18) # fallback if the scene has no configured size
-		if collectible_ctrl != null:
-			# Prefer the scene's actual configured size.
-			if collectible_ctrl.size != Vector2.ZERO:
-				collectible_size = collectible_ctrl.size
-			elif collectible_ctrl.custom_minimum_size != Vector2.ZERO:
-				collectible_size = collectible_ctrl.custom_minimum_size
+		# Prefer the scene's actual configured size.
+		if collectible_ctrl.size != Vector2.ZERO:
+			collectible_size = collectible_ctrl.size
+		elif collectible_ctrl.custom_minimum_size != Vector2.ZERO:
+			collectible_size = collectible_ctrl.custom_minimum_size
 
-			collectible_ctrl.global_position = Vector2(x + i * (collectible_size.x + CRUMB_GAP_X), y)
+		collectible_ctrl.global_position = Vector2(x + i * (collectible_size.x + CRUMB_GAP_X), y)
 
-			# Spawn placement event: if it spawned overlapping anything, it may bounce.
-			_on_feeding_object_placed(collectible_ctrl, "collectible_spawn")
+		# Spawn placement event: if it spawned overlapping anything, it may bounce.
+		_on_feeding_object_placed(collectible_ctrl, "collectible_spawn")
 
 	# New loose resources are now valid minion overwatch targets.
 	_request_minion_rat_overwatch_refresh()
