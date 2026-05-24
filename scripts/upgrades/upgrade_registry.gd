@@ -14,7 +14,6 @@ const VALID_EFFECT_TYPES: Array[String] = [
 
 const VALID_RESOURCE_BONUS_INT_FIELDS: Array[String] = [
 	"sell_value_cents",
-	"feed_value",
 	"wallet_capacity",
 ]
 

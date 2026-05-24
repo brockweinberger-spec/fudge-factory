@@ -8,35 +8,28 @@ const UIStandardHoverBounceData = preload("res://scripts/ui/ui_standard_hover_bo
 const UIStandardIncreasePulseData = preload("res://scripts/ui/ui_standard_increase_pulse.gd")
 
 signal sell_pressed(resource_key: String)
-signal feed_pressed(resource_key: String)
 # Hold lifecycle signals:
 # These do NOT perform transactions themselves. They only tell main.gd when the
 # local button entered or exited an active hold state, so main.gd can run the
 # shared repeat controller centrally.
 signal sell_hold_started(resource_key: String)
 signal sell_hold_stopped(resource_key: String)
-signal feed_hold_started(resource_key: String)
-signal feed_hold_stopped(resource_key: String)
 signal auto_sell_toggled(pressed: bool, resource_key: String)
-signal auto_feed_toggled(pressed: bool, resource_key: String)
 
 @export var resource_key: String = ""
 
 var _sell_hold_active: bool = false
-var _feed_hold_active: bool = false
 
 @onready var left_text_group: VBoxContainer = $Left
 @onready var resource_name_label: Label = $Left/ResourceName
 @onready var resource_amount_label: Label = $Left/ResourceAmount
 @onready var sell_button: Button = $Actions/SellGroup/SellButton
 @onready var auto_sell_button: Button = $Actions/SellGroup/AutoSellWrap/AutoSellButton
-@onready var feed_button: Button = $Actions/FeedGroup/FeedButton
-@onready var auto_feed_button: Button = $Actions/FeedGroup/AutoFeedWrap/AutoFeedButton
 
 func _ready() -> void:
 	# Connect local button lifecycle once, then emit resource-key-aware signals
 	# upward. ResourceRow intentionally remains UI-only; main.gd orchestrates and
-	# GameState owns the actual sell/feed/auto transactions.
+	# GameState owns the actual sell/auto-sell transactions.
 	if not sell_button.pressed.is_connected(_on_sell_button_pressed):
 		sell_button.pressed.connect(_on_sell_button_pressed)
 	if not sell_button.button_down.is_connected(_on_sell_button_down):
@@ -46,20 +39,8 @@ func _ready() -> void:
 	if not sell_button.mouse_exited.is_connected(_on_sell_button_mouse_exited):
 		sell_button.mouse_exited.connect(_on_sell_button_mouse_exited)
 
-	if not feed_button.pressed.is_connected(_on_feed_button_pressed):
-		feed_button.pressed.connect(_on_feed_button_pressed)
-	if not feed_button.button_down.is_connected(_on_feed_button_down):
-		feed_button.button_down.connect(_on_feed_button_down)
-	if not feed_button.button_up.is_connected(_on_feed_button_up):
-		feed_button.button_up.connect(_on_feed_button_up)
-	if not feed_button.mouse_exited.is_connected(_on_feed_button_mouse_exited):
-		feed_button.mouse_exited.connect(_on_feed_button_mouse_exited)
-
 	if not auto_sell_button.toggled.is_connected(_on_auto_sell_toggled):
 		auto_sell_button.toggled.connect(_on_auto_sell_toggled)
-
-	if not auto_feed_button.toggled.is_connected(_on_auto_feed_toggled):
-		auto_feed_button.toggled.connect(_on_auto_feed_toggled)
 
 	# Keep the left text block non-interactive so only the explicit action
 	# buttons own pointer interaction; main.gd handles tooltip hit-testing.
@@ -68,9 +49,7 @@ func _ready() -> void:
 	resource_amount_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_ensure_standard_hover_bounce(sell_button, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
-	_ensure_standard_hover_bounce(feed_button, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
 	_ensure_standard_hover_bounce(auto_sell_button, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
-	_ensure_standard_hover_bounce(auto_feed_button, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
 	_ensure_standard_increase_pulse(left_text_group)
 
 	refresh_static_ui()
@@ -167,34 +146,5 @@ func _stop_sell_hold() -> void:
 	_sell_hold_active = false
 	sell_hold_stopped.emit(resource_key)
 
-func _on_feed_button_pressed() -> void:
-	# Normal click action on release.
-	# main.gd may suppress this one-shot if the same press already became a
-	# repeating hold session.
-	feed_pressed.emit(resource_key)
-
-func _on_feed_button_down() -> void:
-	if _feed_hold_active:
-		return
-	_feed_hold_active = true
-	feed_hold_started.emit(resource_key)
-
-func _on_feed_button_up() -> void:
-	_stop_feed_hold()
-
-func _on_feed_button_mouse_exited() -> void:
-	# Hold behavior is button-local: once the cursor leaves the button while the
-	# hold is active, the row stops advertising an active feed hold upward.
-	_stop_feed_hold()
-
-func _stop_feed_hold() -> void:
-	if not _feed_hold_active:
-		return
-	_feed_hold_active = false
-	feed_hold_stopped.emit(resource_key)
-
 func _on_auto_sell_toggled(pressed: bool) -> void:
 	auto_sell_toggled.emit(pressed, resource_key)
-
-func _on_auto_feed_toggled(pressed: bool) -> void:
-	auto_feed_toggled.emit(pressed, resource_key)

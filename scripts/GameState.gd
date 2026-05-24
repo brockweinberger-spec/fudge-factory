@@ -286,7 +286,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 3
+var minion_rat_fa_cap: int = 4
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap
@@ -304,7 +304,7 @@ var minion_rat_king_eat_time_seconds: float = 2.0
 # Hard ceiling on live trad animals in the feeding area. Container capacity no
 # longer participates in trad-animal population sizing; upgrades should adjust
 # this value through set_trad_animal_fa_cap() or the trad_animal_fa_cap tuning key.
-var trad_animal_fa_cap: int = 4
+var trad_animal_fa_cap: int = 14
 
 # Shared trad-animal passive spawn / wander tuning.
 # The passive trad-animal spawn timing and center-excursion tuning live here so
@@ -547,10 +547,8 @@ var resource_hold_medium_ticks: int = 10
 var resource_hold_fast_ticks_per_second: float = 25.0
 
 # Resource-tooltip authored benchmarks.
-# These are compared against the current effective sell/feed values so the UI
-# can mark which action is currently the stronger use of a given resource.
+# Compared against current effective sell values for resource tooltip guidance.
 var resource_sell_optimal_benchmark_cents: int = 25
-var resource_feed_optimal_benchmark: float = 7.5
 
 # Pathogen is a global post-consumption effect shared by all animals.
 # Animals contribute 1 pathogen on exit, provided they have eaten at least
@@ -561,49 +559,17 @@ var global_pathogen_multiplier: float = 1.0
 # allowed to target. Keep this list authoritative here in GameState so the
 # upgrade registry validates against the same keys gameplay actually exposes.
 const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
-	"knocks_per_fudge",
-	"fudge_per_trigger",
 	"cash_wallet_capacity_cents",
 	"crumbs_min",
 	"crumbs_max",
 	"minion_rat_fa_cap",
 	"minion_rat_mutant_cap",
 	"minion_rat_king_cap",
-	"trad_animal_fa_cap",
-	"trad_animal_center_waypoints_min",
-	"trad_animal_center_waypoints_max",
-	"trash_panda_spawn_weight",
-	"trash_panda_fudge_capacity",
-	"trash_panda_shiny_objects_min_per_feed",
-	"trash_panda_shiny_objects_max_per_feed",
-	"squirrel_spawn_weight",
-	"squirrel_fudge_capacity",
-	"squirrel_nuts_min_per_feed",
-	"squirrel_nuts_max_per_feed",
-	"mutt_spawn_weight",
-	"mutt_fudge_capacity",
-	"mutt_bones_min_per_feed",
-	"mutt_bones_max_per_feed",
-	"cat_spawn_weight",
-	"cat_fudge_capacity",
-	"cat_cat_nip_min_per_feed",
-	"cat_cat_nip_max_per_feed",
-	"skunk_spawn_weight",
-	"skunk_fudge_capacity",
-	"skunk_stink_glands_min_per_feed",
-	"skunk_stink_glands_max_per_feed",
-	"feeding_area_fudge_cap",
 ]
 
 const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
-	"knock_bar_fill_speed",
-	"fudge_production_time",
-	"knock_decay_delay_seconds",
 	"resource_collectible_despawn_seconds",
-	"fudge_drift_seconds",
-	"wild_rat_fudge_spawn_seconds",
 	"rat_eat_time_seconds",
-	"wild_rat_fudge_quit_seconds",
 	"rat_move_speed_px_per_second",
 	"minion_rat_mutant_move_speed_px_per_second",
 	"minion_rat_mutant_eat_time_seconds",
@@ -611,25 +577,9 @@ const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 	"minion_rat_king_eat_time_seconds",
 	"rat_wander_retarget_min_seconds",
 	"rat_wander_retarget_max_seconds",
-	"trad_animal_spawn_min_seconds",
-	"trad_animal_spawn_max_seconds",
-	"trad_animal_center_wander_chance",
-	"trash_panda_move_speed_px_per_second",
-	"trash_panda_eat_time_seconds",
-	"squirrel_move_speed_px_per_second",
-	"squirrel_eat_time_seconds",
-	"mutt_move_speed_px_per_second",
-	"mutt_eat_time_seconds",
-	"cat_move_speed_px_per_second",
-	"cat_eat_time_seconds",
-	"skunk_move_speed_px_per_second",
-	"skunk_eat_time_seconds",
 	"minion_resource_pickup_duration_seconds",
 	"minion_resource_pickup_cleanup_radius_px",
 	"minion_resource_pickup_cleanup_duration_seconds",
-	"global_pathogen_multiplier",
-	"auto_knocker_interval_seconds",
-	"chum_v2_cooldown_seconds",
 ]
 
 # --- UI animation tuning ---
@@ -739,11 +689,10 @@ signal trad_animal_cap_changed(new_cap: int, old_cap: int)
 signal chum_type_unlocked(chum_type_id: String)
 signal active_chum_type_changed(new_chum_type_id: String, old_chum_type_id: String)
 
-enum AutoMode { NONE, FEED, SELL }
+enum AutoMode { NONE, SELL }
 
 const RESOURCE_OPTIMAL_ACTION_NONE := ""
 const RESOURCE_OPTIMAL_ACTION_SELL := "sell"
-const RESOURCE_OPTIMAL_ACTION_FEED := "feed"
 const RESOURCE_OPTIMAL_SCORE_DIFFERENTIAL_THRESHOLD: float = 0.20
 
 const RES_CHEESE_CRUMBS := "cheese_crumbs"
@@ -761,37 +710,31 @@ const RESOURCE_DEFS := {
 	RES_CHEESE_CRUMBS: {
 		"display_name": "Cheese Crumbs",
 		"sell_value_cents": 10,
-		"feed_value": 3,
 		"wallet_capacity": 20,
 	},
 	RES_BONES: {
 		"display_name": "Bones",
 		"sell_value_cents": 285,
-		"feed_value": 65,
 		"wallet_capacity": 5,
 	},
 	RES_SHINY_OBJECTS: {
 		"display_name": "Shiny Objects",
 		"sell_value_cents": 135,
-		"feed_value": 30,
 		"wallet_capacity": 15,
 	},
 	RES_NUTS: {
 		"display_name": "Nuts",
 		"sell_value_cents": 20,
-		"feed_value": 8,
 		"wallet_capacity": 15,
 	},
 	RES_CAT_NIP: {
 		"display_name": "Cat Nip",
 		"sell_value_cents": 35,
-		"feed_value": 14,
 		"wallet_capacity": 10,
 	},
 	RES_STINK_GLANDS: {
 		"display_name": "Stink Glands",
 		"sell_value_cents": 95,
-		"feed_value": 28,
 		"wallet_capacity": 10,
 	},
 }
@@ -828,7 +771,6 @@ const SATIETY_TIERS: Array[Dictionary] = [
 # These stay separate from RESOURCE_DEFS so upgrades can change effective
 # values later without mutating the base data table.
 var _resource_sell_bonus_cents: Dictionary = {}
-var _resource_feed_bonus: Dictionary = {}
 var _resource_wallet_capacity_bonus: Dictionary = {}
 
 # Upgrade-effect source tracking / aggregations.
@@ -841,7 +783,6 @@ var _tuning_int_sources: Dictionary = {}
 var _tuning_float_bonus: Dictionary = {}
 var _tuning_float_sources: Dictionary = {}
 var _resource_sell_bonus_sources: Dictionary = {}
-var _resource_feed_bonus_sources: Dictionary = {}
 var _resource_wallet_capacity_bonus_sources: Dictionary = {}
 
 # Stored as integer cents (e.g. 123 = $1.23)
@@ -930,16 +871,12 @@ var _resource_auto_mode: Dictionary = {
 	RES_CAT_NIP: AutoMode.NONE,
 	RES_STINK_GLANDS: AutoMode.NONE,
 }
-# Resources whose auto-feed was force-disabled when a satiety tier locked.
-# Captured in _deselect_all_auto_feed and re-applied in claim_satiety_tier_reward
-# when a new tier starts, so players don't have to re-toggle auto-feed every tier.
-var _auto_feed_restore_on_next_tier: Array[String] = []
 var _auto_sell_restore_when_cash_available: Array[String] = []
 var _is_pausing_auto_sell_for_cash_cap: bool = false
 
-# Re-entry guard for auto-sell / auto-feed.
+# Re-entry guard for auto-sell.
 # Positive resource gains funnel through add_resource(...), which may
-# immediately trigger a bulk sell/feed depending on the resource's auto mode.
+# immediately trigger a bulk sell depending on the resource's auto mode.
 # Those follow-up transactions subtract resource again through add_resource(...),
 # so this guard prevents the post-gain automation seam from recursively
 # re-triggering itself during that cleanup path.
@@ -971,15 +908,6 @@ func get_resource_base_sell_value_cents(resource_key: String) -> int:
 func get_resource_sell_value_cents(resource_key: String) -> int:
 	# Effective sell value after runtime modifiers.
 	return maxi(0, get_resource_base_sell_value_cents(resource_key) + int(_resource_sell_bonus_cents.get(resource_key, 0)))
-
-func get_resource_base_feed_value(resource_key: String) -> int:
-	# Base feed value before upgrades/modifiers.
-	var d := get_resource_def(resource_key)
-	return maxi(0, int(d.get("feed_value", 0)))
-
-func get_resource_feed_value(resource_key: String) -> int:
-	# Effective feed value after runtime modifiers.
-	return maxi(0, get_resource_base_feed_value(resource_key) + int(_resource_feed_bonus.get(resource_key, 0)))
 
 func normalize_chum_type_id(chum_type_id: String) -> String:
 	# Accepts only authored Chum ids so callers can safely handle debug strings,
@@ -1159,10 +1087,6 @@ func get_active_chum_spawn_weight_for_species(species_id: String) -> int:
 func get_resource_sell_optimal_benchmark_cents() -> int:
 	# Authored sell benchmark used by the resource tooltip recommendation logic.
 	return maxi(0, resource_sell_optimal_benchmark_cents)
-
-func get_resource_feed_optimal_benchmark() -> float:
-	# Authored feed benchmark used by the resource tooltip recommendation logic.
-	return maxf(0.0, resource_feed_optimal_benchmark)
 
 func normalize_trad_animal_species_id(species_id: String) -> String:
 	match String(species_id).strip_edges().to_lower():
@@ -1540,52 +1464,24 @@ func _get_resource_drop_rate_adjusted_sell_value(resource_key: String) -> float:
 	# by the resource's average authored drop amount.
 	return float(get_resource_sell_value_cents(resource_key)) * get_resource_average_drop_rate(resource_key)
 
-func _get_resource_drop_rate_adjusted_feed_value(resource_key: String) -> float:
-	# Feed-side tooltip scoring compares the current effective feed value scaled
-	# by the resource's average authored drop amount.
-	return float(get_resource_feed_value(resource_key)) * get_resource_average_drop_rate(resource_key)
-
 func _get_resource_sell_optimal_score(resource_key: String) -> float:
 	# Converts the effective sell value into a relative score above/below the
-	# authored sell benchmark so sell and feed can be compared fairly after the
-	# resource's average drop amount has been factored in.
+	# authored sell benchmark after average drop amount has been factored in.
 	var benchmark := float(get_resource_sell_optimal_benchmark_cents())
 	if benchmark <= 0.0:
 		return -INF
 	return (_get_resource_drop_rate_adjusted_sell_value(resource_key) / benchmark) - 1.0
 
-func _get_resource_feed_optimal_score(resource_key: String) -> float:
-	# Converts the effective feed value into a relative score above/below the
-	# authored feed benchmark so sell and feed can be compared fairly after the
-	# resource's average drop amount has been factored in.
-	var benchmark := get_resource_feed_optimal_benchmark()
-	if benchmark <= 0.0:
-		return -INF
-	return (_get_resource_drop_rate_adjusted_feed_value(resource_key) / benchmark) - 1.0
-
 func get_resource_optimal_action(resource_key: String) -> String:
-	# Returns which action is currently the stronger benchmark-relative use of
-	# this resource for tooltip messaging: "sell", "feed", or "" for neither.
+	# Returns whether selling is currently benchmark-positive for tooltip messaging.
 	if not resource_exists(resource_key):
 		return RESOURCE_OPTIMAL_ACTION_NONE
 
 	var sell_score := _get_resource_sell_optimal_score(resource_key)
-	var feed_score := _get_resource_feed_optimal_score(resource_key)
-	var winning_action := RESOURCE_OPTIMAL_ACTION_SELL
-	var winning_score := sell_score
-
-	if feed_score > sell_score:
-		winning_action = RESOURCE_OPTIMAL_ACTION_FEED
-		winning_score = feed_score
-
-	if winning_score <= 0.0:
+	if sell_score <= 0.0:
 		return RESOURCE_OPTIMAL_ACTION_NONE
 
-	if is_finite(sell_score) and is_finite(feed_score):
-		if absf(sell_score - feed_score) < RESOURCE_OPTIMAL_SCORE_DIFFERENTIAL_THRESHOLD:
-			return RESOURCE_OPTIMAL_ACTION_NONE
-
-	return winning_action
+	return RESOURCE_OPTIMAL_ACTION_SELL
 
 func get_resource_base_wallet_capacity(resource_key: String) -> int:
 	# Base wallet capacity before upgrades/modifiers.
@@ -1609,10 +1505,8 @@ func clear_upgrade_effect_state() -> void:
 	_tuning_float_bonus.clear()
 	_tuning_float_sources.clear()
 	_resource_sell_bonus_cents.clear()
-	_resource_feed_bonus.clear()
 	_resource_wallet_capacity_bonus.clear()
 	_resource_sell_bonus_sources.clear()
-	_resource_feed_bonus_sources.clear()
 	_resource_wallet_capacity_bonus_sources.clear()
 	_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
@@ -1747,14 +1641,6 @@ func apply_resource_bonus_int(resource_key: String, field: String, total: int, s
 				_resource_sell_bonus_cents[clean_resource] = int(total)
 				_resource_sell_bonus_sources[clean_resource] = sources.duplicate(true)
 			return true
-		"feed_value":
-			if total == 0:
-				_resource_feed_bonus.erase(clean_resource)
-				_resource_feed_bonus_sources.erase(clean_resource)
-			else:
-				_resource_feed_bonus[clean_resource] = int(total)
-				_resource_feed_bonus_sources[clean_resource] = sources.duplicate(true)
-			return true
 		"wallet_capacity":
 			var old_capacity := get_resource_wallet_capacity(clean_resource)
 			if total == 0:
@@ -1776,9 +1662,6 @@ func get_resource_bonus_sources(resource_key: String, field: String) -> Array:
 		"sell_value_cents":
 			var sell_out: Array = _resource_sell_bonus_sources.get(clean_resource, [])
 			return sell_out.duplicate(true)
-		"feed_value":
-			var feed_out: Array = _resource_feed_bonus_sources.get(clean_resource, [])
-			return feed_out.duplicate(true)
 		"wallet_capacity":
 			var wallet_out: Array = _resource_wallet_capacity_bonus_sources.get(clean_resource, [])
 			return wallet_out.duplicate(true)
@@ -1789,7 +1672,6 @@ func get_supported_upgrade_tuning_int_keys() -> Array[String]:
 	# Returns a duplicated list so validators/callers do not mutate the shared
 	# authoritative key list in place.
 	var keys := SUPPORTED_UPGRADE_TUNING_INT_KEYS.duplicate()
-	keys.append_array(_get_supported_trad_variant_tuning_int_keys())
 	return keys
 
 func get_supported_upgrade_tuning_int_keys_text() -> String:
@@ -1806,7 +1688,6 @@ func get_supported_upgrade_tuning_float_keys() -> Array[String]:
 	# Returns a duplicated list so validators/callers do not mutate the shared
 	# authoritative key list in place.
 	var keys := SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS.duplicate()
-	keys.append_array(_get_supported_trad_variant_tuning_float_keys())
 	return keys
 
 func is_supported_upgrade_tuning_int_key(key: String) -> bool:
@@ -2298,7 +2179,7 @@ func _apply_resource_auto_mode_after_positive_gain(resource_key: String) -> void
 	# valid gain path: player pickup, minion pickup, dev grants, and future
 	# scripted rewards.
 	#
-	# The re-entry guard prevents recursion when the follow-up sell/feed performs
+	# The re-entry guard prevents recursion when the follow-up sell performs
 	# its own negative resource change through add_resource(..., -amount).
 	#
 	# Important behavior split:
@@ -2320,8 +2201,6 @@ func _apply_resource_auto_mode_after_positive_gain(resource_key: String) -> void
 			sell_all_resource(resource_key)
 		else:
 			_pause_all_auto_sell_until_cash_available()
-	elif mode == AutoMode.FEED:
-		feed_all_resource(resource_key)
 	_is_applying_resource_auto_mode = false
 
 func has_cash_wallet_space() -> bool:
@@ -2426,58 +2305,6 @@ func sell_all_resource(resource_key: String) -> bool:
 		return false
 	return sell_resource(resource_key, amount)
 
-func can_feed_resource(resource_key: String, amount: int = 1) -> bool:
-	# Returns true if the requested resource amount can be fed right now.
-	# This mirrors can_sell_resource so callers have a consistent API.
-	# Feeding is blocked entirely when satiety is inactive (tier full or
-	# all tiers complete), which gates manual feed, hold-feed, and auto-feed.
-	if amount <= 0:
-		return false
-	if not satiety_active:
-		return false
-	if not resource_exists(resource_key):
-		return false
-	return get_resource_amount(resource_key) >= amount
-
-func feed_resource(resource_key: String, amount: int = 1) -> bool:
-	# Feeds the requested amount of a resource using its current effective feed value.
-	# Returns true if the transaction succeeded, false if it was invalid.
-	if not can_feed_resource(resource_key, amount):
-		return false
-
-	var total_feed_value: int = get_resource_feed_value(resource_key) * amount
-	add_resource(resource_key, -amount)
-	add_satiety_points(total_feed_value)
-	return true
-
-func feed_one_resource(resource_key: String) -> bool:
-	# Convenience wrapper for manual hold-repeat, which should feed exactly
-	# one unit per repeat tick rather than flushing the whole wallet.
-	return feed_resource(resource_key, 1)
-
-func feed_all_resource(resource_key: String) -> bool:
-	# Bulk-feeds this resource for auto-feed mode, but only up to the amount
-	# actually needed to fill the current satiety tier target. Anything beyond
-	# that stays in the wallet so the player does not silently waste stock when
-	# a tier is close to full. The last fed unit may still slightly overshoot
-	# the target; add_satiety_points clamps that so the next tier starts at 0.
-	var wallet_amount := get_resource_amount(resource_key)
-	if wallet_amount <= 0:
-		return false
-	if not satiety_active:
-		return false
-	var feed_value := get_resource_feed_value(resource_key)
-	if feed_value <= 0:
-		return false
-	var needed := get_satiety_target_points() - satiety_points
-	if needed <= 0:
-		return false
-	# Ceil-divide: feed just enough units to reach (or minimally overshoot) the target.
-	@warning_ignore("integer_division")
-	var units_needed: int = (needed + feed_value - 1) / feed_value
-	var amount := mini(wallet_amount, units_needed)
-	return feed_resource(resource_key, amount)
-
 func get_resource_auto_mode(resource_key: String) -> int:
 	return int(_resource_auto_mode.get(resource_key, AutoMode.NONE))
 
@@ -2488,7 +2315,6 @@ func set_resource_auto_mode(resource_key: String, new_mode: int) -> void:
 	# Behavior:
 	# - NONE: disable automation and leave wallet contents alone
 	# - SELL: immediately bulk-sell whatever the cash wallet can currently accept
-	# - FEED: immediately bulk-feed whatever is already in wallet
 	#
 	# Future positive gains are then handled by
 	# _apply_resource_auto_mode_after_positive_gain(...).
@@ -2513,10 +2339,6 @@ func set_resource_auto_mode(resource_key: String, new_mode: int) -> void:
 		# Turning auto-sell on should immediately process any resource already
 		# sitting in the wallet, up to the current cash-space limit.
 		sell_all_resource(resource_key)
-	elif mode == AutoMode.FEED:
-		# Turning auto-feed on should immediately flush any resource already
-		# sitting in the wallet, rather than waiting for the next positive gain.
-		feed_all_resource(resource_key)
 
 func add_money_cents(delta_cents: int) -> void:
 	if delta_cents == 0:
@@ -2655,20 +2477,7 @@ func add_satiety_points(delta: int) -> void:
 	# Check whether the tier target was just reached.
 	if satiety_points >= target and target > 0:
 		satiety_active = false
-		_deselect_all_auto_feed()
 		satiety_tier_state_changed.emit()
-
-func _deselect_all_auto_feed() -> void:
-	# Forces every resource currently in auto-feed mode back to NONE.
-	# Called when satiety becomes inactive so queued feeds do not silently
-	# accumulate while the bar is locked. Also records the affected keys in
-	# _auto_feed_restore_on_next_tier so claim_satiety_tier_reward can
-	# re-enable them once the next tier begins.
-	_auto_feed_restore_on_next_tier.clear()
-	for resource_key in _resource_auto_mode.keys():
-		if get_resource_auto_mode(resource_key) == AutoMode.FEED:
-			_auto_feed_restore_on_next_tier.append(String(resource_key))
-			set_resource_auto_mode(resource_key, AutoMode.NONE)
 
 func claim_satiety_tier_reward() -> bool:
 	# Called when the player clicks the full satiety bar.
@@ -2702,19 +2511,8 @@ func claim_satiety_tier_reward() -> bool:
 	if satiety_tier_index >= SATIETY_TIERS.size():
 		satiety_all_complete = true
 		satiety_active = false
-		# No further tiers will accept feeds, so drop any pending restores.
-		_auto_feed_restore_on_next_tier.clear()
 	else:
 		satiety_active = true
-		# Re-enable auto-feed for every resource that had it on when the
-		# previous tier locked out, so the player doesn't have to re-toggle
-		# between tiers. Must run after satiety_active = true so the feed
-		# flush inside set_resource_auto_mode(FEED) isn't blocked by the gate.
-		if not _auto_feed_restore_on_next_tier.is_empty():
-			var to_restore: Array[String] = _auto_feed_restore_on_next_tier.duplicate()
-			_auto_feed_restore_on_next_tier.clear()
-			for resource_key in to_restore:
-				set_resource_auto_mode(resource_key, AutoMode.FEED)
 
 	satiety_tier_state_changed.emit()
 	return true

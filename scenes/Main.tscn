@@ -194,6 +194,7 @@ offset_bottom = 40.0
 theme_override_constants/separation = 15
 
 [node name="PathogenPlaceholder" type="Control" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack" unique_id=874652333]
+visible = false
 clip_contents = true
 custom_minimum_size = Vector2(288, 54)
 layout_mode = 2
@@ -262,6 +263,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="GroupB" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1867487810]
+visible = false
 custom_minimum_size = Vector2(269, 378)
 layout_mode = 1
 anchors_preset = 5
@@ -325,6 +327,7 @@ focus_mode = 0
 text = "UPGRADES"
 
 [node name="ChumRow" type="HBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack" unique_id=493314883]
+visible = false
 layout_mode = 2
 alignment = 2
 
@@ -369,6 +372,7 @@ layout_mode = 2
 theme_override_constants/separation = 16
 
 [node name="GroupD" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=885056812]
+visible = false
 custom_minimum_size = Vector2(576, 216)
 layout_mode = 1
 anchors_preset = 7

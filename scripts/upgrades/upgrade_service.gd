@@ -285,11 +285,6 @@ func rebuild_effect_state() -> Dictionary:
 		"invalid_resource_bonus_targets": [],
 	}
 	
-	# Some effective gameplay values have stateful consequences outside the
-	# upgrade system. We snapshot them before clearing/reapplying so we can
-	# perform any needed follow-up once the new totals are known.
-	var old_knocks_per_fudge: int = GameState.get_knocks_per_fudge()
-
 	GameState.clear_upgrade_effect_state()
 
 	if not has_registry():
@@ -455,13 +450,6 @@ func rebuild_effect_state() -> Dictionary:
 	invalid_resource_bonus_targets.sort()
 	summary["unknown_effect_types"] = unknown_effect_types
 	summary["invalid_resource_bonus_targets"] = invalid_resource_bonus_targets
-	
-	# If the effective knock threshold changed, wipe all partial knock progress.
-	# This prevents a threshold reduction from accidentally producing an immediate
-	# free fudge from progress that was accumulated under the old threshold.
-	var new_knocks_per_fudge: int = GameState.get_knocks_per_fudge()
-	if new_knocks_per_fudge != old_knocks_per_fudge:
-		GameState.reset_all_door_knocks()
 	
 	return summary
 

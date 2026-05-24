@@ -111,10 +111,7 @@ var _resource_tooltip_target_kind: String = ""
 
 # Jiggle breadcrumb state. Each _has_jiggled_* flag is a one-shot latch that
 # flips the first time its UI element transitions from hidden to visible so
-# the reveal-jiggle only fires once per session. _last_pathogen_band_index
-# remembers the band the pathogen meter was in after the previous change so
-# we can detect a fresh threshold crossing on the next pathogen_changed.
-var _has_jiggled_pathogen_reveal: bool = false
+# the reveal-jiggle only fires once per session.
 var _has_jiggled_satiety_reveal: bool = false
 var _has_jiggled_upgrades_reveal: bool = false
 var _has_jiggled_chum_reveal: bool = false
@@ -184,9 +181,7 @@ const SATIETY_BAR_VERTICAL_PADDING: float = 2.0
 const MODAL_OVERLAY_Z_INDEX: int = RenderingServer.CANVAS_ITEM_Z_MAX - 1
 const RESOURCE_TOOLTIP_TARGET_LABEL := "label"
 const RESOURCE_TOOLTIP_TARGET_SELL := "sell"
-const RESOURCE_TOOLTIP_TARGET_FEED := "feed"
 const RESOURCE_TOOLTIP_TARGET_AUTO_SELL := "auto_sell"
-const RESOURCE_TOOLTIP_TARGET_AUTO_FEED := "auto_feed"
 const RESOURCE_TOOLTIP_MIN_WIDTH: float = 144.0
 const BAR_TOOLTIP_FIXED_WIDTH: float = 360.0
 const BAR_TOOLTIP_BODY_WIDTH: float = BAR_TOOLTIP_FIXED_WIDTH - 20.0
@@ -395,7 +390,6 @@ func _ready() -> void:
 	_register_resource_rows()
 	_connect_registered_resource_row_signals()
 	_register_collectible_scenes()
-	_sync_container_held_count()
 	_ensure_standard_increase_pulse(cash_label)
 	_ensure_standard_increase_pulse(satiety_label)
 	_setup_top_left_meter_layout()
@@ -412,18 +406,6 @@ func _ready() -> void:
 		else:
 			test_button.visible = false
 	
-	# How many doors to start with
-	var initial_door_count := 1
-
-	# Make sure GameState has space for these doors
-	GameState.ensure_door_count(initial_door_count)
-	_last_effective_knocks_per_fudge = GameState.get_knocks_per_fudge()
-
-	# Create and wire up each door
-	for i in range(initial_door_count):
-		var door := door_scene.instantiate() as Control
-		_register_door(door, i)
-
 	# Resources UI wiring 
 	GameState.resource_unlocked.connect(_on_resource_unlocked)
 	GameState.resource_amount_changed.connect(_on_resource_amount_changed)
@@ -431,34 +413,21 @@ func _ready() -> void:
 	GameState.resource_wallet_capacity_changed.connect(_on_resource_wallet_capacity_changed)
 	GameState.money_changed.connect(_on_money_changed)
 	GameState.tracked_upgrade_changed.connect(_on_tracked_upgrade_changed)
-	GameState.pathogen_changed.connect(_on_pathogen_changed)
 	# Satiety wiring: satiety_changed fires on every point gained, while
-	# satiety_tier_state_changed fires only at tier boundaries (target reached,
-	# reward claimed, or all tiers complete). The bar's visual setup is done
-	# below alongside the pathogen bar setup.
+	# satiety_tier_state_changed fires only at tier boundaries.
 	GameState.satiety_changed.connect(_on_satiety_changed)
 	GameState.satiety_tier_state_changed.connect(_on_satiety_tier_state_changed)
 	GameState.minion_rat_cap_changed.connect(_on_minion_rat_cap_changed)
 	GameState.minion_rat_population_config_changed.connect(_on_minion_rat_population_config_changed)
-	GameState.trad_animal_cap_changed.connect(_on_trad_animal_cap_changed)
-	GameState.chum_type_unlocked.connect(_on_chum_type_unlocked)
-	GameState.active_chum_type_changed.connect(_on_active_chum_type_changed)
 
 	_refresh_all_registered_resource_rows()
 	_refresh_currency_and_satiety_ui()
-	# Meter bar setup: pathogen and satiety follow the same setup-then-sync
-	# pattern. _setup_* wires nodes/colors/signals once, _sync_* paints the
-	# initial state from current GameState values.
-	_setup_pathogen_bar()
-	_sync_pathogen_label()
 	_setup_satiety_bar()
 	_sync_satiety_bar()
-	_refresh_chum_button()
 	_sync_unlock_gated_ui_visibility()
 
 	_wire_modal_overlay_ui()
 	call_deferred("_deferred_initial_minion_rat_population_sync")
-	call_deferred("_deferred_initial_trad_animal_population_check")
 	
 func _ensure_standard_increase_pulse(target_control: Control) -> void:
 	# Applies the shared one-shot increase pulse used by text/UI elements that
@@ -519,30 +488,21 @@ func _sync_unlock_gated_ui_visibility() -> void:
 	# These conditions live in GameState so the UI stays revealed after first
 	# gain even if the current visible amount later returns to zero.
 	var has_cash := GameState.has_ever_gained_money()
-	var has_pathogen := GameState.has_ever_gained_pathogen()
 	var has_satiety := GameState.has_ever_gained_satiety()
 
 	_set_ui_unlock_visible(cash_panel, has_cash)
 	_set_ui_unlock_visible(upgrades_button, has_cash)
 	_set_ui_unlock_visible(resources_placeholder, GameState.has_any_unlocked_resource())
-	_set_ui_unlock_visible(pathogen_bar_root, has_pathogen)
 	_set_ui_unlock_visible(satiety_bar_root, has_satiety)
-	if GameState.has_any_unlocked_non_none_chum_type():
-		_reveal_chum_button()
-	else:
-		_hide_chum_tooltip()
-		_set_ui_unlock_visible(chum_button, false)
+	_set_ui_unlock_visible(pathogen_bar_root, false)
+	_set_ui_unlock_visible(chum_button, false)
 
 	# First-reveal breadcrumb jiggles. Each flag is latched on first fire so
 	# the reveal animation only plays the first time its element becomes
-	# visible in this session. Stoppers: pathogen uses mouse-over, satiety
-	# uses mouse-over, upgrades uses click (see their respective handlers).
+	# visible in this session.
 	if has_cash and not _has_jiggled_upgrades_reveal:
 		_has_jiggled_upgrades_reveal = true
 		_start_ui_jiggle(upgrades_button, "upgrades_click")
-	if has_pathogen and not _has_jiggled_pathogen_reveal:
-		_has_jiggled_pathogen_reveal = true
-		_start_ui_jiggle(pathogen_bar_root, "pathogen_mouseover")
 	if has_satiety and not _has_jiggled_satiety_reveal:
 		_has_jiggled_satiety_reveal = true
 		_start_ui_jiggle(satiety_bar_root, "satiety_reveal_mouseover")
@@ -588,21 +548,6 @@ func _wire_modal_overlay_ui() -> void:
 		_ensure_standard_hover_bounce(options_button, GameState.HOVER_BOUNCE_TILT_PROFILE_SMALL)
 	else:
 		push_warning("Options button is missing; options overlay open button was not wired.")
-
-	if chum_button != null and is_instance_valid(chum_button):
-		if not chum_button.pressed.is_connected(_on_chum_button_pressed):
-			chum_button.pressed.connect(_on_chum_button_pressed)
-		if not chum_button.gui_input.is_connected(_on_chum_button_gui_input):
-			chum_button.gui_input.connect(_on_chum_button_gui_input)
-		if not chum_button.mouse_entered.is_connected(_on_chum_button_mouse_entered):
-			chum_button.mouse_entered.connect(_on_chum_button_mouse_entered)
-		if not chum_button.mouse_exited.is_connected(_on_chum_button_mouse_exited):
-			chum_button.mouse_exited.connect(_on_chum_button_mouse_exited)
-		_ensure_standard_hover_bounce(chum_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
-		_ensure_standard_jiggle(chum_button, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
-		_refresh_chum_button()
-	else:
-		push_warning("Chum button is missing; chum UI button was not wired.")
 
 	if upgrades_overlay_close_button != null and is_instance_valid(upgrades_overlay_close_button):
 		if not upgrades_overlay_close_button.pressed.is_connected(_on_upgrades_overlay_close_button_pressed):
@@ -807,9 +752,7 @@ func _set_upgrades_overlay_open(is_open: bool) -> void:
 		_show_modal_overlay(upgrades_overlay)
 	else:
 		_hide_modal_overlay(upgrades_overlay)
-	_hide_pathogen_tooltip()
 	_hide_satiety_tooltip()
-	_hide_chum_tooltip()
 	_hide_resource_tooltip()
 
 func _set_options_overlay_open(is_open: bool) -> void:
@@ -822,9 +765,7 @@ func _set_options_overlay_open(is_open: bool) -> void:
 		_show_modal_overlay(options_overlay)
 	else:
 		_hide_modal_overlay(options_overlay)
-	_hide_pathogen_tooltip()
 	_hide_satiety_tooltip()
-	_hide_chum_tooltip()
 	_hide_resource_tooltip()
 
 	if options_overlay_backdrop != null and is_instance_valid(options_overlay_backdrop):
@@ -955,10 +896,8 @@ func _refresh_all_minion_rat_overwatch_assignments() -> void:
 	# - give currently idle/claimable minions a best available target
 	#
 	# Current live priority order:
-	# 1) transport loose fudge if the active container still has reservable room
-	# 2) otherwise collect the nearest eligible loose resource with wallet room
-	# 3) otherwise eat the nearest eligible loose fudge
-	# 4) otherwise wander
+	# 1) collect the nearest eligible loose resource with wallet room
+	# 2) otherwise wander
 	#
 	# Important:
 	# This pass is the assignment/intent layer only. Per-rat runtime handlers
@@ -988,21 +927,6 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 	if _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
 		return true
 
-	var transport_candidate := _find_nearest_loose_fudge_for_minion_rat_transport_assignment(minion_rat_ctrl)
-	if transport_candidate != null:
-		_assign_fudge_to_minion_rat(transport_candidate, minion_rat_ctrl)
-		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_TRANSPORT_FUDGE)
-		_trace_typed_minion_rat(
-			"assignment_selected",
-			minion_rat_ctrl,
-			{
-				"reason": "transport",
-				"target": transport_candidate,
-				"target_fudge_type": _get_fudge_type_id(transport_candidate),
-			}
-		)
-		return true
-
 	var resource_candidate := _find_nearest_resource_collectible_for_minion_rat_assignment(minion_rat_ctrl)
 	if resource_candidate != null:
 		_begin_minion_rat_resource_cleanup_mode(minion_rat_ctrl, resource_candidate)
@@ -1018,21 +942,6 @@ func _assign_best_available_target_to_minion_rat(minion_rat_ctrl: Control) -> bo
 		)
 		return true
 
-	var eat_candidate := _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl)
-	if eat_candidate != null:
-		_assign_fudge_to_minion_rat(eat_candidate, minion_rat_ctrl)
-		_set_minion_rat_job(minion_rat_ctrl, MINION_JOB_EAT_FUDGE)
-		_trace_typed_minion_rat(
-			"assignment_selected",
-			minion_rat_ctrl,
-			{
-				"reason": "eat",
-				"target": eat_candidate,
-				"target_fudge_type": _get_fudge_type_id(eat_candidate),
-			}
-		)
-		return true
-
 	_clear_minion_rat_job(minion_rat_ctrl)
 	return false
 
@@ -1043,10 +952,7 @@ func _refresh_single_minion_rat_overwatch_assignment(minion_rat_ctrl: Control) -
 		_clear_minion_rat_job(minion_rat_ctrl)
 		return
 
-	var assigned_fudge := _get_assigned_fudge_for_minion_rat(minion_rat_ctrl)
-	if assigned_fudge != null and not is_instance_valid(assigned_fudge):
-		_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
-		assigned_fudge = null
+	_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 
 	var assigned_resource := _get_assigned_resource_for_minion_rat(minion_rat_ctrl)
 	if assigned_resource != null:
@@ -1060,8 +966,8 @@ func _refresh_single_minion_rat_overwatch_assignment(minion_rat_ctrl: Control) -
 	if assigned_resource == null and _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
 		return
 
-	# Safety pass: if the minion already has a live assignment, keep it.
-	if assigned_fudge != null or assigned_resource != null:
+	# Safety pass: if the minion already has a live resource assignment, keep it.
+	if assigned_resource != null:
 		return
 
 	# Only allow fresh claims once the minion is actually back inside the
@@ -1318,25 +1224,7 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 
 func _on_test_button_pressed() -> void:
 	# Dev-only test button:
-	# Current behavior:
-	# - first click unlocks all chum types and reveals the hidden chum button
-	# - later clicks grant a large sample of every resource
-	#
-	# Previous behavior intentionally kept here, commented out for later reuse:
-	# - raises every resource wallet cap to a large dev-testing ceiling
-	# - advances pathogen to the next authored threshold minimum, or to cap when
-	#   already in the final threshold band
-	# - advances minion-rat population config through FA-cap/subtype unlock steps
-	# _dev_set_all_resource_wallet_caps(10000)
-	# _dev_advance_minion_rat_test_population()
-	# GameState.add_pathogen_points(GameState.get_debug_pathogen_grant_to_next_threshold_amount())
-	if not GameState.are_all_chum_types_unlocked():
-		GameState.unlock_all_chum_types()
-		GameState.set_active_chum_type_id(GameState.CHUM_TYPE_NONE)
-		_refresh_chum_button()
-		_reveal_chum_button()
-		return
-
+	# Current behavior grants a large sample of every resource for sell/wallet UI testing.
 	_dev_grant_all_resources(100)
 
 func _dev_set_all_resource_wallet_caps(target_capacity: int) -> void:
@@ -1350,26 +1238,14 @@ func _dev_set_all_resource_wallet_caps(target_capacity: int) -> void:
 
 func _process(delta: float) -> void:
 	GameState.advance_tracked_upgrade_pulse(delta)
-	_handle_knocks_per_fudge_change()
-	_update_door_production(delta)
-	_update_door_decay_wait(delta)
 	_update_tracked_upgrade_jiggle_runtime(delta)
 	_update_tracked_upgrade_button_visual()
-	_tick_auto_knocker(delta)
 	_tick_minion_rat_population_sync(delta)
-	_update_unattended_wild_rat_fudge_runtime(delta)
 	_update_resource_hold_repeat_runtime(delta)
 	_update_resource_tooltip_hover()
 	_run_minion_rat_overwatch_refresh_if_requested()
-	_update_wild_rat_behavior_runtime(delta)
 	_update_minion_rat_behavior_runtime(delta)
-	_tick_chum_v2_runtime(delta)
-	_sync_trad_animal_container_fudge_assignments()
-	_update_trad_animal_behavior_runtime(delta)
-	_prune_invalid_wild_rat_runtime_state()
 	_prune_invalid_minion_rat_runtime_state()
-	_prune_invalid_trad_animal_runtime_state()
-	_update_carried_fudge_follow_runtime()
 	if DEBUG_READOUT_ENABLED:
 		_update_readout()
 
@@ -1857,17 +1733,13 @@ func _set_cycle_button_visual(btn: Button, active: bool) -> void:
 	# Temporary visual until you swap in grey/green icon sprites.
 	btn.add_theme_color_override("font_color", Color.GREEN if active else Color(0.6, 0.6, 0.6))
 
-func _sync_resource_auto_buttons(resource_key: String, auto_sell_button: Button, auto_feed_button: Button) -> void:
-	# Syncs the two auto-mode toggle buttons for a given resource row.
-	# This is generic row logic; later, other resource rows can reuse it.
+func _sync_resource_auto_buttons(resource_key: String, auto_sell_button: Button) -> void:
+	# Syncs the auto-sell toggle for a given resource row.
 	var mode := GameState.get_resource_auto_mode(resource_key)
 	var auto_sell_pending := GameState.is_auto_sell_restore_pending(resource_key)
 
 	auto_sell_button.button_pressed = (mode == GameState.AutoMode.SELL or auto_sell_pending)
-	auto_feed_button.button_pressed = (mode == GameState.AutoMode.FEED)
-
 	_set_cycle_button_visual(auto_sell_button, auto_sell_button.button_pressed and not auto_sell_pending)
-	_set_cycle_button_visual(auto_feed_button, auto_feed_button.button_pressed)
 	
 func _build_resource_chart_rows() -> void:
 	# Rebuilds the visible chart rows from the resource-key list owned by
@@ -1976,9 +1848,7 @@ func _register_resource_rows() -> void:
 			"label_group": row.left_text_group,
 			"amount_label": row.resource_amount_label,
 			"sell_button": row.sell_button,
-			"feed_button": row.feed_button,
 			"auto_sell_button": row.auto_sell_button,
-			"auto_feed_button": row.auto_feed_button,
 		}
 
 func _get_resource_row_data(resource_key: String) -> Dictionary:
@@ -2030,20 +1900,12 @@ func _connect_registered_resource_row_signals() -> void:
 
 		if not row.sell_pressed.is_connected(_on_resource_sell_pressed):
 			row.sell_pressed.connect(_on_resource_sell_pressed)
-		if not row.feed_pressed.is_connected(_on_resource_feed_pressed):
-			row.feed_pressed.connect(_on_resource_feed_pressed)
 		if not row.sell_hold_started.is_connected(_on_resource_sell_hold_started):
 			row.sell_hold_started.connect(_on_resource_sell_hold_started)
 		if not row.sell_hold_stopped.is_connected(_on_resource_sell_hold_stopped):
 			row.sell_hold_stopped.connect(_on_resource_sell_hold_stopped)
-		if not row.feed_hold_started.is_connected(_on_resource_feed_hold_started):
-			row.feed_hold_started.connect(_on_resource_feed_hold_started)
-		if not row.feed_hold_stopped.is_connected(_on_resource_feed_hold_stopped):
-			row.feed_hold_stopped.connect(_on_resource_feed_hold_stopped)
 		if not row.auto_sell_toggled.is_connected(_on_resource_auto_sell_toggled):
 			row.auto_sell_toggled.connect(_on_resource_auto_sell_toggled)
-		if not row.auto_feed_toggled.is_connected(_on_resource_auto_feed_toggled):
-			row.auto_feed_toggled.connect(_on_resource_auto_feed_toggled)
 
 func _get_collectible_scene_for_resource(resource_key: String) -> PackedScene:
 	return _get_collectible_scene_for_resource_variant(resource_key, GameState.RESOURCE_VARIANT_BASE)
@@ -2086,9 +1948,7 @@ func _refresh_registered_resource_row(resource_key: String) -> void:
 		row_data["row"],
 		row_data["amount_label"],
 		row_data["sell_button"],
-		row_data["feed_button"],
-		row_data["auto_sell_button"],
-		row_data["auto_feed_button"]
+		row_data["auto_sell_button"]
 	)
 
 func _refresh_resource_row(
@@ -2096,9 +1956,7 @@ func _refresh_resource_row(
 	row: Control,
 	amount_label: Label,
 	sell_button: Button,
-	feed_button: Button,
-	auto_sell_button: Button,
-	auto_feed_button: Button
+	auto_sell_button: Button
 ) -> void:
 	# Full refresh for a resource row.
 	# This is the generic row-binding pattern we can later reuse for other
@@ -2107,7 +1965,6 @@ func _refresh_resource_row(
 	row.visible = unlocked
 	if not unlocked:
 		sell_button.disabled = true
-		feed_button.disabled = true
 		return
 
 	# First-sell-button breadcrumb: jiggle the sell button of the very first
@@ -2122,41 +1979,8 @@ func _refresh_resource_row(
 	var amount := GameState.get_resource_amount(resource_key)
 	amount_label.text = _format_resource_wallet_amount_text(resource_key, amount)
 	sell_button.disabled = not GameState.can_sell_resource(resource_key)
-	feed_button.disabled = not GameState.can_feed_resource(resource_key)
-	# --- Satiety gate (UI layer) ---
-	# There are three independent things at play here, and they each do a
-	# different job. Read this once and the rest is obvious:
-	#
-	#   1. button.disabled (set here)
-	#        Greys out the visual control so the player cannot click it.
-	#        This is a UX courtesy, NOT the source of truth for whether
-	#        feeding is allowed.
-	#
-	#   2. _sync_resource_auto_buttons (called below)
-	#        Mirrors the persistent AutoMode (NONE/FEED/SELL) onto the toggle
-	#        buttons' button_pressed visual. It does NOT change disabled.
-	#        disabled and button_pressed are orthogonal: a disabled toggle
-	#        still shows its pressed state, just greyed out.
-	#
-	#   3. GameState.can_feed_resource (the actual gate)
-	#        Returns false when satiety is inactive, blocking every feed
-	#        path (manual click, hold-repeat, auto-feed-on-gain). This is
-	#        the authoritative gate -- even if the disabled flag here were
-	#        wrong, no satiety could be gained.
-	#
-	# So this block is the cosmetic mirror of the GameState gate: when
-	# satiety is inactive we grey out feed + auto-feed (sell is unaffected
-	# because selling is independent of satiety). When satiety is active we
-	# release auto-feed back to enabled; feed_button is left to its
-	# amount-based disabled state set just above.
-	var satiety_ok: bool = GameState.is_satiety_active()
-	if not satiety_ok:
-		feed_button.disabled = true
-		auto_feed_button.disabled = true
-	else:
-		auto_feed_button.disabled = false
 	_syncing_resource_auto = true
-	_sync_resource_auto_buttons(resource_key, auto_sell_button, auto_feed_button)
+	_sync_resource_auto_buttons(resource_key, auto_sell_button)
 	_syncing_resource_auto = false
 
 func _format_resource_wallet_amount_text(resource_key: String, amount: int) -> String:
@@ -2180,13 +2004,13 @@ func _on_resource_amount_changed(resource_key: String, _new_amount: int, _delta:
 	_request_minion_rat_overwatch_refresh()
 	_update_tracked_upgrade_jiggle_runtime(0.0)
 	# Positive resource changes normally pulse the row text block.
-	# When auto-sell or auto-feed is active, the resource still truly enters the
+	# When auto-sell is active, the resource still truly enters the
 	# wallet first, but it is immediately consumed again in GameState. In that
 	# case we suppress only the row's "amount increased" celebration so the UI
 	# does not visually celebrate a resource that was auto-processed away.
 	#
-	# Cash and satiety pulses are intentionally NOT suppressed; those continue to
-	# reflect the real sell/feed result of the auto-processing.
+	# Cash pulses are intentionally NOT suppressed; those continue to reflect the
+	# real sell result of the auto-processing.
 	if _delta > 0 and GameState.get_resource_auto_mode(resource_key) == GameState.AutoMode.NONE:
 		var row_data := _get_resource_row_data(resource_key)
 		if not row_data.is_empty():
@@ -2556,8 +2380,7 @@ func _on_satiety_bar_mouse_exited() -> void:
 
 func _on_satiety_tier_state_changed() -> void:
 	# Fires when a tier fills up, a reward is claimed, or all tiers complete.
-	# Refreshes the satiety bar visuals and every resource row so feed and
-	# auto-feed buttons update their disabled state for the new satiety_active.
+	# Refreshes the satiety bar visuals and every resource row.
 	# Also refreshes the tooltip in case its reward text just changed or the
 	# player finished the final tier while still hovering.
 	_sync_satiety_bar()
@@ -2871,20 +2694,14 @@ func _get_hovered_resource_tooltip_target() -> Dictionary:
 
 		var label_group := row_data.get("label_group", null) as Control
 		var sell_button := row_data.get("sell_button", null) as Control
-		var feed_button := row_data.get("feed_button", null) as Control
 		var auto_sell_button := row_data.get("auto_sell_button", null) as Control
-		var auto_feed_button := row_data.get("auto_feed_button", null) as Control
 
 		if _is_mouse_over_control(label_group):
 			return { "resource_key": resource_key, "target_kind": RESOURCE_TOOLTIP_TARGET_LABEL }
 		if _is_mouse_over_control(sell_button):
 			return { "resource_key": resource_key, "target_kind": RESOURCE_TOOLTIP_TARGET_SELL }
-		if _is_mouse_over_control(feed_button):
-			return { "resource_key": resource_key, "target_kind": RESOURCE_TOOLTIP_TARGET_FEED }
 		if _is_mouse_over_control(auto_sell_button):
 			return { "resource_key": resource_key, "target_kind": RESOURCE_TOOLTIP_TARGET_AUTO_SELL }
-		if _is_mouse_over_control(auto_feed_button):
-			return { "resource_key": resource_key, "target_kind": RESOURCE_TOOLTIP_TARGET_AUTO_FEED }
 
 	return {}
 
@@ -2897,8 +2714,8 @@ func _is_mouse_over_control(target: Control) -> bool:
 	return target.get_global_rect().has_point(get_viewport().get_mouse_position())
 
 func _show_resource_tooltip(resource_key: String, target_kind: String) -> void:
-	# Builds the current resource tooltip on demand so runtime sell/feed values
-	# and the optimal recommendation are always sourced fresh from GameState.
+	# Builds the current resource tooltip on demand so runtime sell values are
+	# always sourced fresh from GameState.
 	var bbcode_text := _build_resource_tooltip_bbcode(resource_key, target_kind)
 	if bbcode_text.strip_edges() == "":
 		_hide_resource_tooltip()
@@ -2945,32 +2762,20 @@ func _build_resource_tooltip_popup(body_bbcode: String) -> Control:
 	return root
 
 func _build_resource_tooltip_bbcode(resource_key: String, target_kind: String) -> String:
-	# Produces the tooltip body for the hovered resource hotspot. The optimal
-	# recommendation is computed in GameState so UI code stays presentation-only.
+	# Produces the tooltip body for the hovered resource hotspot.
 	if not GameState.resource_exists(resource_key):
 		return ""
 
 	var sell_line := "SELL VALUE: %s" % GameState.format_money_from_cents(GameState.get_resource_sell_value_cents(resource_key))
-	var feed_line := "FEED VALUE: %s" % str(GameState.get_resource_feed_value(resource_key))
-	var optimal_action := GameState.get_resource_optimal_action(resource_key)
 	var lines: Array[String] = []
 
 	match target_kind:
 		RESOURCE_TOOLTIP_TARGET_LABEL:
-			lines.append(_wrap_tooltip_line_with_bold_if_needed(sell_line, optimal_action == GameState.RESOURCE_OPTIMAL_ACTION_SELL))
-			lines.append(_wrap_tooltip_line_with_bold_if_needed(feed_line, optimal_action == GameState.RESOURCE_OPTIMAL_ACTION_FEED))
+			lines.append(sell_line)
 		RESOURCE_TOOLTIP_TARGET_SELL:
 			lines.append(sell_line)
-			if optimal_action == GameState.RESOURCE_OPTIMAL_ACTION_SELL:
-				lines.append("[b]OPTIMAL[/b]")
-		RESOURCE_TOOLTIP_TARGET_FEED:
-			lines.append(feed_line)
-			if optimal_action == GameState.RESOURCE_OPTIMAL_ACTION_FEED:
-				lines.append("[b]OPTIMAL[/b]")
 		RESOURCE_TOOLTIP_TARGET_AUTO_SELL:
 			lines.append("AUTO-SELL")
-		RESOURCE_TOOLTIP_TARGET_AUTO_FEED:
-			lines.append("AUTO-FEED")
 		_:
 			return ""
 
@@ -3037,7 +2842,7 @@ func _on_satiety_changed(_new_amount: int, _delta: int) -> void:
 
 # Resource exchange handlers:
 # These are generic UI routing helpers. Main does not perform the transaction
-# math itself; it simply requests a sell/feed operation for a given resource key.
+# math itself; it simply requests a sell operation for a given resource key.
 func _on_resource_sell_pressed(resource_key: String) -> void:
 	# Requests a 1-unit sell transaction for the provided resource.
 	# This lets multiple rows/buttons reuse the same handler later.
@@ -3047,27 +2852,14 @@ func _on_resource_sell_pressed(resource_key: String) -> void:
 	if sold:
 		_try_stop_first_sell_jiggle(resource_key)
 
-func _on_resource_feed_pressed(resource_key: String) -> void:
-	# Requests a 1-unit feed transaction for the provided resource.
-	# This lets multiple rows/buttons reuse the same handler later.
-	if _should_suppress_resource_pressed_action("feed", resource_key):
-		return
-	GameState.feed_one_resource(resource_key)
-
 func _on_resource_sell_hold_started(resource_key: String) -> void:
 	_start_resource_hold("sell", resource_key)
 
 func _on_resource_sell_hold_stopped(resource_key: String) -> void:
 	_stop_resource_hold("sell", resource_key)
 
-func _on_resource_feed_hold_started(resource_key: String) -> void:
-	_start_resource_hold("feed", resource_key)
-
-func _on_resource_feed_hold_stopped(resource_key: String) -> void:
-	_stop_resource_hold("feed", resource_key)
-
 func _start_resource_hold(action_kind: String, resource_key: String) -> void:
-	# Starts a shared hold-repeat session for either sell or feed.
+	# Starts a shared hold-repeat session for resource selling.
 	# The initial single-click action is still handled by the normal pressed
 	# signal on release. Hold-repeat only begins after time has accumulated.
 	#
@@ -3137,7 +2929,7 @@ func _clear_suppressed_resource_pressed_action() -> void:
 	_suppress_next_resource_pressed_frame = -1
 
 func _update_resource_hold_repeat_runtime(delta: float) -> void:
-	# Shared hold-repeat runtime for resource sell/feed buttons.
+	# Shared hold-repeat runtime for resource sell buttons.
 	# It reads authored cadence from GameState and performs exactly one
 	# single-unit transaction per repeat tick.
 	#
@@ -3198,8 +2990,6 @@ func _perform_resource_hold_repeat_tick(action_kind: String, resource_key: Strin
 		if sold:
 			_try_stop_first_sell_jiggle(resource_key)
 		return sold
-	if action_kind == "feed":
-		return GameState.feed_one_resource(resource_key)
 	return false
 	
 func _refresh_active_container_from_state() -> void:
@@ -8634,28 +8424,12 @@ func _on_resource_auto_sell_toggled(pressed: bool, resource_key: String) -> void
 	elif cur == GameState.AutoMode.SELL:
 		GameState.set_resource_auto_mode(resource_key, GameState.AutoMode.NONE)
 
-func _on_resource_auto_feed_toggled(pressed: bool, resource_key: String) -> void:
-	# Generic auto-feed toggle handler for a resource row.
-	# This mirrors the sell-toggle flow so future resource rows can reuse the
-	# same wiring with only a different bound resource key.
-	if _syncing_resource_auto:
-		return
-	var cur := GameState.get_resource_auto_mode(resource_key)
-	if pressed:
-		GameState.set_resource_auto_mode(resource_key, GameState.AutoMode.FEED)
-	elif cur == GameState.AutoMode.FEED:
-		GameState.set_resource_auto_mode(resource_key, GameState.AutoMode.NONE)
-
 func _update_readout() -> void:
 	if not DEBUG_READOUT_ENABLED:
 		return
 	if readout == null or not is_instance_valid(readout):
 		return
 	var lines: Array[String] = []
-	var door_count := GameState.get_door_count()
-
-	for i in range(door_count):
-		lines.append("Door_Knock[%d] = %d" % [i, GameState.get_knocks(i)])
 
 	lines.append("Active_Collectibles = %d" % _active_collectibles)
 #	lines.append(_feeding_occupants_line())
@@ -8677,7 +8451,6 @@ func _update_readout() -> void:
 #	lines.append("Money_Cents = %d" % GameState.get_money_cents())
 #	lines.append("Knocks_Per_Fudge = %d" % GameState.get_knocks_per_fudge())
 #	lines.append("Cheese_Sell_Cents = %d" % GameState.get_resource_sell_value_cents(GameState.RES_CHEESE_CRUMBS))
-#	lines.append("Bone_Feed_Value = %d" % GameState.get_resource_feed_value(GameState.RES_BONES))
 #	lines.append("Upgrade_UI_Open = %s" % str(_is_upgrades_overlay_open))
 	
 	lines.append("Active Container ID: " + String(GameState.get_active_container_def().get("id", "")))
