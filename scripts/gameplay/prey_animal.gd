@@ -4,8 +4,11 @@ class_name PreyAnimal
 const STATE_WANDERING: String = "wandering"
 const STATE_MOVING_TO_CROP: String = "moving_to_crop"
 const STATE_EATING: String = "eating"
+const STATE_EXITING: String = "exiting"
 
 @export var prey_type_id: String = GameState.PREY_TYPE_HORSE
+
+@onready var status_label: Label = $StatusLabel
 
 var eat_capacity: int = 1
 var eaten_count: int = 0
@@ -23,6 +26,7 @@ func _ready() -> void:
 	if size == Vector2.ZERO:
 		size = custom_minimum_size
 	apply_type(prey_type_id)
+	_update_status_label()
 
 func apply_type(new_prey_type_id: String) -> void:
 	prey_type_id = GameState.normalize_prey_type_id(new_prey_type_id)
@@ -31,6 +35,7 @@ func apply_type(new_prey_type_id: String) -> void:
 	move_speed_px_per_second = GameState.get_prey_move_speed_px_per_second(prey_type_id)
 	color = GameState.get_prey_color(prey_type_id)
 	name = "%s_%d" % [prey_type_id.capitalize(), get_instance_id()]
+	_update_status_label()
 
 func get_remaining_eat_capacity() -> int:
 	return maxi(0, eat_capacity - eaten_count)
@@ -57,7 +62,21 @@ func mark_eating() -> void:
 	state = STATE_EATING
 	eat_elapsed_seconds = 0.0
 
+func mark_exiting(exit_target: Vector2) -> void:
+	state = STATE_EXITING
+	target_position = exit_target
+	eat_elapsed_seconds = 0.0
+	reservation_amount = 0
+
 func apply_feed(amount: int) -> void:
 	eaten_count = mini(eat_capacity, eaten_count + maxi(0, amount))
-	if is_feed_full():
-		color = color.lightened(0.22)
+	_update_status_label()
+
+func _update_status_label() -> void:
+	if status_label == null:
+		return
+	status_label.text = "%s\n%d/%d" % [
+		GameState.normalize_prey_type_id(prey_type_id).to_upper(),
+		eaten_count,
+		eat_capacity,
+	]

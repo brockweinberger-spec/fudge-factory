@@ -10,6 +10,7 @@ var _crop_field: CropField = null
 var _animal_layer: Control = null
 var _layout_canvas: Control = null
 var _prey_animals: Array[Control] = []
+var _prey_exit_targets: Dictionary = {}
 var _spawn_timer_active: bool = false
 var _spawn_elapsed_seconds: float = 0.0
 var _spawn_delay_seconds: float = 0.0
@@ -80,6 +81,7 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 	_prey_animals.append(prey)
 	prey.tree_exited.connect(func():
 		_release_prey_reservation(prey)
+		_prey_exit_targets.erase(prey)
 		_prey_animals.erase(prey)
 	)
 
@@ -96,6 +98,8 @@ func _update_prey_animals(delta: float) -> void:
 				_update_crop_bound_prey(prey, delta)
 			"eating":
 				_update_eating_prey(prey, delta)
+			"exiting":
+				_update_exiting_prey(prey, delta)
 
 func _update_wandering_prey(prey: Control, delta: float) -> void:
 	var target_position: Vector2 = _get_prey_target_position(prey)
@@ -129,7 +133,9 @@ func _update_eating_prey(prey: Control, delta: float) -> void:
 		consumed = _crop_field.consume_crop_reservation(prey)
 	if prey.has_method("apply_feed"):
 		prey.call("apply_feed", consumed)
-	if prey.has_method("mark_wandering"):
+	if _is_prey_feed_full(prey):
+		_begin_prey_exit(prey)
+	elif prey.has_method("mark_wandering"):
 		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
 
 func _assign_waiting_prey_to_crops() -> void:
@@ -176,6 +182,68 @@ func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void
 	else:
 		prey.global_position += offset.normalized() * step
 
+func _begin_prey_exit(prey: Control) -> void:
+	# Mirrors the old trad-animal exit boundary: once an animal has completed
+	# its feeding requirement, the director owns exit travel and tree-exit cleanup.
+	_release_prey_reservation(prey)
+	var exit_target := _build_prey_exit_target(prey)
+	_prey_exit_targets[prey] = exit_target
+	if prey.has_method("mark_exiting"):
+		prey.call("mark_exiting", exit_target)
+
+func _update_exiting_prey(prey: Control, delta: float) -> void:
+	var target_position: Vector2 = _get_prey_target_position(prey)
+	_move_prey_toward(prey, target_position, delta)
+	if _is_prey_fully_offscreen_right(prey):
+		_finish_prey_exit(prey)
+
+func _finish_prey_exit(prey: Control) -> void:
+	# Finish the same way the old trad animals did: remove runtime bookkeeping,
+	# then free the actor so tree-exit cleanup can catch any remaining references.
+	_release_prey_reservation(prey)
+	_prey_exit_targets.erase(prey)
+	_prey_animals.erase(prey)
+	if prey != null and is_instance_valid(prey):
+		prey.queue_free()
+
+func _build_prey_exit_target(prey: Control) -> Vector2:
+	var exit_rect := _get_exit_area_rect()
+	var exit_y: float = _pick_exit_y_without_overlap(prey, exit_rect)
+	var exit_x: float = exit_rect.position.x + exit_rect.size.x + prey.size.x + float(GameState.UI_MARGIN_PX)
+	return Vector2(exit_x, exit_y)
+
+func _pick_exit_y_without_overlap(prey: Control, exit_rect: Rect2) -> float:
+	var min_y: float = exit_rect.position.y
+	var max_y: float = maxf(min_y, exit_rect.position.y + exit_rect.size.y - prey.size.y)
+	for i in range(24):
+		var candidate_y: float = _rng.randf_range(min_y, max_y)
+		if not _would_exit_y_overlap(prey, candidate_y):
+			return candidate_y
+	return _rng.randf_range(min_y, max_y)
+
+func _would_exit_y_overlap(prey: Control, candidate_y: float) -> bool:
+	var candidate_rect := Rect2(Vector2(0.0, candidate_y), prey.size)
+	for other_prey in _prey_animals:
+		if other_prey == null or not is_instance_valid(other_prey):
+			continue
+		if other_prey == prey:
+			continue
+		if String(other_prey.get("state")) != "exiting":
+			continue
+		var other_target: Variant = _prey_exit_targets.get(other_prey, null)
+		if not (other_target is Vector2):
+			continue
+		var other_rect := Rect2(Vector2(0.0, other_target.y), other_prey.size)
+		if candidate_rect.intersects(other_rect):
+			return true
+	return false
+
+func _is_prey_fully_offscreen_right(prey: Control) -> bool:
+	if _layout_canvas == null or not is_instance_valid(_layout_canvas):
+		return false
+	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
+	return prey.global_position.x >= canvas_rect.position.x + canvas_rect.size.x + float(GameState.UI_MARGIN_PX)
+
 func _random_point_in_staging_area(actor_size: Vector2) -> Vector2:
 	var rect := _get_staging_area_rect()
 	var max_x: float = maxf(rect.position.x, rect.position.x + rect.size.x - actor_size.x)
@@ -204,6 +272,26 @@ func _get_staging_area_rect() -> Rect2:
 		Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top))
 	)
 
+func _get_exit_area_rect() -> Rect2:
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	if _layout_canvas == null or not is_instance_valid(_layout_canvas):
+		return Rect2(Vector2(560.0, 540.0), Vector2(360.0, 300.0))
+
+	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
+	var crop_right: float = canvas_rect.position.x + canvas_rect.size.x * 0.60
+	if _crop_field != null and is_instance_valid(_crop_field):
+		var crop_rect := _crop_field.get_global_rect()
+		crop_right = crop_rect.position.x + crop_rect.size.x
+
+	var left: float = crop_right + margin
+	var top: float = canvas_rect.position.y + canvas_rect.size.y * 0.50
+	var right: float = canvas_rect.position.x + canvas_rect.size.x - margin
+	var bottom: float = canvas_rect.position.y + canvas_rect.size.y - margin
+	return Rect2(
+		Vector2(left, top),
+		Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top))
+	)
+
 func _release_prey_reservation(prey: Control) -> void:
 	if _crop_field != null and is_instance_valid(_crop_field):
 		_crop_field.release_crop_reservation(prey)
@@ -212,6 +300,7 @@ func _prune_invalid_prey() -> void:
 	for i in range(_prey_animals.size() - 1, -1, -1):
 		var prey: Control = _prey_animals[i]
 		if prey == null or not is_instance_valid(prey):
+			_prey_exit_targets.erase(prey)
 			_prey_animals.remove_at(i)
 
 func _is_prey_feed_full(prey: Control) -> bool:
