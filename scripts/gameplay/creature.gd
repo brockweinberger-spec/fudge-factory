@@ -6,8 +6,9 @@ class_name Creature
 const BODY_COLOR: Color = Color(0.50, 0.08, 0.13, 1.0)
 const AREA_COLOR: Color = Color(0.18, 0.08, 0.10, 0.20)
 const TOOLTIP_WIDTH: float = 220.0
-const GROWTH_PER_TIER: float = 1.10
+const GROWTH_PER_TIER: float = 1.25
 const CREATURE_AREA_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
+const CREATURE_BASE_AREA_FRACTION: float = 0.10
 
 var _layout_canvas: Control = null
 var _area_rect: ColorRect = null
@@ -99,7 +100,7 @@ func _sync_layout() -> void:
 		_area_rect.size = area_size
 
 	var growth_scale := pow(GROWTH_PER_TIER, float(_growth_steps))
-	var body_size := Vector2(canvas_size.x * 0.05, canvas_size.y * 0.05) * growth_scale
+	var body_size := area_size * CREATURE_BASE_AREA_FRACTION * growth_scale
 	var bottom_right := area_position + Vector2(area_size.x * 0.90, area_size.y)
 	size = body_size
 	position = bottom_right - body_size
