@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/generic_crop.gd" id="1_crop"]
+
+[node name="GenericCrop" type="ColorRect"]
+custom_minimum_size = Vector2(14, 58)
+offset_right = 14.0
+offset_bottom = 58.0
+mouse_filter = 2
+color = Color(0.27, 0.69, 0.28, 1)
+script = ExtResource("1_crop")
+capacity = 5

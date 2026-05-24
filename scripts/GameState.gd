@@ -169,6 +169,11 @@ var fudge_fallback_size_px: Vector2 = Vector2(96, 48)
 var crumbs_min: int = 2
 var crumbs_max: int = 3
 var resource_collectible_despawn_seconds: float = 10.0
+var generic_seed_growth_seconds: float = 2.0
+
+func get_generic_seed_growth_seconds() -> float:
+	# Temporary crop-loop tuning for generic seeds until typed seeds/crops arrive.
+	return maxf(0.0, generic_seed_growth_seconds)
 
 # Drag/drop drift timing
 var fudge_drift_seconds: float = 0.5

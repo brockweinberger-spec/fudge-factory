@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/generic_seed.gd" id="1_seed"]
+
+[node name="GenericSeed" type="ColorRect"]
+custom_minimum_size = Vector2(18, 18)
+offset_right = 18.0
+offset_bottom = 18.0
+mouse_filter = 0
+color = Color(0.73, 0.62, 0.23, 1)
+script = ExtResource("1_seed")

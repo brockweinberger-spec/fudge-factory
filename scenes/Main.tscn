@@ -5,6 +5,9 @@
 [ext_resource type="PackedScene" uid="uid://cn28ss28gotfh" path="res://scenes/CheeseCrumb.tscn" id="4_rarhs"]
 [ext_resource type="PackedScene" uid="uid://07w6yd1mlpc5" path="res://scenes/ResourceRow.tscn" id="5_nxtc6"]
 [ext_resource type="Script" uid="uid://27gf412ugr75" path="res://scripts/FeedingGuides.gd" id="5_vcsgt"]
+[ext_resource type="Script" path="res://scripts/gameplay/crop_field.gd" id="20_cropfield"]
+[ext_resource type="PackedScene" path="res://scenes/GenericSeed.tscn" id="21_seed"]
+[ext_resource type="PackedScene" path="res://scenes/GenericCrop.tscn" id="22_crop"]
 [ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
 [ext_resource type="PackedScene" path="res://scenes/SuperShinyObject.tscn" id="6_wxpr4"]
 [ext_resource type="PackedScene" path="res://scenes/MegaShinyObject.tscn" id="6_xs2lc"]
@@ -272,6 +275,27 @@ horizontal_alignment = 1
 [node name="List" type="VBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart/ResourcesMargin/ResourcesVBox" unique_id=1313878437]
 layout_mode = 2
 theme_override_constants/separation = 16
+
+[node name="SeedButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1280262551]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 36)
+layout_mode = 0
+offset_right = 96.0
+offset_bottom = 36.0
+focus_mode = 0
+text = "SEED"
+
+[node name="CropField" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1565058419]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+mouse_filter = 2
+script = ExtResource("20_cropfield")
+seed_scene = ExtResource("21_seed")
+crop_scene = ExtResource("22_crop")
+seed_button_path = NodePath("../SeedButton")
+seed_layer_path = NodePath("../../../../DragLayer")
 
 [node name="FeedingGuides" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1497874329]
 unique_name_in_owner = true
