@@ -28,26 +28,13 @@ func _ready() -> void:
 	set_held_count(held_count)
 	
 func refresh_from_state() -> void:
-	# Re-read the currently active container definition from GameState
-	# and refresh this controller's live visuals + stats.
-	#
-	# We also push size immediately so swaps are visible right away,
-	# then reapply the count label using the existing held_count.
-	_apply_active_def()
 	size = custom_minimum_size
 	set_held_count(held_count)
 
 func _apply_active_def() -> void:
-	var d: Dictionary = GameState.get_active_container_def()
-
-	# Fixed container size from GameState (NOT derived from fudge size)
-	if d.has("size_px"):
-		custom_minimum_size = d["size_px"]
-
-	if d.has("debug_color"):
-		color = d["debug_color"]
-
-	capacity = int(d.get("capacity", 0))
+	# The old container gameplay loop is disconnected. Keep this legacy script
+	# self-contained so archived scenes can still load without GameState data.
+	capacity = 0
 
 func _update_label() -> void:
 	count_label.text = str(held_count) + "/" + str(capacity)

@@ -10,10 +10,8 @@ const FEED_RECT_RIGHT_BOTTOM: int = 2
 const FEED_RECT_RIGHT_LOWER: int = 3
 
 @export var layout_canvas_path: NodePath
-@export var door_row_path: NodePath
 @export var phone_block_path: NodePath
 @export var resources_block_path: NodePath
-@export var container_block_path: NodePath
 @export var options_block_path: NodePath
 
 @onready var feed_center_top: ColorRect = $Feed_CenterTop
@@ -606,8 +604,8 @@ func is_layout_ready() -> bool:
 	return _layout_ready
 
 func _ready() -> void:
-	# First attempt can run before Main finishes instancing the door.
-	# So we try now, and if DoorRow is still empty we retry for a short window.
+	# First attempt can run before Main's UI layout has settled, so retry until
+	# the live HUD blocks are available and have usable rects.
 	_update_feeding_rects()
 	get_viewport().size_changed.connect(_update_feeding_rects)
 
@@ -615,21 +613,12 @@ func _update_feeding_rects() -> void:
 	var margin: float = float(GameState.UI_MARGIN_PX)
 
 	var layout_canvas: Control = get_node_or_null(layout_canvas_path) as Control
-	var door_row: HBoxContainer = get_node_or_null(door_row_path) as HBoxContainer
 	var phone_block: Control = get_node_or_null(phone_block_path) as Control
 	var resources_block: Control = get_node_or_null(resources_block_path) as Control
-	var container_block: Control = get_node_or_null(container_block_path) as Control
 	var options_block: Control = get_node_or_null(options_block_path) as Control
 
-	if layout_canvas == null or door_row == null or phone_block == null or resources_block == null or container_block == null or options_block == null:
+	if layout_canvas == null or phone_block == null or resources_block == null or options_block == null:
 		_queue_retry()
-		return
-	if door_row.get_child_count() == 0:
-		_queue_retry()
-		return
-
-	var door: Control = door_row.get_child(0) as Control
-	if door == null:
 		return
 
 	# Convert any global rect into LayoutCanvas-local space by subtracting LayoutCanvas global position.
@@ -638,20 +627,15 @@ func _update_feeding_rects() -> void:
 	var safe_g: Rect2 = layout_canvas.get_global_rect()
 	var safe: Rect2 = Rect2(safe_g.position - canvas_global_pos, safe_g.size)
 
-	var door_g: Rect2 = door.get_global_rect()
 	var phone_g: Rect2 = phone_block.get_global_rect()
 	var res_g: Rect2 = resources_block.get_global_rect()
-	var cont_g: Rect2 = container_block.get_global_rect()
 	var opt_g: Rect2 = options_block.get_global_rect()
 
-	var door_r: Rect2 = Rect2(door_g.position - canvas_global_pos, door_g.size)
 	var phone: Rect2 = Rect2(phone_g.position - canvas_global_pos, phone_g.size)
 	var res: Rect2 = Rect2(res_g.position - canvas_global_pos, res_g.size)
-	var cont: Rect2 = Rect2(cont_g.position - canvas_global_pos, cont_g.size)
 	var opt: Rect2 = Rect2(opt_g.position - canvas_global_pos, opt_g.size)
 
-	# Feeding begins below door + gutter
-	var y_top: float = door_r.position.y + door_r.size.y + margin
+	var y_top: float = safe.position.y
 
 	# Bottom bound is bottom of safe area
 	var y_bottom: float = safe.position.y + safe.size.y
@@ -659,13 +643,6 @@ func _update_feeding_rects() -> void:
 	# Center strip spans between phone and resources (with gutters)
 	var x_center_left: float = phone.position.x + phone.size.x + margin
 	var x_center_right: float = res.position.x - margin
-
-	# Container forbidden region (with gutters)
-	var cont_left: float = cont.position.x - margin
-	var cont_right: float = cont.position.x + cont.size.x + margin
-
-	# CenterTop ends above container (with gutter)
-	var y_above_container: float = cont.position.y - margin
 
 	# LeftBottom starts below phone (so it doesn't overlap phone UI)
 	var y_left_start: float = max(y_top, phone.position.y + phone.size.y + margin)
@@ -676,28 +653,28 @@ func _update_feeding_rects() -> void:
 	# 1) CenterTop
 	_set_rect_local(feed_center_top, Rect2(
 		Vector2(x_center_left, y_top),
-		Vector2(max(0.0, x_center_right - x_center_left), max(0.0, y_above_container - y_top))
+		Vector2(max(0.0, x_center_right - x_center_left), max(0.0, y_bottom - y_top))
 	))
 
 	# 2) LeftBottom
 	_set_rect_local(feed_left_bottom, Rect2(
 		Vector2(safe.position.x, y_left_start),
-		Vector2(max(0.0, cont_left - safe.position.x), max(0.0, y_bottom - y_left_start))
+		Vector2(max(0.0, x_center_left - margin - safe.position.x), max(0.0, y_bottom - y_left_start))
 	))
 
 	# 3) RightBottom (upper): stop above Options with gutter
 	var safe_right: float = safe.position.x + safe.size.x
 	var y_above_options: float = opt.position.y - margin
 	_set_rect_local(feed_right_bottom, Rect2(
-		Vector2(cont_right, y_right_start),
-		Vector2(max(0.0, safe_right - cont_right), max(0.0, y_above_options - y_right_start))
+		Vector2(x_center_right + margin, y_right_start),
+		Vector2(max(0.0, safe_right - (x_center_right + margin)), max(0.0, y_above_options - y_right_start))
 	))
 	
-	# 4) RightLower: between ContainerZone (left) and Options (right), below the upper RightBottom
+	# 4) RightLower: below the upper right lane, ending before the options button.
 	var x_right_lower_end: float = opt.position.x - margin
 	_set_rect_local(feed_right_lower, Rect2(
-		Vector2(cont_right, y_above_options),
-		Vector2(max(0.0, x_right_lower_end - cont_right), max(0.0, y_bottom - y_above_options))
+		Vector2(x_center_right + margin, y_above_options),
+		Vector2(max(0.0, x_right_lower_end - (x_center_right + margin)), max(0.0, y_bottom - y_above_options))
 	))
 
 	# Mark ready once we have applied non-trivial sizes.

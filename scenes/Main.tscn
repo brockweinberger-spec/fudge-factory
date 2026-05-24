@@ -2,15 +2,9 @@
 
 [ext_resource type="Script" uid="uid://06v2plhyutoy" path="res://scenes/main.gd" id="1_elqb8"]
 [ext_resource type="Theme" uid="uid://dmtygd6o670jv" path="res://themes/ui_text_theme.tres" id="1_wp0k4"]
-[ext_resource type="PackedScene" uid="uid://b2357nvo7spvw" path="res://scenes/Door.tscn" id="2_rvslj"]
-[ext_resource type="PackedScene" uid="uid://soii06llv2ug" path="res://scenes/Fudge.tscn" id="3_0bbpv"]
-[ext_resource type="PackedScene" path="res://scenes/SuperFudge.tscn" id="3_puf3f"]
-[ext_resource type="PackedScene" path="res://scenes/MegaFudge.tscn" id="3_q8j1y"]
 [ext_resource type="PackedScene" uid="uid://cn28ss28gotfh" path="res://scenes/CheeseCrumb.tscn" id="4_rarhs"]
-[ext_resource type="Script" uid="uid://cqq2lretwj7jk" path="res://scripts/ContainerController.gd" id="5_c01mt"]
 [ext_resource type="PackedScene" uid="uid://07w6yd1mlpc5" path="res://scenes/ResourceRow.tscn" id="5_nxtc6"]
 [ext_resource type="Script" uid="uid://27gf412ugr75" path="res://scripts/FeedingGuides.gd" id="5_vcsgt"]
-[ext_resource type="PackedScene" uid="uid://tpalxvi4l63i" path="res://scenes/WildRat.tscn" id="6_q8u5g"]
 [ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
 [ext_resource type="PackedScene" path="res://scenes/SuperShinyObject.tscn" id="6_wxpr4"]
 [ext_resource type="PackedScene" path="res://scenes/MegaShinyObject.tscn" id="6_xs2lc"]
@@ -22,17 +16,12 @@
 [ext_resource type="PackedScene" path="res://scenes/SuperBone.tscn" id="8_yw3h1"]
 [ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
 [ext_resource type="PackedScene" path="res://scenes/MegaBone.tscn" id="8_z2tv8"]
-[ext_resource type="PackedScene" uid="uid://bpecsohjpt6bs" path="res://scenes/TrashPanda.tscn" id="9_bjd11"]
 [ext_resource type="PackedScene" uid="uid://hqhgaxwgbdk0" path="res://scenes/CatNip.tscn" id="9_ebg2g"]
 [ext_resource type="PackedScene" path="res://scenes/SuperCatNip.tscn" id="9_npkcl"]
 [ext_resource type="PackedScene" path="res://scenes/MegaCatNip.tscn" id="9_x8ckw"]
 [ext_resource type="PackedScene" uid="uid://bneojlvqh1lgy" path="res://scenes/StinkGland.tscn" id="10_2ofn6"]
 [ext_resource type="PackedScene" path="res://scenes/SuperStinkGland.tscn" id="10_hcw8n"]
 [ext_resource type="PackedScene" path="res://scenes/MegaStinkGland.tscn" id="10_m2iq5"]
-[ext_resource type="PackedScene" uid="uid://p6n7eqt6dp8s" path="res://scenes/Squirrel.tscn" id="15_xa025"]
-[ext_resource type="PackedScene" uid="uid://cx72c14edjh5i" path="res://scenes/Mutt.tscn" id="16_36rkl"]
-[ext_resource type="PackedScene" uid="uid://bahvbd6gmlp2u" path="res://scenes/Cat.tscn" id="17_fs0b5"]
-[ext_resource type="PackedScene" uid="uid://dp0dup2ed1oij" path="res://scenes/Skunk.tscn" id="18_ma7h6"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_resources_chart"]
 bg_color = Color(0.96, 0.94, 0.84, 1)
@@ -55,10 +44,6 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("1_wp0k4")
 script = ExtResource("1_elqb8")
-door_scene = ExtResource("2_rvslj")
-fudge_scene = ExtResource("3_0bbpv")
-super_fudge_scene = ExtResource("3_puf3f")
-mega_fudge_scene = ExtResource("3_q8j1y")
 cheese_crumb_scene = ExtResource("4_rarhs")
 shiny_object_scene = ExtResource("6_qmy6f")
 super_shiny_object_scene = ExtResource("6_wxpr4")
@@ -76,13 +61,7 @@ stink_gland_scene = ExtResource("10_2ofn6")
 super_stink_gland_scene = ExtResource("10_hcw8n")
 mega_stink_gland_scene = ExtResource("10_m2iq5")
 resource_row_scene = ExtResource("5_nxtc6")
-wild_rat_scene = ExtResource("6_q8u5g")
 minion_rat_scene = ExtResource("7_lhr70")
-trash_panda_scene = ExtResource("9_bjd11")
-squirrel_scene = ExtResource("15_xa025")
-mutt_scene = ExtResource("16_36rkl")
-cat_scene = ExtResource("17_fs0b5")
-skunk_scene = ExtResource("18_ma7h6")
 
 [node name="TestButton" type="Button" parent="." unique_id=337173890]
 unique_name_in_owner = true
@@ -193,40 +172,6 @@ offset_right = 420.0
 offset_bottom = 40.0
 theme_override_constants/separation = 15
 
-[node name="PathogenPlaceholder" type="Control" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack" unique_id=874652333]
-visible = false
-clip_contents = true
-custom_minimum_size = Vector2(288, 54)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="PathogenBarFrame" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder" unique_id=772763311]
-layout_mode = 1
-anchors_preset = -1
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_right = 40.0
-offset_bottom = 40.0
-mouse_filter = 2
-
-[node name="PathogenBarFill" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder" unique_id=955283435]
-layout_mode = 1
-anchors_preset = -1
-anchor_bottom = 1.0
-offset_right = 40.0
-offset_bottom = 40.0
-mouse_filter = 2
-
-[node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder" unique_id=305768501]
-layout_mode = 1
-anchors_preset = -1
-anchor_right = 1.0
-anchor_bottom = 1.0
-text = "PATHOGEN
-"
-horizontal_alignment = 1
-vertical_alignment = 1
-
 [node name="SatietyPlaceholder" type="Control" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack" unique_id=1842282599]
 clip_contents = true
 custom_minimum_size = Vector2(288, 54)
@@ -262,37 +207,6 @@ text = "SATIETY"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="GroupB" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1867487810]
-visible = false
-custom_minimum_size = Vector2(269, 378)
-layout_mode = 1
-anchors_preset = 5
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -20.0
-offset_right = 20.0
-offset_bottom = 40.0
-grow_horizontal = 2
-
-[node name="DoorPlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupB" unique_id=645744060]
-custom_minimum_size = Vector2(269, 378)
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="DoorCenter" type="CenterContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupB" unique_id=1107537554]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
-[node name="DoorRow" type="HBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupB/DoorCenter" unique_id=1589168657]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 32
-
 [node name="GroupC" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=490313580]
 custom_minimum_size = Vector2(668, 432)
 layout_mode = 1
@@ -325,18 +239,6 @@ custom_minimum_size = Vector2(288, 54)
 layout_mode = 2
 focus_mode = 0
 text = "UPGRADES"
-
-[node name="ChumRow" type="HBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack" unique_id=493314883]
-visible = false
-layout_mode = 2
-alignment = 2
-
-[node name="ChumButton" type="Button" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/ChumRow" unique_id=1345377218]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(288, 54)
-layout_mode = 2
-text = "CHUM: NONE"
 
 [node name="ResourcesPlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupC" unique_id=366095654]
 custom_minimum_size = Vector2(365, 432)
@@ -371,50 +273,6 @@ horizontal_alignment = 1
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="GroupD" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=885056812]
-visible = false
-custom_minimum_size = Vector2(576, 216)
-layout_mode = 1
-anchors_preset = 7
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_left = -20.0
-offset_top = -40.0
-offset_right = 20.0
-grow_horizontal = 2
-grow_vertical = 0
-
-[node name="ContainerZonePlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupD" unique_id=2063752869]
-self_modulate = Color(1, 1, 1, 0.77254903)
-custom_minimum_size = Vector2(576, 216)
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="ContainerCenter" type="CenterContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupD/ContainerZonePlaceholder" unique_id=184467077]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="ActiveContainer" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/GroupD/ContainerZonePlaceholder/ContainerCenter" unique_id=1236413128]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(96, 48)
-layout_mode = 2
-mouse_filter = 2
-script = ExtResource("5_c01mt")
-
-[node name="CountLabel" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupD/ContainerZonePlaceholder/ContainerCenter/ActiveContainer" unique_id=1227898037]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-text = "0/0"
-horizontal_alignment = 1
-vertical_alignment = 1
-
 [node name="FeedingGuides" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1497874329]
 unique_name_in_owner = true
 layout_mode = 1
@@ -426,10 +284,8 @@ grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("5_vcsgt")
 layout_canvas_path = NodePath("..")
-door_row_path = NodePath("../GroupB/DoorCenter/DoorRow")
 phone_block_path = NodePath("../GroupA/PhonePlaceholder")
 resources_block_path = NodePath("../GroupC/ResourcesPlaceholder")
-container_block_path = NodePath("../GroupD/ContainerZonePlaceholder")
 options_block_path = NodePath("../GroupE/OptionsButton")
 
 [node name="Feed_CenterTop" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=30079067]

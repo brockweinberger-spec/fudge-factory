@@ -6,109 +6,10 @@ const UI_MARGIN_PX: int = 15
 const UI_REF_WIDTH_PX: int = 1920
 const UI_REF_HEIGHT_PX: int = 1080
 
-# --- Containers (data-only, easy to expand later) ---
-# We keep these sizes FIXED and NOT derived from fudge size.
-# Each entry is a Dictionary so it's easy to paste/share without extra files.
-# Max size = 576 x 216
-var container_defs: Array[Dictionary] = [
-	{
-		"id": "plastic_bag",
-		"name": "Plastic Bag",
-		"size_px": Vector2(147, 72), # fixed size
-		"capacity": 1,
-		"appeal": 1,
-		"debug_color": Color(0.75, 0.75, 0.85, 0.55),
-	},
-	{
-		"id": "big_bowl_dirty",
-		"name": "Big Bowl - Dirty",
-		"size_px": Vector2(227, 126), # fixed size
-		"capacity": 6,
-		"appeal": 1,
-		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
-	},
-	{
-		"id": "small_trough",
-		"name": "small trough",
-		"size_px": Vector2(420, 126), # fixed size
-		"capacity": 25,
-		"appeal": 1,
-		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
-	},
-	{
-		"id": "dumpster",
-		"name": "dumpster",
-		"size_px": Vector2(400, 210), # fixed size
-		"capacity": 65,
-		"appeal": 1,
-		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
-	},
-	{
-		"id": "tall_trough",
-		"name": "tall trough",
-		"size_px": Vector2(420, 210), # fixed size
-		"capacity": 200,
-		"appeal": 1,
-		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
-	},
-	{
-		"id": "big_trough",
-		"name": "big trough",
-		"size_px": Vector2(566, 160), # fixed size
-		"capacity": 150,
-		"appeal": 1,
-		"debug_color": Color(0.55, 0.70, 0.55, 0.55),
-	},
-]
-
-# One-spot knob: default to Small Trough (index 2); see get_container_index_map_text() for the full map.
-var active_container_idx: int = 2
-
-func get_active_container_def() -> Dictionary:
-	active_container_idx = clampi(active_container_idx, 0, container_defs.size() - 1)
-	return container_defs[active_container_idx]
-
-func get_container_def_by_index(idx: int) -> Dictionary:
-	idx = clampi(idx, 0, container_defs.size() - 1)
-	return container_defs[idx]
-
-func get_container_name_by_index(idx: int) -> String:
-	var d := get_container_def_by_index(idx)
-	return String(d.get("name", ""))
-
-func get_container_id_by_index(idx: int) -> String:
-	var d := get_container_def_by_index(idx)
-	return String(d.get("id", ""))
-
 func get_trad_animal_cap() -> int:
-	# Trad-animal population is controlled only by the effective Feeding Area cap.
-	# Container capacity controls contained fudge, not how many trad animals may
-	# exist in the Feeding Area.
+	# Legacy trad-animal callers still read this while passive spawning is
+	# disconnected; keep it tied to the old Feeding Area cap until prey replaces it.
 	return get_trad_animal_fa_cap()
-
-# Handy for debugging / future dev UI: prints which index is which container.
-func get_container_index_map_text() -> String:
-	var lines: Array[String] = []
-	for i in range(container_defs.size()):
-		var d: Dictionary = container_defs[i]
-		var nm := String(d.get("name", ""))
-		var cid := String(d.get("id", ""))
-		lines.append(str(i) + ": " + nm + " (" + cid + ")")
-	return "\n".join(lines)
-	
-func advance_active_container_idx() -> int:
-	# Dev/testing helper:
-	# Advances to the next container definition and wraps back to 0 after the last.
-	# Returns the new active index so callers can react immediately if needed.
-	if container_defs.is_empty():
-		active_container_idx = 0
-		return active_container_idx
-
-	active_container_idx += 1
-	if active_container_idx >= container_defs.size():
-		active_container_idx = 0
-
-	return active_container_idx
 
 # --- Balance / tuning knobs (easy to wire into upgrades later) ---
 # Tracked-upgrade reminder colors. The light/dark defaults are 25% lighter and
@@ -286,7 +187,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 # Feeding-area occupancy cap for minion rats.
 # Future animal types should add their own per-type FA caps beside this one
 # (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
-var minion_rat_fa_cap: int = 4
+var minion_rat_fa_cap: int = 0
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
 # - all three subtypes count toward minion_rat_fa_cap

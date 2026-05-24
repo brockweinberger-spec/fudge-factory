@@ -65,13 +65,13 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var options_return_button: Button = get_node_or_null("OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox/ReturnButton") as Button
 @onready var options_exit_game_button: Button = get_node_or_null("OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox/ExitGameButton") as Button
 @onready var upgrades_tree_content: UpgradeTreeView = get_node_or_null("%UpgradesTreeContent") as UpgradeTreeView
-@onready var door_row: HBoxContainer = %DoorRow
+@onready var door_row: HBoxContainer = get_node_or_null("%DoorRow") as HBoxContainer
 @onready var spawn_layer: Control = %SpawnLayer
 @onready var animal_layer: Control = %AnimalLayer
 @onready var carry_layer: Control = %CarryLayer
 @onready var drag_layer: Control = %DragLayer
 @onready var feeding_guides = %FeedingGuides
-@onready var active_container: ContainerController = %ActiveContainer as ContainerController
+@onready var active_container = get_node_or_null("%ActiveContainer")
 
 @onready var phone_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder")
 @onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
@@ -80,10 +80,10 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var resources_list: VBoxContainer = resources_chart.get_node("ResourcesMargin/ResourcesVBox/List") as VBoxContainer
 @onready var cash_panel: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/CashPlaceholder")
 @onready var cash_label: Label = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/CashPlaceholder/Label")
-@onready var pathogen_bar_root: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder")
-@onready var pathogen_bar_frame: ColorRect = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFrame")
-@onready var pathogen_bar_fill: ColorRect = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFill")
-@onready var pathogen_label: Label = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/Label")
+@onready var pathogen_bar_root: Control = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder") as Control
+@onready var pathogen_bar_frame: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFrame") as ColorRect
+@onready var pathogen_bar_fill: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFill") as ColorRect
+@onready var pathogen_label: Label = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/Label") as Label
 # Satiety bar node references -- mirrors the pathogen bar structure.
 # The root Control receives clicks so the player can claim tier rewards.
 @onready var satiety_bar_root: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder")
@@ -7404,7 +7404,7 @@ func _get_minion_rat_container_delivery_target_global(minion_rat_ctrl: Control) 
 	if active_container == null or not is_instance_valid(active_container):
 		return minion_rat_ctrl.global_position
 
-	var container_rect := active_container.get_global_rect()
+	var container_rect: Rect2 = active_container.get_global_rect()
 	var rat_size := _get_minion_rat_size(minion_rat_ctrl)
 	return container_rect.get_center() - rat_size * 0.5
 
@@ -8453,7 +8453,6 @@ func _update_readout() -> void:
 #	lines.append("Cheese_Sell_Cents = %d" % GameState.get_resource_sell_value_cents(GameState.RES_CHEESE_CRUMBS))
 #	lines.append("Upgrade_UI_Open = %s" % str(_is_upgrades_overlay_open))
 	
-	lines.append("Active Container ID: " + String(GameState.get_active_container_def().get("id", "")))
 	if _upgrade_service != null:
 		lines.append("Upgrade_First = %s" % GameState.get_first_unlocked_upgrade_id())
 		lines.append("Upgrade_Radius = %d" % _upgrade_service.get_current_visibility_radius())
@@ -8859,7 +8858,7 @@ func _should_route_released_fudge_into_active_container(fudge_ctrl: Control) -> 
 		return false
 
 	var fudge_rect := fudge_ctrl.get_global_rect()
-	var container_rect := active_container.get_global_rect()
+	var container_rect: Rect2 = active_container.get_global_rect()
 	return fudge_rect.intersects(container_rect)
 	
 # --- Container-owned fudge state ---
@@ -9330,13 +9329,13 @@ func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
 	if _contained_fudges.is_empty():
 		return positions
 
-	var container_rect := active_container.get_global_rect()
-	var inner_left := container_rect.position.x + 15.0
-	var inner_right := container_rect.position.x + container_rect.size.x - 15.0
-	var inner_top := container_rect.position.y + 15.0
-	var inner_bottom := container_rect.position.y + container_rect.size.y - 15.0
-	var inner_width := inner_right - inner_left
-	var inner_height := inner_bottom - inner_top
+	var container_rect: Rect2 = active_container.get_global_rect()
+	var inner_left: float = container_rect.position.x + 15.0
+	var inner_right: float = container_rect.position.x + container_rect.size.x - 15.0
+	var inner_top: float = container_rect.position.y + 15.0
+	var inner_bottom: float = container_rect.position.y + container_rect.size.y - 15.0
+	var inner_width: float = inner_right - inner_left
+	var inner_height: float = inner_bottom - inner_top
 	var v_gap := 0.0
 
 	# Contained fudge should now be regular-only, but size to the largest live

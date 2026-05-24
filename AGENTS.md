@@ -1,3 +1,68 @@
+We are at the beginning of the process of a large refactor of the game. 
+
+In playtesting, I found that feeding and selling resources were in conflict with each other, and that the pathogen progress was largely abstract and not tied to the gameplay in a meaningful way. This being the case, I have decided to make sweeping changes to the core gameplay loop, bringing about the removal and addition of several systems to the game. 
+
+Moving forward, the core focus of the game moves from gaining pathogen points, to feeding the creature. Feeding the creature no longer involves clicking the feed button on held resources, but instead is done by dragging and dropping "fattened up" animals onto the creature (who is no longer hidden behind the door, but is visible in game from the onset). Occasionally, the creature will grow in size after feeding. After the creature feeds, it spits our bones, viscera, and other prey animal specific resources which can then be sold for cash and/or used directly to buy upgrades. Prey animals are fattened up by eating various crops that the player grows in the crop field by planting seeds. 
+
+Key changes will be to remove the pathogen system, add new systems supporting the new gameplay loop,  and adjusting the UI to suit this new gameplay loop. 
+
+Systems/concepts that are leaving:
+- fudge production and associated systems, objects, & nodes
+  - fudge
+  - door
+- pathogen and associated systems, objects, & nodes
+- the option to feed resources to the creature
+- the container
+- chum
+
+Systems/concepts that are being added:
+- the crop field
+  - located in the middle of the x axis and the lower half of the screen
+  - made up of multiple (8-20) nodes which can receive seeds and host the crops that grow from them
+- crops
+  - each crop has a certain capacity (how many times it can be fed upon before it is expended)
+  - each crop attracts different (sometimes more than one) prey animals
+- seed dispenser
+  - emits seeds which the player drags and drops onto the crop field
+
+Systems/concepts the are being carried over but heavily modified:
+- resources
+  - some will carry over, others will be replaced with new ones like viscera
+    - any that carry over will be granted new sell values and wallet caps, and resources will no longer have feed value
+- trad animals
+  - changing to prey animals
+    - these will be made of different animals, with some different behaviors, and which will emit different resources (when they are eaten by the creature)
+- feeding the creature
+  - hereby done by dragging and dropping fattened up prey animals onto the creature
+- the feeding area
+  - rather than being made up of multiple rectangles forming a single whole, the feeding area will be broken up into 2 distinct and separate rectangles (to be renamed "staging area" and "exit area"
+    - staging area: 
+      - located on the lower half of the screen, on the left side
+      - prey animals enter into this area, and wander here until they are assigned a crop to feed on
+    - exit area:
+      - located on the lower half of the screen, on the right side
+      - prey animals enter this area after feeding on a crop, and attempt to travel through this area in order to exit the game screen and despawn
+- animal job system
+  - can be ported from trad animals to the prey animals, with some jobs remaining in tact (such as wandering), some being used in modified fashion (such as feeding, pursuit, transportation)
+
+Systems/concepts the are being carried over largely unmodified:
+- satiety
+- collecting and selling resources
+- minion rats 
+  - there will be an analog for minion rats which will perform similar automation-based functions
+    - these will likely be bone servants (they will look different, but be functionally the same)
+* (we are in the process of assessing for more additions to this list)
+
+Some of the "Systems/concepts that are leaving" have parts or subsystems that can be repurposed and used in the "Systems/concepts that are being added". For instance, while the trad animals are leaving, the prey animals replacing them will still make use of the job assignment system to control their actions, and some actions (such as wander) will carry over too. 
+
+When removing/disabling old systems, do so in such a way that useful subsystems/functions are made generic (renamed, old comments reworded), disconnected from their old connections to other systems which are no longer relevant, and kept for potential later use. 
+
+Everything that follows below the equal sign block is the former contents of the Agents.md for Fudge Mutant Idle from before the refactor to Feed Me began. Once the refactor has been completed, I will delete the below notes. 
+
+
+========================================
+
+
 Fudge Mutant Idle
 Incremental clicker game built in **Godot 4.6.1**. centered on collecting and feeding fudge to animals, spreading pathogen and giving the player resources to exchange for cash or feed to the creature, granting upgrades to more efficiently gather resources or spread pathogen.
 
