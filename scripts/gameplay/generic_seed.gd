@@ -2,6 +2,7 @@ extends ColorRect
 class_name GenericSeed
 
 signal drag_released(seed: Control)
+signal drag_started(seed: Control)
 
 @export var seed_type_id: String = GameState.SEED_TYPE_WHEAT
 
@@ -35,6 +36,13 @@ func set_drag_enabled(enabled: bool) -> void:
 	else:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
+func is_dragging() -> bool:
+	return _dragging
+
+func is_feeding_active() -> bool:
+	# Seeds are passive/static draggable objects for placement avoidance.
+	return false
+
 func _gui_input(event: InputEvent) -> void:
 	if not _drag_enabled:
 		return
@@ -47,6 +55,7 @@ func _gui_input(event: InputEvent) -> void:
 			_dragging = true
 			_drag_offset = get_global_mouse_position() - global_position
 			move_to_front()
+			drag_started.emit(self)
 			accept_event()
 		elif _dragging:
 			_dragging = false

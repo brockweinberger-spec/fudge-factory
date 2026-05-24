@@ -14,6 +14,9 @@ var _background: ColorRect = null
 var _plots: Array[Control] = []
 var _plot_state: Dictionary = {}
 var _next_seed_type_index: int = 0
+var _loose_seeds: Array[Control] = []
+var _seed_landing_reservations: Dictionary = {}
+var _seed_settle_tweens: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -101,6 +104,13 @@ func _on_seed_button_pressed() -> void:
 		return
 
 	var seed_type_id := _get_next_seed_type_id()
+	for i in range(GameState.get_seed_output_count()):
+		_spawn_seed(seed_type_id)
+
+	_next_seed_type_index = (_next_seed_type_index + 1) % maxi(1, GameState.SEED_TYPE_IDS.size())
+	_refresh_seed_button_label()
+
+func _spawn_seed(seed_type_id: String) -> void:
 	var seed := seed_scene.instantiate() as Control
 	if seed == null:
 		push_warning("CropField: seed scene did not instantiate as Control.")
@@ -111,12 +121,13 @@ func _on_seed_button_pressed() -> void:
 		seed.set("seed_type_id", seed_type_id)
 
 	_seed_layer.add_child(seed)
-	seed.global_position = _get_seed_spawn_position(seed)
+	seed.global_position = _get_seed_button_spawn_position(seed)
+	_register_loose_seed(seed)
 	if seed.has_signal("drag_released"):
 		seed.connect("drag_released", Callable(self, "_on_seed_drag_released"))
-
-	_next_seed_type_index = (_next_seed_type_index + 1) % maxi(1, GameState.SEED_TYPE_IDS.size())
-	_refresh_seed_button_label()
+	if seed.has_signal("drag_started"):
+		seed.connect("drag_started", Callable(self, "_on_seed_drag_started"))
+	_settle_loose_seed(seed, _get_seed_spawn_position(seed))
 
 func _get_next_seed_type_id() -> String:
 	if GameState.SEED_TYPE_IDS.is_empty():
@@ -134,8 +145,22 @@ func _get_seed_spawn_position(seed: Control) -> Vector2:
 		return _seed_button.get_global_rect().get_center() - seed_size * 0.5 + Vector2(0.0, 42.0)
 	return global_position
 
+func _get_seed_button_spawn_position(seed: Control) -> Vector2:
+	var seed_size := _get_control_size(seed)
+	if _seed_button != null and is_instance_valid(_seed_button):
+		return _seed_button.get_global_rect().get_center() - seed_size * 0.5
+	return global_position
+
 func _on_seed_drag_released(seed: Control) -> void:
-	try_accept_seed(seed)
+	if try_accept_seed(seed):
+		return
+	_settle_loose_seed(seed, seed.global_position)
+
+func _on_seed_drag_started(seed: Control) -> void:
+	if seed == null:
+		return
+	_seed_landing_reservations.erase(seed)
+	_kill_seed_settle_tween(seed)
 
 func try_accept_seed(seed: Control) -> bool:
 	if seed == null or not is_instance_valid(seed):
@@ -143,7 +168,93 @@ func try_accept_seed(seed: Control) -> bool:
 	var plot := _find_empty_plot_under_seed(seed)
 	if plot == null:
 		return false
+	_unregister_loose_seed(seed)
 	_grow_seed_on_plot(seed, plot)
+	return true
+
+func _register_loose_seed(seed: Control) -> void:
+	if seed == null or not is_instance_valid(seed):
+		return
+	if not _loose_seeds.has(seed):
+		_loose_seeds.append(seed)
+		seed.tree_exited.connect(func():
+			_loose_seeds.erase(seed)
+			_seed_landing_reservations.erase(seed)
+			_seed_settle_tweens.erase(seed)
+		)
+
+func _unregister_loose_seed(seed: Control) -> void:
+	_loose_seeds.erase(seed)
+	_seed_landing_reservations.erase(seed)
+	_kill_seed_settle_tween(seed)
+
+func _settle_loose_seed(seed: Control, preferred_position: Vector2) -> void:
+	if seed == null or not is_instance_valid(seed):
+		return
+	_register_loose_seed(seed)
+	_kill_seed_settle_tween(seed)
+	var target_position := _find_non_overlapping_seed_position(seed, preferred_position)
+	_seed_landing_reservations[seed] = Rect2(target_position, _get_control_size(seed))
+	var tween := create_tween()
+	_seed_settle_tweens[seed] = tween
+	tween.set_trans(Tween.TRANS_SINE)
+	tween.set_ease(Tween.EASE_OUT)
+	tween.tween_property(seed, "global_position", target_position, 0.18)
+	tween.finished.connect(func():
+		if seed != null and is_instance_valid(seed):
+			seed.global_position = target_position
+		_seed_landing_reservations.erase(seed)
+		if _seed_settle_tweens.get(seed, null) == tween:
+			_seed_settle_tweens.erase(seed)
+	)
+
+func _kill_seed_settle_tween(seed: Control) -> void:
+	if seed == null:
+		return
+	var tween: Variant = _seed_settle_tweens.get(seed, null)
+	if tween is Tween and is_instance_valid(tween):
+		tween.kill()
+	_seed_settle_tweens.erase(seed)
+
+func _find_non_overlapping_seed_position(seed: Control, preferred_position: Vector2) -> Vector2:
+	# Mirrors the old passive-object landing behavior for loose seeds: try the
+	# desired spot first, then fan outward until the static object footprint clears.
+	if _is_seed_position_clear(seed, preferred_position):
+		return preferred_position
+	var offsets: Array[Vector2] = [
+		Vector2(24.0, 0.0),
+		Vector2(-24.0, 0.0),
+		Vector2(0.0, 24.0),
+		Vector2(0.0, -24.0),
+		Vector2(24.0, 24.0),
+		Vector2(-24.0, 24.0),
+		Vector2(24.0, -24.0),
+		Vector2(-24.0, -24.0),
+	]
+	for radius_step in range(1, 6):
+		for offset in offsets:
+			var candidate := preferred_position + offset * float(radius_step)
+			if _is_seed_position_clear(seed, candidate):
+				return candidate
+	return preferred_position
+
+func _is_seed_position_clear(seed: Control, position_to_test: Vector2) -> bool:
+	var seed_size := _get_control_size(seed)
+	var candidate_rect := Rect2(position_to_test, seed_size).grow(4.0)
+	for other_seed in _loose_seeds:
+		if other_seed == null or not is_instance_valid(other_seed):
+			continue
+		if other_seed == seed:
+			continue
+		if other_seed.has_method("is_dragging") and bool(other_seed.call("is_dragging")):
+			continue
+		var other_rect: Rect2
+		if _seed_landing_reservations.has(other_seed):
+			other_rect = _seed_landing_reservations[other_seed]
+		else:
+			other_rect = other_seed.get_global_rect()
+		if candidate_rect.intersects(other_rect.grow(4.0)):
+			return false
 	return true
 
 func reserve_crop_for_prey(prey_ctrl: Control, prey_type_id: String, amount: int) -> Dictionary:

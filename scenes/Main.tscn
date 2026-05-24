@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://scenes/GenericCrop.tscn" id="22_crop"]
 [ext_resource type="Script" path="res://scripts/gameplay/prey_director.gd" id="23_preydirector"]
 [ext_resource type="PackedScene" path="res://scenes/PreyAnimal.tscn" id="24_prey"]
+[ext_resource type="Script" path="res://scripts/gameplay/creature.gd" id="25_creature"]
 [ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
 [ext_resource type="PackedScene" path="res://scenes/SuperShinyObject.tscn" id="6_wxpr4"]
 [ext_resource type="PackedScene" path="res://scenes/MegaShinyObject.tscn" id="6_xs2lc"]
@@ -74,6 +75,7 @@ prey_animal_scene = ExtResource("24_prey")
 crop_field_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/CropField")
 animal_layer_path = NodePath("../AnimalLayer")
 layout_canvas_path = NodePath("../UILayout/SafeMargin/LayoutCanvas")
+creature_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/Creature")
 
 [node name="TestButton" type="Button" parent="." unique_id=337173890]
 unique_name_in_owner = true
@@ -305,6 +307,16 @@ seed_scene = ExtResource("21_seed")
 crop_scene = ExtResource("22_crop")
 seed_button_path = NodePath("../SeedButton")
 seed_layer_path = NodePath("../../../../DragLayer")
+
+[node name="Creature" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 96.0
+offset_bottom = 54.0
+mouse_filter = 1
+color = Color(0.5, 0.08, 0.13, 1)
+script = ExtResource("25_creature")
+layout_canvas_path = NodePath("..")
 
 [node name="FeedingGuides" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1497874329]
 unique_name_in_owner = true

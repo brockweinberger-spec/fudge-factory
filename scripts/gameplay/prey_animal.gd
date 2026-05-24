@@ -1,6 +1,9 @@
 extends ColorRect
 class_name PreyAnimal
 
+signal drag_started(prey: Control)
+signal drag_released(prey: Control)
+
 const STATE_WANDERING: String = "wandering"
 const STATE_MOVING_TO_CROP: String = "moving_to_crop"
 const STATE_EATING: String = "eating"
@@ -18,6 +21,8 @@ var state: String = STATE_WANDERING
 var target_position: Vector2 = Vector2.ZERO
 var eat_elapsed_seconds: float = 0.0
 var reservation_amount: int = 0
+var _dragging: bool = false
+var _drag_offset: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -27,6 +32,7 @@ func _ready() -> void:
 		size = custom_minimum_size
 	apply_type(prey_type_id)
 	_update_status_label()
+	_sync_drag_enabled()
 
 func apply_type(new_prey_type_id: String) -> void:
 	prey_type_id = GameState.normalize_prey_type_id(new_prey_type_id)
@@ -36,6 +42,7 @@ func apply_type(new_prey_type_id: String) -> void:
 	color = GameState.get_prey_color(prey_type_id)
 	name = "%s_%d" % [prey_type_id.capitalize(), get_instance_id()]
 	_update_status_label()
+	_sync_drag_enabled()
 
 func get_remaining_eat_capacity() -> int:
 	return maxi(0, eat_capacity - eaten_count)
@@ -51,26 +58,34 @@ func mark_wandering(next_target: Vector2) -> void:
 	target_position = next_target
 	eat_elapsed_seconds = 0.0
 	reservation_amount = 0
+	_sync_drag_enabled()
 
 func mark_moving_to_crop(next_target: Vector2, reserved_amount: int) -> void:
 	state = STATE_MOVING_TO_CROP
 	target_position = next_target
 	eat_elapsed_seconds = 0.0
 	reservation_amount = reserved_amount
+	_sync_drag_enabled()
 
 func mark_eating() -> void:
 	state = STATE_EATING
 	eat_elapsed_seconds = 0.0
+	_sync_drag_enabled()
 
 func mark_exiting(exit_target: Vector2) -> void:
 	state = STATE_EXITING
 	target_position = exit_target
 	eat_elapsed_seconds = 0.0
 	reservation_amount = 0
+	_sync_drag_enabled()
 
 func apply_feed(amount: int) -> void:
 	eaten_count = mini(eat_capacity, eaten_count + maxi(0, amount))
 	_update_status_label()
+	_sync_drag_enabled()
+
+func is_dragging() -> bool:
+	return _dragging
 
 func _update_status_label() -> void:
 	if status_label == null:
@@ -80,3 +95,33 @@ func _update_status_label() -> void:
 		eaten_count,
 		eat_capacity,
 	]
+
+func _sync_drag_enabled() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP if is_feed_full() else Control.MOUSE_FILTER_IGNORE
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_feed_full() else Control.CURSOR_ARROW
+	if not is_feed_full():
+		_dragging = false
+
+func _gui_input(event: InputEvent) -> void:
+	if not is_feed_full():
+		return
+
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb.pressed:
+			_dragging = true
+			_drag_offset = get_global_mouse_position() - global_position
+			move_to_front()
+			drag_started.emit(self)
+			accept_event()
+		elif _dragging:
+			_dragging = false
+			drag_released.emit(self)
+			accept_event()
+		return
+
+	if event is InputEventMouseMotion and _dragging:
+		global_position = get_global_mouse_position() - _drag_offset
+		accept_event()

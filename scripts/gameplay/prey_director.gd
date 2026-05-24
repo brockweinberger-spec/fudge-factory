@@ -5,10 +5,12 @@ class_name PreyDirector
 @export var crop_field_path: NodePath
 @export var animal_layer_path: NodePath
 @export var layout_canvas_path: NodePath
+@export var creature_path: NodePath
 
 var _crop_field: CropField = null
 var _animal_layer: Control = null
 var _layout_canvas: Control = null
+var _creature: Control = null
 var _prey_animals: Array[Control] = []
 var _prey_exit_targets: Dictionary = {}
 var _spawn_timer_active: bool = false
@@ -21,6 +23,7 @@ func _ready() -> void:
 	_crop_field = get_node_or_null(crop_field_path) as CropField
 	_animal_layer = get_node_or_null(animal_layer_path) as Control
 	_layout_canvas = get_node_or_null(layout_canvas_path) as Control
+	_creature = get_node_or_null(creature_path) as Control
 	_arm_spawn_timer_if_needed()
 
 func _process(delta: float) -> void:
@@ -78,6 +81,8 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 	prey.global_position = _random_point_in_staging_area(prey.size)
 	if prey.has_method("mark_wandering"):
 		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
+	if prey.has_signal("drag_released"):
+		prey.connect("drag_released", Callable(self, "_on_prey_drag_released"))
 	_prey_animals.append(prey)
 	prey.tree_exited.connect(func():
 		_release_prey_reservation(prey)
@@ -90,6 +95,8 @@ func _update_prey_animals(delta: float) -> void:
 		return
 	for prey in _prey_animals:
 		if prey == null or not is_instance_valid(prey):
+			continue
+		if prey.has_method("is_dragging") and bool(prey.call("is_dragging")):
 			continue
 		match String(prey.get("state")):
 			"wandering":
@@ -196,6 +203,17 @@ func _update_exiting_prey(prey: Control, delta: float) -> void:
 	_move_prey_toward(prey, target_position, delta)
 	if _is_prey_fully_offscreen_right(prey):
 		_finish_prey_exit(prey)
+
+func _on_prey_drag_released(prey: Control) -> void:
+	if prey == null or not is_instance_valid(prey):
+		return
+	if _creature != null and is_instance_valid(_creature) and _creature.has_method("try_feed_prey") and bool(_creature.call("try_feed_prey", prey)):
+		_finish_prey_exit(prey)
+		return
+	if _is_prey_feed_full(prey):
+		_begin_prey_exit(prey)
+	elif prey.has_method("mark_wandering"):
+		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
 
 func _finish_prey_exit(prey: Control) -> void:
 	# Finish the same way the old trad animals did: remove runtime bookkeeping,

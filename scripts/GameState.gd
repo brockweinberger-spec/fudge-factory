@@ -185,22 +185,30 @@ var crumbs_max: int = 3
 var resource_collectible_despawn_seconds: float = 10.0
 var generic_seed_growth_seconds: float = 2.0
 var generic_crop_capacity: int = 5
+var generic_seed_output_count: int = 1
 var prey_animal_fa_cap: int = 6
 var horse_eat_time_seconds: float = 2.0
-var horse_eat_capacity: int = 1
+var horse_eat_capacity: int = 3
 var horse_move_speed_px_per_second: float = 250.0
 var horse_spawn_weight: int = 50
+var horse_creature_satiety_points: int = 1
 var cow_eat_time_seconds: float = 2.0
-var cow_eat_capacity: int = 1
+var cow_eat_capacity: int = 3
 var cow_move_speed_px_per_second: float = 250.0
 var cow_spawn_weight: int = 50
+var cow_creature_satiety_points: int = 1
+var _satiety_seed_output_bonus: int = 0
+var _satiety_crop_capacity_bonus: int = 0
 
 func get_generic_seed_growth_seconds() -> float:
 	# Temporary crop-loop tuning for generic seeds until typed seeds/crops arrive.
 	return maxf(0.0, generic_seed_growth_seconds)
 
 func get_generic_crop_capacity() -> int:
-	return maxi(0, generic_crop_capacity)
+	return maxi(0, generic_crop_capacity + _satiety_crop_capacity_bonus)
+
+func get_seed_output_count() -> int:
+	return maxi(1, generic_seed_output_count + _satiety_seed_output_bonus)
 
 func normalize_seed_type_id(seed_type_id: String) -> String:
 	match String(seed_type_id).strip_edges().to_lower():
@@ -288,6 +296,13 @@ func get_prey_move_speed_px_per_second(prey_type_id: String) -> float:
 			return maxf(0.0, cow_move_speed_px_per_second)
 		_:
 			return maxf(0.0, horse_move_speed_px_per_second)
+
+func get_prey_creature_satiety_points(prey_type_id: String) -> int:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return maxi(0, cow_creature_satiety_points)
+		_:
+			return maxi(0, horse_creature_satiety_points)
 
 func roll_prey_type_id() -> String:
 	var total_weight: int = 0
@@ -789,17 +804,22 @@ const RESOURCE_KEYS_FOR_CHART: Array[String] = [
 ]
 
 # Satiety tier definitions.
-# Each entry is one tier, played in order. "target" is the satiety points
-# needed to complete the tier. "reward" describes what the player receives.
-# Rewards are cumulative -- earlier tier rewards stay permanently applied.
-# To rebalance: change the numbers below; no other code changes needed.
+# Each entry is one tier, played in order. "target" is the creature-fed prey
+# satiety needed to complete the tier. Reward keys are intentionally small and
+# temporary while the early creature/crop loop is being stood up.
+const SATIETY_REWARD_SEED_OUTPUT: String = "seed_output"
+const SATIETY_REWARD_CROP_CAPACITY: String = "crop_capacity"
 const SATIETY_TIERS: Array[Dictionary] = [
-	{ "target": 10,  "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "1: +1 CC wallet (TEST)" },
-	{ "target": 200, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "2: +1 CC wallet (TEST)" },
-	{ "target": 2500, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "3: +1 CC wallet (TEST)" },
-	{ "target": 20000, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "4: +1 CC wallet (TEST)" },
-	{ "target": 100000, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "5: +1 CC wallet (TEST)" },
-	{ "target": 500000, "reward": { "resource": RES_CHEESE_CRUMBS, "field": "wallet_capacity", "amount": 1 }, "reward_text": "6: +1 CC wallet (TEST)" },
+	{ "target": 3, "reward_key": SATIETY_REWARD_SEED_OUTPUT, "amount": 1, "reward_text": "+1 seed output" },
+	{ "target": 3, "reward_key": SATIETY_REWARD_CROP_CAPACITY, "amount": 1, "reward_text": "+1 crop capacity" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
+	{ "target": 3, "reward_key": "", "amount": 0, "reward_text": "PLACEHOLDER" },
 ]
 
 # --- Resource runtime modifiers ---
@@ -2515,30 +2535,15 @@ func add_satiety_points(delta: int) -> void:
 		satiety_tier_state_changed.emit()
 
 func claim_satiety_tier_reward() -> bool:
-	# Called when the player clicks the full satiety bar.
 	# Grants the current tier's reward, resets satiety to zero, then either
 	# advances to the next tier or marks all tiers complete.
 	# Returns true if a reward was actually claimed.
 	if satiety_active or satiety_all_complete:
 		return false
 
-	# --- Grant the reward ---
 	var tier: Dictionary = SATIETY_TIERS[satiety_tier_index]
-	var reward: Dictionary = tier["reward"]
-	var reward_resource: String = String(reward["resource"])
-	var reward_field: String = String(reward["field"])
+	_apply_satiety_tier_reward(tier)
 
-	# Rewards are cumulative. We compute the running total across all
-	# completed tiers (including this one) so that apply_resource_bonus_int,
-	# which stores a single aggregated value, stays correct.
-	var cumulative_bonus: int = 0
-	for i in range(satiety_tier_index + 1):
-		var r: Dictionary = SATIETY_TIERS[i]["reward"]
-		if String(r["resource"]) == reward_resource and String(r["field"]) == reward_field:
-			cumulative_bonus += int(r["amount"])
-	apply_resource_bonus_int(reward_resource, reward_field, cumulative_bonus, ["satiety_tier"])
-
-	# --- Reset and advance ---
 	satiety_points = 0
 	satiety_changed.emit(satiety_points, 0)
 	satiety_tier_index += 1
@@ -2551,6 +2556,58 @@ func claim_satiety_tier_reward() -> bool:
 
 	satiety_tier_state_changed.emit()
 	return true
+
+func add_creature_satiety_from_prey(prey_type_id: String) -> int:
+	# Creature feeding uses this transaction so rewards are granted as soon as a
+	# prey-fed threshold is met. Returns how many tiers completed for creature growth.
+	return add_creature_satiety_points(get_prey_creature_satiety_points(prey_type_id))
+
+func add_creature_satiety_points(points: int) -> int:
+	if points <= 0 or satiety_all_complete:
+		return 0
+
+	var remaining_points: int = points
+	var completed_tiers: int = 0
+	while remaining_points > 0 and not satiety_all_complete:
+		if not satiety_active:
+			if claim_satiety_tier_reward():
+				completed_tiers += 1
+				continue
+			break
+
+		var target: int = get_satiety_target_points()
+		if target <= 0:
+			break
+		var room: int = maxi(0, target - satiety_points)
+		var applied: int = mini(remaining_points, room)
+		if applied <= 0:
+			satiety_active = false
+			satiety_tier_state_changed.emit()
+			continue
+
+		var old: int = satiety_points
+		satiety_points += applied
+		remaining_points -= applied
+		_has_ever_gained_satiety = true
+		_satiety_burn_accum = 0.0
+		satiety_changed.emit(satiety_points, satiety_points - old)
+
+		if satiety_points >= target:
+			satiety_active = false
+			satiety_tier_state_changed.emit()
+			if claim_satiety_tier_reward():
+				completed_tiers += 1
+	return completed_tiers
+
+func _apply_satiety_tier_reward(tier: Dictionary) -> void:
+	var amount: int = int(tier.get("amount", 0))
+	match String(tier.get("reward_key", "")):
+		SATIETY_REWARD_SEED_OUTPUT:
+			_satiety_seed_output_bonus += amount
+		SATIETY_REWARD_CROP_CAPACITY:
+			_satiety_crop_capacity_bonus += amount
+		_:
+			pass
 
 func get_satiety_points() -> int:
 	return satiety_points
