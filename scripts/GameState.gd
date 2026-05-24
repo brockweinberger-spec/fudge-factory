@@ -2558,46 +2558,17 @@ func claim_satiety_tier_reward() -> bool:
 	return true
 
 func add_creature_satiety_from_prey(prey_type_id: String) -> int:
-	# Creature feeding uses this transaction so rewards are granted as soon as a
-	# prey-fed threshold is met. Returns how many tiers completed for creature growth.
+	# Creature feeding uses this transaction so satiety fills to the current cap.
+	# Once full, additional feed is ignored until the pending reward is claimed.
 	return add_creature_satiety_points(get_prey_creature_satiety_points(prey_type_id))
 
 func add_creature_satiety_points(points: int) -> int:
-	if points <= 0 or satiety_all_complete:
+	if points <= 0 or satiety_all_complete or not satiety_active:
 		return 0
 
-	var remaining_points: int = points
-	var completed_tiers: int = 0
-	while remaining_points > 0 and not satiety_all_complete:
-		if not satiety_active:
-			if claim_satiety_tier_reward():
-				completed_tiers += 1
-				continue
-			break
-
-		var target: int = get_satiety_target_points()
-		if target <= 0:
-			break
-		var room: int = maxi(0, target - satiety_points)
-		var applied: int = mini(remaining_points, room)
-		if applied <= 0:
-			satiety_active = false
-			satiety_tier_state_changed.emit()
-			continue
-
-		var old: int = satiety_points
-		satiety_points += applied
-		remaining_points -= applied
-		_has_ever_gained_satiety = true
-		_satiety_burn_accum = 0.0
-		satiety_changed.emit(satiety_points, satiety_points - old)
-
-		if satiety_points >= target:
-			satiety_active = false
-			satiety_tier_state_changed.emit()
-			if claim_satiety_tier_reward():
-				completed_tiers += 1
-	return completed_tiers
+	var old_points: int = satiety_points
+	add_satiety_points(points)
+	return maxi(0, satiety_points - old_points)
 
 func _apply_satiety_tier_reward(tier: Dictionary) -> void:
 	var amount: int = int(tier.get("amount", 0))

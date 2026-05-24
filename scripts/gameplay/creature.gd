@@ -1,28 +1,48 @@
 extends ColorRect
 class_name Creature
 
+const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
+
 @export var layout_canvas_path: NodePath
 
 const BODY_COLOR: Color = Color(0.50, 0.08, 0.13, 1.0)
 const AREA_COLOR: Color = Color(0.18, 0.08, 0.10, 0.20)
+const REWARD_BAR_FRAME_COLOR: Color = Color(0.12, 0.10, 0.09, 0.85)
+const REWARD_BAR_FILL_COLOR: Color = Color(0.85, 0.75, 0.20, 1.0)
+const REWARD_BAR_TEXT_COLOR: Color = Color(1.0, 1.0, 1.0, 1.0)
 const TOOLTIP_WIDTH: float = 220.0
 const GROWTH_PER_TIER: float = 1.25
 const CREATURE_AREA_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
 const CREATURE_BASE_AREA_FRACTION: float = 0.10
+const REWARD_BAR_SIZE: Vector2 = Vector2(144.0, 27.0)
+const REWARD_BAR_PADDING: float = 2.0
+const REWARD_BAR_GAP_FROM_CREATURE: float = 8.0
+const REWARD_BAR_JIGGLE_STOPPER: String = "creature_reward_pending"
 
 var _layout_canvas: Control = null
 var _area_rect: ColorRect = null
+var _reward_bar: Control = null
+var _reward_bar_fill: ColorRect = null
+var _reward_bar_label: Label = null
 var _growth_steps: int = 0
 var _tooltip_popup: Control = null
+var _creature_hovered: bool = false
+var _reward_bar_hovered: bool = false
 
 func _ready() -> void:
 	color = BODY_COLOR
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_layout_canvas = get_node_or_null(layout_canvas_path) as Control
 	_build_area_rect.call_deferred()
+	_build_reward_bar.call_deferred()
 	_sync_layout()
-	mouse_entered.connect(_show_tooltip)
-	mouse_exited.connect(_hide_tooltip)
+	gui_input.connect(_on_creature_gui_input)
+	mouse_entered.connect(_on_creature_mouse_entered)
+	mouse_exited.connect(_on_creature_mouse_exited)
+	if not GameState.satiety_changed.is_connected(_on_satiety_changed):
+		GameState.satiety_changed.connect(_on_satiety_changed)
+	if not GameState.satiety_tier_state_changed.is_connected(_on_satiety_tier_state_changed):
+		GameState.satiety_tier_state_changed.connect(_on_satiety_tier_state_changed)
 	if not get_viewport().size_changed.is_connected(_sync_layout):
 		get_viewport().size_changed.connect(_sync_layout)
 	if _layout_canvas != null and not _layout_canvas.resized.is_connected(_sync_layout):
@@ -42,25 +62,19 @@ func try_feed_prey(prey: Control) -> bool:
 		return false
 
 	var prey_type_id := String(prey.get("prey_type_id"))
-	var completed_tiers: int = GameState.add_creature_satiety_from_prey(prey_type_id)
-	if completed_tiers > 0:
-		_growth_steps += completed_tiers
-		_sync_layout()
+	GameState.add_creature_satiety_from_prey(prey_type_id)
 	_refresh_tooltip()
 	return true
 
 func dev_fill_to_next_satiety_tier() -> void:
-	# Debug helper for the test button: add exactly the points needed to complete
-	# the current creature satiety tier, then mirror the normal growth response.
+	# Debug helper for the test button: add exactly the points needed to make the
+	# current creature satiety tier pending, without claiming the growth reward.
 	if GameState.is_satiety_all_complete():
 		return
 	var needed_points: int = maxi(0, GameState.get_satiety_target_points() - GameState.get_satiety_points())
 	if needed_points <= 0:
 		return
-	var completed_tiers: int = GameState.add_creature_satiety_points(needed_points)
-	if completed_tiers > 0:
-		_growth_steps += completed_tiers
-		_sync_layout()
+	GameState.add_creature_satiety_points(needed_points)
 	_refresh_tooltip()
 
 func _can_accept_prey(prey: Control) -> bool:
@@ -84,6 +98,53 @@ func _build_area_rect() -> void:
 	parent_control.move_child(_area_rect, get_index())
 	_sync_layout()
 
+func _build_reward_bar() -> void:
+	if _reward_bar != null and is_instance_valid(_reward_bar):
+		return
+	var parent_control := get_parent() as Control
+	if parent_control == null:
+		return
+
+	_reward_bar = Control.new()
+	_reward_bar.name = "CreatureRewardBar"
+	_reward_bar.custom_minimum_size = REWARD_BAR_SIZE
+	_reward_bar.size = REWARD_BAR_SIZE
+	_reward_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	_reward_bar.visible = false
+	parent_control.add_child(_reward_bar)
+	parent_control.move_child(_reward_bar, get_index() + 1)
+	_reward_bar.mouse_entered.connect(_on_reward_bar_mouse_entered)
+	_reward_bar.mouse_exited.connect(_on_reward_bar_mouse_exited)
+	_reward_bar.gui_input.connect(_on_reward_bar_gui_input)
+
+	var frame := ColorRect.new()
+	frame.name = "Frame"
+	frame.color = REWARD_BAR_FRAME_COLOR
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_reward_bar.add_child(frame)
+
+	_reward_bar_fill = ColorRect.new()
+	_reward_bar_fill.name = "Fill"
+	_reward_bar_fill.color = REWARD_BAR_FILL_COLOR
+	_reward_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_bar.add_child(_reward_bar_fill)
+
+	_reward_bar_label = Label.new()
+	_reward_bar_label.name = "Label"
+	_reward_bar_label.text = "GROWTH ACHIEVED"
+	_reward_bar_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reward_bar_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_reward_bar_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_bar_label.add_theme_color_override("font_color", REWARD_BAR_TEXT_COLOR)
+	_reward_bar_label.add_theme_font_size_override("font_size", 9)
+	_reward_bar_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_reward_bar.add_child(_reward_bar_label)
+
+	_ensure_reward_bar_jiggle()
+	_sync_reward_bar_layout()
+	_sync_reward_bar_state()
+
 func _sync_layout() -> void:
 	var canvas := _layout_canvas
 	if canvas == null or not is_instance_valid(canvas):
@@ -104,6 +165,111 @@ func _sync_layout() -> void:
 	var bottom_right := area_position + Vector2(area_size.x * 0.95, area_size.y)
 	size = body_size
 	position = bottom_right - body_size
+	_sync_reward_bar_layout()
+
+func _sync_reward_bar_layout() -> void:
+	if _reward_bar == null or not is_instance_valid(_reward_bar):
+		return
+	_reward_bar.size = REWARD_BAR_SIZE
+	_reward_bar.position = Vector2(
+		position.x + size.x - REWARD_BAR_SIZE.x,
+		position.y - REWARD_BAR_SIZE.y - REWARD_BAR_GAP_FROM_CREATURE
+	)
+	if _reward_bar_fill != null and is_instance_valid(_reward_bar_fill):
+		_reward_bar_fill.position = Vector2(REWARD_BAR_PADDING, REWARD_BAR_PADDING)
+		_reward_bar_fill.size = REWARD_BAR_SIZE - Vector2(REWARD_BAR_PADDING * 2.0, REWARD_BAR_PADDING * 2.0)
+	if _reward_bar_label != null and is_instance_valid(_reward_bar_label):
+		_reward_bar_label.offset_left = 0.0
+		_reward_bar_label.offset_top = 0.0
+		_reward_bar_label.offset_right = 0.0
+		_reward_bar_label.offset_bottom = 0.0
+
+func _sync_reward_bar_state() -> void:
+	if _reward_bar == null or not is_instance_valid(_reward_bar):
+		return
+	var is_pending := GameState.is_satiety_tier_full()
+	_reward_bar.visible = is_pending
+	if not is_pending:
+		_stop_reward_bar_jiggle()
+		return
+	if _creature_hovered or _reward_bar_hovered:
+		_stop_reward_bar_jiggle()
+	else:
+		_start_reward_bar_jiggle()
+
+func _ensure_reward_bar_jiggle() -> Node:
+	if _reward_bar == null or not is_instance_valid(_reward_bar):
+		return null
+	var helper := _reward_bar.get_node_or_null("UIStandardJiggle")
+	if helper == null:
+		helper = UIStandardJiggleData.new()
+		helper.name = "UIStandardJiggle"
+		_reward_bar.add_child(helper)
+		helper.apply_to_control(_reward_bar, GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
+	elif helper.has_method("set_tilt_profile"):
+		helper.set_tilt_profile(GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT)
+	return helper
+
+func _start_reward_bar_jiggle() -> void:
+	var helper := _ensure_reward_bar_jiggle()
+	if helper != null and helper.has_method("start_jiggle"):
+		helper.start_jiggle(REWARD_BAR_JIGGLE_STOPPER)
+
+func _stop_reward_bar_jiggle() -> void:
+	if _reward_bar == null or not is_instance_valid(_reward_bar):
+		return
+	var helper := _reward_bar.get_node_or_null("UIStandardJiggle")
+	if helper != null and helper.has_method("stop_jiggle"):
+		helper.stop_jiggle(REWARD_BAR_JIGGLE_STOPPER)
+
+func _claim_pending_growth_reward() -> void:
+	if not GameState.is_satiety_tier_full():
+		return
+	if GameState.claim_satiety_tier_reward():
+		_growth_steps += 1
+		_sync_layout()
+		_sync_reward_bar_state()
+		_refresh_tooltip()
+
+func _on_creature_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_claim_pending_growth_reward()
+			accept_event()
+
+func _on_reward_bar_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_claim_pending_growth_reward()
+			accept_event()
+
+func _on_creature_mouse_entered() -> void:
+	_creature_hovered = true
+	_stop_reward_bar_jiggle()
+	_show_tooltip()
+
+func _on_creature_mouse_exited() -> void:
+	_creature_hovered = false
+	_hide_tooltip()
+	_sync_reward_bar_state()
+
+func _on_reward_bar_mouse_entered() -> void:
+	_reward_bar_hovered = true
+	_stop_reward_bar_jiggle()
+
+func _on_reward_bar_mouse_exited() -> void:
+	_reward_bar_hovered = false
+	_sync_reward_bar_state()
+
+func _on_satiety_changed(_new_amount: int, _delta: int) -> void:
+	_refresh_tooltip()
+	_sync_reward_bar_state()
+
+func _on_satiety_tier_state_changed() -> void:
+	_refresh_tooltip()
+	_sync_reward_bar_state()
 
 func _show_tooltip() -> void:
 	if _tooltip_popup != null and is_instance_valid(_tooltip_popup):
