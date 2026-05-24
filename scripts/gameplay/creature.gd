@@ -101,7 +101,7 @@ func _sync_layout() -> void:
 
 	var growth_scale := pow(GROWTH_PER_TIER, float(_growth_steps))
 	var body_size := area_size * CREATURE_BASE_AREA_FRACTION * growth_scale
-	var bottom_right := area_position + Vector2(area_size.x * 0.90, area_size.y)
+	var bottom_right := area_position + Vector2(area_size.x * 0.95, area_size.y)
 	size = body_size
 	position = bottom_right - body_size
 
