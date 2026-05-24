@@ -73,6 +73,7 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var drag_layer: Control = %DragLayer
 @onready var feeding_guides = %FeedingGuides
 @onready var active_container = get_node_or_null("%ActiveContainer")
+@onready var creature: Control = get_node_or_null("%Creature") as Control
 
 @onready var phone_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder")
 @onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
@@ -85,12 +86,10 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var pathogen_bar_frame: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFrame") as ColorRect
 @onready var pathogen_bar_fill: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFill") as ColorRect
 @onready var pathogen_label: Label = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/Label") as Label
-# Satiety bar node references -- mirrors the pathogen bar structure.
-# The root Control receives clicks so the player can claim tier rewards.
-@onready var satiety_bar_root: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder")
-@onready var satiety_bar_frame: ColorRect = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/SatietyBarFrame")
-@onready var satiety_bar_fill: ColorRect = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/SatietyBarFill")
-@onready var satiety_label: Label = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/Label")
+@onready var satiety_bar_root: Control = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder") as Control
+@onready var satiety_bar_frame: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/SatietyBarFrame") as ColorRect
+@onready var satiety_bar_fill: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/SatietyBarFill") as ColorRect
+@onready var satiety_label: Label = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/Label") as Label
 
 # Keep references so we can locate a door by its id for spawning.
 var _doors: Array[Control] = []
@@ -392,7 +391,6 @@ func _ready() -> void:
 	_connect_registered_resource_row_signals()
 	_setup_resource_drop_director()
 	_ensure_standard_increase_pulse(cash_label)
-	_ensure_standard_increase_pulse(satiety_label)
 	_setup_top_left_meter_layout()
 	
 	# Dev-only test button:
@@ -423,8 +421,6 @@ func _ready() -> void:
 
 	_refresh_all_registered_resource_rows()
 	_refresh_currency_and_satiety_ui()
-	_setup_satiety_bar()
-	_sync_satiety_bar()
 	_sync_unlock_gated_ui_visibility()
 
 	_wire_modal_overlay_ui()
@@ -494,7 +490,7 @@ func _sync_unlock_gated_ui_visibility() -> void:
 	_set_ui_unlock_visible(cash_panel, has_cash)
 	_set_ui_unlock_visible(upgrades_button, has_cash)
 	_set_ui_unlock_visible(resources_placeholder, GameState.has_any_unlocked_resource())
-	_set_ui_unlock_visible(satiety_bar_root, has_satiety)
+	_set_ui_unlock_visible(satiety_bar_root, false)
 	_set_ui_unlock_visible(pathogen_bar_root, false)
 	_set_ui_unlock_visible(chum_button, false)
 
@@ -506,7 +502,6 @@ func _sync_unlock_gated_ui_visibility() -> void:
 		_start_ui_jiggle(upgrades_button, "upgrades_click")
 	if has_satiety and not _has_jiggled_satiety_reveal:
 		_has_jiggled_satiety_reveal = true
-		_start_ui_jiggle(satiety_bar_root, "satiety_reveal_mouseover")
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Esc closes the currently open modal overlay if there is one.
@@ -1224,9 +1219,9 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _on_test_button_pressed() -> void:
-	# Dev-only test button:
-	# Current behavior grants a large sample of every resource for sell/wallet UI testing.
-	_dev_grant_all_resources(100)
+	# Dev-only test button: complete exactly the current creature satiety tier.
+	if creature != null and is_instance_valid(creature) and creature.has_method("dev_fill_to_next_satiety_tier"):
+		creature.call("dev_fill_to_next_satiety_tier")
 
 func _dev_set_all_resource_wallet_caps(target_capacity: int) -> void:
 	# Raises every tracked resource wallet to the same effective cap using the

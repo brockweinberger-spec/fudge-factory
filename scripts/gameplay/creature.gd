@@ -7,6 +7,7 @@ const BODY_COLOR: Color = Color(0.50, 0.08, 0.13, 1.0)
 const AREA_COLOR: Color = Color(0.18, 0.08, 0.10, 0.20)
 const TOOLTIP_WIDTH: float = 220.0
 const GROWTH_PER_TIER: float = 1.10
+const CREATURE_AREA_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
 
 var _layout_canvas: Control = null
 var _area_rect: ColorRect = null
@@ -47,6 +48,20 @@ func try_feed_prey(prey: Control) -> bool:
 	_refresh_tooltip()
 	return true
 
+func dev_fill_to_next_satiety_tier() -> void:
+	# Debug helper for the test button: add exactly the points needed to complete
+	# the current creature satiety tier, then mirror the normal growth response.
+	if GameState.is_satiety_all_complete():
+		return
+	var needed_points: int = maxi(0, GameState.get_satiety_target_points() - GameState.get_satiety_points())
+	if needed_points <= 0:
+		return
+	var completed_tiers: int = GameState.add_creature_satiety_points(needed_points)
+	if completed_tiers > 0:
+		_growth_steps += completed_tiers
+		_sync_layout()
+	_refresh_tooltip()
+
 func _can_accept_prey(prey: Control) -> bool:
 	if prey == null or not is_instance_valid(prey):
 		return false
@@ -77,7 +92,7 @@ func _sync_layout() -> void:
 
 	var margin: float = float(GameState.UI_MARGIN_PX)
 	var canvas_size := canvas.size
-	var area_size := Vector2(canvas_size.x * (2.0 / 3.0), canvas_size.y * 0.50)
+	var area_size := Vector2(canvas_size.x * CREATURE_AREA_WIDTH_FRACTION, canvas_size.y * 0.50)
 	var area_position := Vector2((canvas_size.x - area_size.x) * 0.5, margin)
 	if _area_rect != null and is_instance_valid(_area_rect):
 		_area_rect.position = area_position
@@ -94,6 +109,7 @@ func _show_tooltip() -> void:
 		_tooltip_popup.queue_free()
 	_tooltip_popup = _build_tooltip()
 	get_tree().root.add_child(_tooltip_popup)
+	_tooltip_popup.reset_size()
 	_update_tooltip_position()
 
 func _hide_tooltip() -> void:
@@ -108,8 +124,11 @@ func _refresh_tooltip() -> void:
 
 func _build_tooltip() -> Control:
 	var panel := PanelContainer.new()
+	panel.top_level = true
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.custom_minimum_size = Vector2(TOOLTIP_WIDTH, 0.0)
+	panel.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.06, 0.055, 0.05, 0.94)
 	style.border_color = Color(1.0, 1.0, 1.0, 0.72)
@@ -125,11 +144,13 @@ func _build_tooltip() -> Control:
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
+	box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	panel.add_child(box)
 
 	var title := Label.new()
 	title.text = "Satiety %d/%d" % [GameState.get_satiety_points(), GameState.get_satiety_target_points()]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.custom_minimum_size = Vector2(0.0, 0.0)
 	title.add_theme_color_override("font_color", Color.WHITE)
 	title.add_theme_font_size_override("font_size", 16)
 	box.add_child(title)
@@ -143,6 +164,7 @@ func _build_tooltip() -> Control:
 	var reward := Label.new()
 	reward.text = "Reward: %s" % GameState.get_satiety_reward_text()
 	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	reward.custom_minimum_size = Vector2(TOOLTIP_WIDTH - 20.0, 0.0)
 	reward.add_theme_color_override("font_color", Color.WHITE)
 	reward.add_theme_font_size_override("font_size", 13)
 	box.add_child(reward)
