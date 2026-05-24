@@ -51,6 +51,20 @@ const TRAD_ANIMAL_VARIANT_MEGA: String = "mega"
 const RESOURCE_VARIANT_BASE: String = "base"
 const RESOURCE_VARIANT_SUPER: String = "super"
 const RESOURCE_VARIANT_MEGA: String = "mega"
+const SEED_TYPE_WHEAT: String = "wheat"
+const SEED_TYPE_GRASS: String = "grass"
+const CROP_TYPE_WHEAT: String = "wheat"
+const CROP_TYPE_GRASS: String = "grass"
+const PREY_TYPE_HORSE: String = "horse"
+const PREY_TYPE_COW: String = "cow"
+const SEED_TYPE_IDS: Array[String] = [
+	SEED_TYPE_WHEAT,
+	SEED_TYPE_GRASS,
+]
+const PREY_TYPE_IDS: Array[String] = [
+	PREY_TYPE_HORSE,
+	PREY_TYPE_COW,
+]
 const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
 	"trash_panda",
 	"squirrel",
@@ -170,10 +184,125 @@ var crumbs_min: int = 2
 var crumbs_max: int = 3
 var resource_collectible_despawn_seconds: float = 10.0
 var generic_seed_growth_seconds: float = 2.0
+var generic_crop_capacity: int = 5
+var prey_animal_fa_cap: int = 6
+var horse_eat_time_seconds: float = 2.0
+var horse_eat_capacity: int = 1
+var horse_move_speed_px_per_second: float = 250.0
+var horse_spawn_weight: int = 50
+var cow_eat_time_seconds: float = 2.0
+var cow_eat_capacity: int = 1
+var cow_move_speed_px_per_second: float = 250.0
+var cow_spawn_weight: int = 50
 
 func get_generic_seed_growth_seconds() -> float:
 	# Temporary crop-loop tuning for generic seeds until typed seeds/crops arrive.
 	return maxf(0.0, generic_seed_growth_seconds)
+
+func get_generic_crop_capacity() -> int:
+	return maxi(0, generic_crop_capacity)
+
+func normalize_seed_type_id(seed_type_id: String) -> String:
+	match String(seed_type_id).strip_edges().to_lower():
+		SEED_TYPE_GRASS:
+			return SEED_TYPE_GRASS
+		_:
+			return SEED_TYPE_WHEAT
+
+func normalize_crop_type_id(crop_type_id: String) -> String:
+	match String(crop_type_id).strip_edges().to_lower():
+		CROP_TYPE_GRASS:
+			return CROP_TYPE_GRASS
+		_:
+			return CROP_TYPE_WHEAT
+
+func normalize_prey_type_id(prey_type_id: String) -> String:
+	match String(prey_type_id).strip_edges().to_lower():
+		PREY_TYPE_COW:
+			return PREY_TYPE_COW
+		_:
+			return PREY_TYPE_HORSE
+
+func get_crop_type_for_seed(seed_type_id: String) -> String:
+	match normalize_seed_type_id(seed_type_id):
+		SEED_TYPE_GRASS:
+			return CROP_TYPE_GRASS
+		_:
+			return CROP_TYPE_WHEAT
+
+func get_crop_type_for_prey(prey_type_id: String) -> String:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return CROP_TYPE_GRASS
+		_:
+			return CROP_TYPE_WHEAT
+
+func get_seed_color(seed_type_id: String) -> Color:
+	match normalize_seed_type_id(seed_type_id):
+		SEED_TYPE_GRASS:
+			return Color(0.25, 0.72, 0.24, 1.0)
+		_:
+			return Color(0.92, 0.76, 0.18, 1.0)
+
+func get_crop_color(crop_type_id: String) -> Color:
+	match normalize_crop_type_id(crop_type_id):
+		CROP_TYPE_GRASS:
+			return Color(0.25, 0.72, 0.24, 1.0)
+		_:
+			return Color(0.92, 0.76, 0.18, 1.0)
+
+func get_prey_color(prey_type_id: String) -> Color:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return Color(0.92, 0.90, 0.82, 1.0)
+		_:
+			return Color(0.48, 0.28, 0.14, 1.0)
+
+func get_prey_animal_fa_cap() -> int:
+	return maxi(0, prey_animal_fa_cap)
+
+func get_prey_spawn_weight(prey_type_id: String) -> int:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return maxi(0, cow_spawn_weight)
+		_:
+			return maxi(0, horse_spawn_weight)
+
+func get_prey_eat_time_seconds(prey_type_id: String) -> float:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return maxf(0.0, cow_eat_time_seconds)
+		_:
+			return maxf(0.0, horse_eat_time_seconds)
+
+func get_prey_eat_capacity(prey_type_id: String) -> int:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return maxi(0, cow_eat_capacity)
+		_:
+			return maxi(0, horse_eat_capacity)
+
+func get_prey_move_speed_px_per_second(prey_type_id: String) -> float:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return maxf(0.0, cow_move_speed_px_per_second)
+		_:
+			return maxf(0.0, horse_move_speed_px_per_second)
+
+func roll_prey_type_id() -> String:
+	var total_weight: int = 0
+	for prey_type_id in PREY_TYPE_IDS:
+		total_weight += get_prey_spawn_weight(prey_type_id)
+	if total_weight <= 0:
+		return PREY_TYPE_HORSE
+
+	var roll: int = randi_range(1, total_weight)
+	var running: int = 0
+	for prey_type_id in PREY_TYPE_IDS:
+		running += get_prey_spawn_weight(prey_type_id)
+		if roll <= running:
+			return prey_type_id
+	return PREY_TYPE_HORSE
 
 # Drag/drop drift timing
 var fudge_drift_seconds: float = 0.5

@@ -1,0 +1,12 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/gameplay/prey_animal.gd" id="1_prey"]
+
+[node name="PreyAnimal" type="ColorRect"]
+custom_minimum_size = Vector2(44, 30)
+offset_right = 44.0
+offset_bottom = 30.0
+mouse_filter = 2
+color = Color(0.48, 0.28, 0.14, 1)
+script = ExtResource("1_prey")
+prey_type_id = "horse"

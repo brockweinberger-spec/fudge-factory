@@ -9,3 +9,4 @@ offset_bottom = 18.0
 mouse_filter = 0
 color = Color(0.73, 0.62, 0.23, 1)
 script = ExtResource("1_seed")
+seed_type_id = "wheat"

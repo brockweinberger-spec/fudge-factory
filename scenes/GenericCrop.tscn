@@ -10,3 +10,4 @@ mouse_filter = 2
 color = Color(0.27, 0.69, 0.28, 1)
 script = ExtResource("1_crop")
 capacity = 5
+crop_type_id = "wheat"

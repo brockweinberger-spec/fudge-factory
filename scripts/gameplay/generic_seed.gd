@@ -3,6 +3,8 @@ class_name GenericSeed
 
 signal drag_released(seed: Control)
 
+@export var seed_type_id: String = GameState.SEED_TYPE_WHEAT
+
 var _dragging: bool = false
 var _drag_enabled: bool = true
 var _drag_offset: Vector2 = Vector2.ZERO
@@ -13,6 +15,17 @@ func _ready() -> void:
 		custom_minimum_size = Vector2(18.0, 18.0)
 	if size == Vector2.ZERO:
 		size = custom_minimum_size
+	_apply_seed_type_visual()
+
+func set_seed_type_id(new_seed_type_id: String) -> void:
+	seed_type_id = GameState.normalize_seed_type_id(new_seed_type_id)
+	_apply_seed_type_visual()
+
+func get_seed_type_id() -> String:
+	return GameState.normalize_seed_type_id(seed_type_id)
+
+func _apply_seed_type_visual() -> void:
+	color = GameState.get_seed_color(seed_type_id)
 
 func set_drag_enabled(enabled: bool) -> void:
 	_drag_enabled = enabled

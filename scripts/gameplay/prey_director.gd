@@ -1,0 +1,242 @@
+extends Node
+class_name PreyDirector
+
+@export var prey_animal_scene: PackedScene
+@export var crop_field_path: NodePath
+@export var animal_layer_path: NodePath
+@export var layout_canvas_path: NodePath
+
+var _crop_field: CropField = null
+var _animal_layer: Control = null
+var _layout_canvas: Control = null
+var _prey_animals: Array[Control] = []
+var _spawn_timer_active: bool = false
+var _spawn_elapsed_seconds: float = 0.0
+var _spawn_delay_seconds: float = 0.0
+var _rng := RandomNumberGenerator.new()
+
+func _ready() -> void:
+	_rng.randomize()
+	_crop_field = get_node_or_null(crop_field_path) as CropField
+	_animal_layer = get_node_or_null(animal_layer_path) as Control
+	_layout_canvas = get_node_or_null(layout_canvas_path) as Control
+	_arm_spawn_timer_if_needed()
+
+func _process(delta: float) -> void:
+	_prune_invalid_prey()
+	_update_prey_animals(delta)
+	_assign_waiting_prey_to_crops()
+	_update_spawn_timer(delta)
+
+func _arm_spawn_timer_if_needed() -> void:
+	if _spawn_timer_active:
+		return
+	if _prey_animals.size() >= GameState.get_prey_animal_fa_cap():
+		return
+	_spawn_delay_seconds = _rng.randf_range(
+		GameState.get_trad_animal_spawn_min_seconds(),
+		GameState.get_trad_animal_spawn_max_seconds()
+	)
+	_spawn_elapsed_seconds = 0.0
+	_spawn_timer_active = true
+
+func _update_spawn_timer(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	if not _spawn_timer_active:
+		_arm_spawn_timer_if_needed()
+		return
+	if _prey_animals.size() >= GameState.get_prey_animal_fa_cap():
+		_spawn_timer_active = false
+		_spawn_elapsed_seconds = 0.0
+		return
+
+	_spawn_elapsed_seconds += delta
+	if _spawn_elapsed_seconds >= _spawn_delay_seconds:
+		_spawn_timer_active = false
+		_spawn_elapsed_seconds = 0.0
+		_spawn_prey_animal(GameState.roll_prey_type_id())
+		_arm_spawn_timer_if_needed()
+
+func _spawn_prey_animal(prey_type_id: String) -> void:
+	if prey_animal_scene == null:
+		push_warning("PreyDirector: prey animal scene is missing.")
+		return
+	if _animal_layer == null or not is_instance_valid(_animal_layer):
+		push_warning("PreyDirector: animal layer is missing.")
+		return
+
+	var prey := prey_animal_scene.instantiate() as Control
+	if prey == null:
+		push_warning("PreyDirector: prey animal scene did not instantiate as Control.")
+		return
+
+	_animal_layer.add_child(prey)
+	if prey.has_method("apply_type"):
+		prey.call("apply_type", prey_type_id)
+	prey.global_position = _random_point_in_staging_area(prey.size)
+	if prey.has_method("mark_wandering"):
+		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
+	_prey_animals.append(prey)
+	prey.tree_exited.connect(func():
+		_release_prey_reservation(prey)
+		_prey_animals.erase(prey)
+	)
+
+func _update_prey_animals(delta: float) -> void:
+	if delta <= 0.0:
+		return
+	for prey in _prey_animals:
+		if prey == null or not is_instance_valid(prey):
+			continue
+		match String(prey.get("state")):
+			"wandering":
+				_update_wandering_prey(prey, delta)
+			"moving_to_crop":
+				_update_crop_bound_prey(prey, delta)
+			"eating":
+				_update_eating_prey(prey, delta)
+
+func _update_wandering_prey(prey: Control, delta: float) -> void:
+	var target_position: Vector2 = _get_prey_target_position(prey)
+	if _is_prey_feed_full(prey):
+		if prey.global_position.distance_to(target_position) <= 3.0:
+			target_position = _random_point_in_staging_area(prey.size)
+			_set_prey_target_position(prey, target_position)
+		_move_prey_toward(prey, target_position, delta)
+		return
+
+	if prey.global_position.distance_to(target_position) <= 3.0:
+		target_position = _random_point_in_staging_area(prey.size)
+		_set_prey_target_position(prey, target_position)
+	_move_prey_toward(prey, target_position, delta)
+
+func _update_crop_bound_prey(prey: Control, delta: float) -> void:
+	var target_position: Vector2 = _get_prey_target_position(prey)
+	_move_prey_toward(prey, target_position, delta)
+	if prey.global_position.distance_to(target_position) <= 4.0:
+		if prey.has_method("mark_eating"):
+			prey.call("mark_eating")
+
+func _update_eating_prey(prey: Control, delta: float) -> void:
+	var eat_elapsed_seconds: float = float(prey.get("eat_elapsed_seconds")) + delta
+	prey.set("eat_elapsed_seconds", eat_elapsed_seconds)
+	if eat_elapsed_seconds < float(prey.get("eat_time_seconds")):
+		return
+
+	var consumed: int = 0
+	if _crop_field != null and is_instance_valid(_crop_field):
+		consumed = _crop_field.consume_crop_reservation(prey)
+	if prey.has_method("apply_feed"):
+		prey.call("apply_feed", consumed)
+	if prey.has_method("mark_wandering"):
+		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
+
+func _assign_waiting_prey_to_crops() -> void:
+	if _crop_field == null or not is_instance_valid(_crop_field):
+		return
+
+	var candidates: Array[Control] = []
+	for prey in _prey_animals:
+		if prey == null or not is_instance_valid(prey):
+			continue
+		if String(prey.get("state")) != "wandering":
+			continue
+		if _is_prey_feed_full(prey):
+			continue
+		candidates.append(prey)
+
+	candidates.sort_custom(func(a: Control, b: Control) -> bool:
+		if _has_prey_partial_feed(a) != _has_prey_partial_feed(b):
+			return _has_prey_partial_feed(a)
+		return a.eaten_count > b.eaten_count
+	)
+
+	for prey in candidates:
+		if String(prey.get("state")) != "wandering":
+			continue
+		var needed: int = _get_prey_remaining_eat_capacity(prey)
+		var reservation: Dictionary = _crop_field.reserve_crop_for_prey(prey, String(prey.get("prey_type_id")), needed)
+		if reservation.is_empty():
+			continue
+		var target_pos: Vector2 = reservation.get("target_position", prey.global_position)
+		var amount: int = int(reservation.get("amount", needed))
+		if prey.has_method("mark_moving_to_crop"):
+			prey.call("mark_moving_to_crop", target_pos - prey.size * 0.5, amount)
+
+func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void:
+	var offset: Vector2 = target_pos - prey.global_position
+	var distance: float = offset.length()
+	if distance <= 0.01:
+		prey.global_position = target_pos
+		return
+	var step: float = float(prey.get("move_speed_px_per_second")) * delta
+	if step >= distance:
+		prey.global_position = target_pos
+	else:
+		prey.global_position += offset.normalized() * step
+
+func _random_point_in_staging_area(actor_size: Vector2) -> Vector2:
+	var rect := _get_staging_area_rect()
+	var max_x: float = maxf(rect.position.x, rect.position.x + rect.size.x - actor_size.x)
+	var max_y: float = maxf(rect.position.y, rect.position.y + rect.size.y - actor_size.y)
+	return Vector2(
+		_rng.randf_range(rect.position.x, max_x),
+		_rng.randf_range(rect.position.y, max_y)
+	)
+
+func _get_staging_area_rect() -> Rect2:
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	if _layout_canvas == null or not is_instance_valid(_layout_canvas):
+		return Rect2(Vector2(margin, margin), Vector2(360.0, 300.0))
+
+	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
+	var crop_left: float = canvas_rect.position.x + canvas_rect.size.x * 0.40
+	if _crop_field != null and is_instance_valid(_crop_field):
+		crop_left = _crop_field.get_global_rect().position.x
+
+	var left: float = canvas_rect.position.x + margin
+	var top: float = canvas_rect.position.y + canvas_rect.size.y * 0.50
+	var right: float = crop_left - margin
+	var bottom: float = canvas_rect.position.y + canvas_rect.size.y - margin
+	return Rect2(
+		Vector2(left, top),
+		Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top))
+	)
+
+func _release_prey_reservation(prey: Control) -> void:
+	if _crop_field != null and is_instance_valid(_crop_field):
+		_crop_field.release_crop_reservation(prey)
+
+func _prune_invalid_prey() -> void:
+	for i in range(_prey_animals.size() - 1, -1, -1):
+		var prey: Control = _prey_animals[i]
+		if prey == null or not is_instance_valid(prey):
+			_prey_animals.remove_at(i)
+
+func _is_prey_feed_full(prey: Control) -> bool:
+	if prey != null and prey.has_method("is_feed_full"):
+		return bool(prey.call("is_feed_full"))
+	return true
+
+func _has_prey_partial_feed(prey: Control) -> bool:
+	if prey != null and prey.has_method("has_partial_feed"):
+		return bool(prey.call("has_partial_feed"))
+	return false
+
+func _get_prey_remaining_eat_capacity(prey: Control) -> int:
+	if prey != null and prey.has_method("get_remaining_eat_capacity"):
+		return int(prey.call("get_remaining_eat_capacity"))
+	return 0
+
+func _get_prey_target_position(prey: Control) -> Vector2:
+	if prey == null:
+		return Vector2.ZERO
+	var target: Variant = prey.get("target_position")
+	if target is Vector2:
+		return target
+	return prey.global_position
+
+func _set_prey_target_position(prey: Control, target_position: Vector2) -> void:
+	if prey != null:
+		prey.set("target_position", target_position)

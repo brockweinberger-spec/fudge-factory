@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/gameplay/crop_field.gd" id="20_cropfield"]
 [ext_resource type="PackedScene" path="res://scenes/GenericSeed.tscn" id="21_seed"]
 [ext_resource type="PackedScene" path="res://scenes/GenericCrop.tscn" id="22_crop"]
+[ext_resource type="Script" path="res://scripts/gameplay/prey_director.gd" id="23_preydirector"]
+[ext_resource type="PackedScene" path="res://scenes/PreyAnimal.tscn" id="24_prey"]
 [ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
 [ext_resource type="PackedScene" path="res://scenes/SuperShinyObject.tscn" id="6_wxpr4"]
 [ext_resource type="PackedScene" path="res://scenes/MegaShinyObject.tscn" id="6_xs2lc"]
@@ -65,6 +67,13 @@ super_stink_gland_scene = ExtResource("10_hcw8n")
 mega_stink_gland_scene = ExtResource("10_m2iq5")
 resource_row_scene = ExtResource("5_nxtc6")
 minion_rat_scene = ExtResource("7_lhr70")
+
+[node name="PreyDirector" type="Node" parent="." unique_id=949051059]
+script = ExtResource("23_preydirector")
+prey_animal_scene = ExtResource("24_prey")
+crop_field_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/CropField")
+animal_layer_path = NodePath("../AnimalLayer")
+layout_canvas_path = NodePath("../UILayout/SafeMargin/LayoutCanvas")
 
 [node name="TestButton" type="Button" parent="." unique_id=337173890]
 unique_name_in_owner = true
