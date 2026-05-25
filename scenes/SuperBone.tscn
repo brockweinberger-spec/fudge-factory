@@ -3,8 +3,9 @@
 [ext_resource type="Script" path="res://scenes/bone.gd" id="1_rkio7"]
 
 [node name="SuperBone" type="ColorRect"]
-offset_right = 72.0
-offset_bottom = 18.0
+custom_minimum_size = Vector2(28, 16)
+offset_right = 28.0
+offset_bottom = 16.0
 color = Color(0.854902, 0.9019608, 0.98039216, 1)
 script = ExtResource("1_rkio7")
 collect_amount = 5

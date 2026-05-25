@@ -193,12 +193,24 @@ var horse_move_speed_px_per_second: float = 250.0
 var horse_fattened_speed_reduction_percent: float = 25.0
 var horse_spawn_weight: int = 50
 var horse_creature_satiety_points: int = 1
+var horse_bones_min_drop: int = 2
+var horse_bones_max_drop: int = 3
+var horse_viscera_min_drop: int = 1
+var horse_viscera_max_drop: int = 2
+var horse_mane_min_drop: int = 0
+var horse_mane_max_drop: int = 1
 var cow_eat_time_seconds: float = 2.0
 var cow_eat_capacity: int = 3
 var cow_move_speed_px_per_second: float = 250.0
 var cow_fattened_speed_reduction_percent: float = 25.0
 var cow_spawn_weight: int = 50
 var cow_creature_satiety_points: int = 1
+var cow_bones_min_drop: int = 1
+var cow_bones_max_drop: int = 2
+var cow_viscera_min_drop: int = 2
+var cow_viscera_max_drop: int = 3
+var cow_hide_min_drop: int = 0
+var cow_hide_max_drop: int = 1
 var _satiety_seed_output_bonus: int = 0
 var _satiety_crop_capacity_bonus: int = 0
 
@@ -312,6 +324,60 @@ func get_prey_creature_satiety_points(prey_type_id: String) -> int:
 			return maxi(0, cow_creature_satiety_points)
 		_:
 			return maxi(0, horse_creature_satiety_points)
+
+func get_prey_resource_drop_min(prey_type_id: String, resource_key: String) -> int:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			match resource_key:
+				RES_BONES:
+					return maxi(0, cow_bones_min_drop)
+				RES_VISCERA:
+					return maxi(0, cow_viscera_min_drop)
+				RES_HIDE:
+					return maxi(0, cow_hide_min_drop)
+				_:
+					return 0
+		_:
+			match resource_key:
+				RES_BONES:
+					return maxi(0, horse_bones_min_drop)
+				RES_VISCERA:
+					return maxi(0, horse_viscera_min_drop)
+				RES_MANE:
+					return maxi(0, horse_mane_min_drop)
+				_:
+					return 0
+
+func get_prey_resource_drop_max(prey_type_id: String, resource_key: String) -> int:
+	var min_drop: int = get_prey_resource_drop_min(prey_type_id, resource_key)
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			match resource_key:
+				RES_BONES:
+					return maxi(min_drop, cow_bones_max_drop)
+				RES_VISCERA:
+					return maxi(min_drop, cow_viscera_max_drop)
+				RES_HIDE:
+					return maxi(min_drop, cow_hide_max_drop)
+				_:
+					return 0
+		_:
+			match resource_key:
+				RES_BONES:
+					return maxi(min_drop, horse_bones_max_drop)
+				RES_VISCERA:
+					return maxi(min_drop, horse_viscera_max_drop)
+				RES_MANE:
+					return maxi(min_drop, horse_mane_max_drop)
+				_:
+					return 0
+
+func get_prey_resource_drop_keys(prey_type_id: String) -> Array[String]:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return [RES_BONES, RES_VISCERA, RES_HIDE]
+		_:
+			return [RES_BONES, RES_VISCERA, RES_MANE]
 
 func roll_prey_type_id() -> String:
 	var total_weight: int = 0
@@ -756,6 +822,9 @@ const RESOURCE_OPTIMAL_SCORE_DIFFERENTIAL_THRESHOLD: float = 0.20
 
 const RES_CHEESE_CRUMBS := "cheese_crumbs"
 const RES_BONES := "bones"
+const RES_VISCERA := "viscera"
+const RES_HIDE := "hide"
+const RES_MANE := "mane"
 const RES_SHINY_OBJECTS := "shiny_objects"
 const RES_NUTS := "nuts"
 const RES_CAT_NIP := "cat_nip"
@@ -775,6 +844,21 @@ const RESOURCE_DEFS := {
 		"display_name": "Bones",
 		"sell_value_cents": 285,
 		"wallet_capacity": 5,
+	},
+	RES_VISCERA: {
+		"display_name": "Viscera",
+		"sell_value_cents": 80,
+		"wallet_capacity": 10,
+	},
+	RES_HIDE: {
+		"display_name": "Hide",
+		"sell_value_cents": 120,
+		"wallet_capacity": 8,
+	},
+	RES_MANE: {
+		"display_name": "Mane",
+		"sell_value_cents": 140,
+		"wallet_capacity": 8,
 	},
 	RES_SHINY_OBJECTS: {
 		"display_name": "Shiny Objects",
@@ -805,9 +889,12 @@ const RESOURCE_DEFS := {
 # out of GameState again.
 const RESOURCE_KEYS_FOR_CHART: Array[String] = [
 	RES_CHEESE_CRUMBS,
+	RES_BONES,
+	RES_VISCERA,
+	RES_HIDE,
+	RES_MANE,
 	RES_SHINY_OBJECTS,
 	RES_NUTS,
-	RES_BONES,
 	RES_CAT_NIP,
 	RES_STINK_GLANDS,
 ]
@@ -914,6 +1001,9 @@ var _tracked_upgrade_id: String = ""
 var _resource_owned: Dictionary = {
 	RES_CHEESE_CRUMBS: 0,
 	RES_BONES: 0,
+	RES_VISCERA: 0,
+	RES_HIDE: 0,
+	RES_MANE: 0,
 	RES_SHINY_OBJECTS: 0,
 	RES_NUTS: 0,
 	RES_CAT_NIP: 0,
@@ -922,6 +1012,9 @@ var _resource_owned: Dictionary = {
 var _resource_unlocked: Dictionary = {
 	RES_CHEESE_CRUMBS: false,
 	RES_BONES: false,
+	RES_VISCERA: false,
+	RES_HIDE: false,
+	RES_MANE: false,
 	RES_SHINY_OBJECTS: false,
 	RES_NUTS: false,
 	RES_CAT_NIP: false,
@@ -930,6 +1023,9 @@ var _resource_unlocked: Dictionary = {
 var _resource_auto_mode: Dictionary = {
 	RES_CHEESE_CRUMBS: AutoMode.NONE,
 	RES_BONES: AutoMode.NONE,
+	RES_VISCERA: AutoMode.NONE,
+	RES_HIDE: AutoMode.NONE,
+	RES_MANE: AutoMode.NONE,
 	RES_SHINY_OBJECTS: AutoMode.NONE,
 	RES_NUTS: AutoMode.NONE,
 	RES_CAT_NIP: AutoMode.NONE,
@@ -1491,6 +1587,9 @@ func get_resource_average_drop_rate(resource_key: String) -> float:
 	# Returns the authored average drop amount for one resource-producing event
 	# so tooltip recommendation scoring can factor in how many units a typical
 	# payout yields.
+	if [RES_BONES, RES_VISCERA, RES_HIDE, RES_MANE].has(resource_key):
+		return _get_prey_resource_average_drop_rate(resource_key)
+
 	var min_drop: int = 0
 	var max_drop: int = 0
 	var collect_multiplier: int = 1
@@ -1522,6 +1621,21 @@ func get_resource_average_drop_rate(resource_key: String) -> float:
 			collect_multiplier = get_resource_variant_collect_amount(resource_variant_id)
 
 	return ((float(min_drop) + float(max_drop)) / 2.0) * float(collect_multiplier)
+
+func _get_prey_resource_average_drop_rate(resource_key: String) -> float:
+	var total_weight: int = 0
+	var weighted_total: float = 0.0
+	for prey_type_id in PREY_TYPE_IDS:
+		var min_drop: int = get_prey_resource_drop_min(prey_type_id, resource_key)
+		var max_drop: int = get_prey_resource_drop_max(prey_type_id, resource_key)
+		if max_drop <= 0:
+			continue
+		var weight: int = get_prey_spawn_weight(prey_type_id)
+		total_weight += weight
+		weighted_total += float(weight) * float(min_drop + max_drop) * 0.5
+	if total_weight <= 0:
+		return 1.0
+	return maxf(1.0, weighted_total / float(total_weight))
 
 func _get_resource_drop_rate_adjusted_sell_value(resource_key: String) -> float:
 	# Sell-side tooltip scoring compares the current effective sell value scaled

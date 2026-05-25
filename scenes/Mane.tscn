@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/mane.gd" id="1_mane"]
+
+[node name="Mane" type="ColorRect"]
+custom_minimum_size = Vector2(20, 22)
+offset_right = 20.0
+offset_bottom = 22.0
+color = Color(0.14, 0.08, 0.045, 1)
+script = ExtResource("1_mane")
+
+[node name="DespawnTimer" type="Timer" parent="."]
+one_shot = true

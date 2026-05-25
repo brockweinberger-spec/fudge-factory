@@ -1,6 +1,8 @@
 extends ColorRect
 class_name Creature
 
+signal prey_fed(prey_type_id: String, feed_origin_global: Vector2, growth_steps_completed: int)
+
 const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 
 @export var layout_canvas_path: NodePath
@@ -64,6 +66,7 @@ func try_feed_prey(prey: Control) -> bool:
 
 	var prey_type_id := String(prey.get("prey_type_id"))
 	GameState.add_creature_satiety_from_prey(prey_type_id)
+	prey_fed.emit(prey_type_id, get_global_rect().get_center(), _growth_steps)
 	_refresh_tooltip()
 	return true
 

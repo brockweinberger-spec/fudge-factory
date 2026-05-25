@@ -25,6 +25,9 @@ const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 @export var bone_scene: PackedScene
 @export var super_bone_scene: PackedScene
 @export var mega_bone_scene: PackedScene
+@export var viscera_scene: PackedScene
+@export var hide_scene: PackedScene
+@export var mane_scene: PackedScene
 @export var cat_nip_scene: PackedScene
 @export var super_cat_nip_scene: PackedScene
 @export var mega_cat_nip_scene: PackedScene
@@ -74,6 +77,7 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var feeding_guides = %FeedingGuides
 @onready var active_container = get_node_or_null("%ActiveContainer")
 @onready var creature: Control = get_node_or_null("%Creature") as Control
+@onready var prey_director: Node = get_node_or_null("PreyDirector")
 
 @onready var phone_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder")
 @onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
@@ -418,6 +422,10 @@ func _ready() -> void:
 	GameState.satiety_tier_state_changed.connect(_on_satiety_tier_state_changed)
 	GameState.minion_rat_cap_changed.connect(_on_minion_rat_cap_changed)
 	GameState.minion_rat_population_config_changed.connect(_on_minion_rat_population_config_changed)
+	if creature != null and creature.has_signal("prey_fed"):
+		var prey_fed_callable := Callable(self, "_on_creature_prey_fed")
+		if not creature.is_connected("prey_fed", prey_fed_callable):
+			creature.connect("prey_fed", prey_fed_callable)
 
 	_refresh_all_registered_resource_rows()
 	_refresh_currency_and_satiety_ui()
@@ -1853,13 +1861,16 @@ func _get_resource_row_data(resource_key: String) -> Dictionary:
 	return _resource_rows.get(resource_key, {})
 
 func _setup_resource_drop_director() -> void:
-	# Builds the resource-drop catalog used by loose pickups now and creature
-	# output later. Main still owns placement because it owns the world layers.
+	# Builds the resource-drop catalog used by loose pickups and creature output.
+	# Main still owns placement because it owns the world layers.
 	_resource_drop_director = ResourceDropDirectorData.new()
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_CHEESE_CRUMBS, GameState.RESOURCE_VARIANT_BASE, cheese_crumb_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_BASE, bone_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_SUPER, super_bone_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_MEGA, mega_bone_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_VISCERA, GameState.RESOURCE_VARIANT_BASE, viscera_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_HIDE, GameState.RESOURCE_VARIANT_BASE, hide_scene)
+	_resource_drop_director.register_resource_variant_scene(GameState.RES_MANE, GameState.RESOURCE_VARIANT_BASE, mane_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_BASE, shiny_object_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_SUPER, super_shiny_object_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_MEGA, mega_shiny_object_scene)
@@ -10004,6 +10015,102 @@ func _tween_move_passive_feeding_group_to(
 		# have actually landed and can be claimed.
 		_request_minion_rat_overwatch_refresh()
 	)
+
+func _on_creature_prey_fed(prey_type_id: String, feed_origin_global: Vector2, growth_steps_completed: int) -> void:
+	for resource_key in GameState.get_prey_resource_drop_keys(prey_type_id):
+		var min_drop: int = GameState.get_prey_resource_drop_min(prey_type_id, resource_key)
+		var max_drop: int = GameState.get_prey_resource_drop_max(prey_type_id, resource_key)
+		if max_drop <= 0:
+			continue
+		var count: int = _rng.randi_range(min_drop, max_drop)
+		_spawn_creature_resource_collectibles(
+			resource_key,
+			count,
+			feed_origin_global,
+			growth_steps_completed
+		)
+
+func _spawn_creature_resource_collectibles(
+	resource_key: String,
+	count: int,
+	feed_origin_global: Vector2,
+	growth_steps_completed: int
+) -> void:
+	# Creature-fed prey eject loose resources from the creature center into the
+	# resource area, reusing the shared collectible pickup and passive placement.
+	if count <= 0:
+		return
+	if _resource_drop_director == null:
+		push_error("Main: resource drop director is not initialized.")
+		return
+	if _get_collectible_scene_for_resource_variant(resource_key, GameState.RESOURCE_VARIANT_BASE) == null:
+		push_error("Main: no collectible scene is registered for creature resource '%s'." % resource_key)
+		return
+
+	var landing_rect := _get_creature_resource_landing_rect(growth_steps_completed)
+	for _i in range(count):
+		var collectible_ctrl: Control = _resource_drop_director.instantiate_collectible(resource_key, GameState.RESOURCE_VARIANT_BASE)
+		if collectible_ctrl == null:
+			continue
+
+		spawn_layer.add_child(collectible_ctrl)
+		_active_collectibles += 1
+		collectible_ctrl.tree_exited.connect(_on_collectible_tree_exited)
+
+		var collectible_size := _get_collectible_control_size(collectible_ctrl)
+		collectible_ctrl.global_position = feed_origin_global - collectible_size * 0.5
+		var target_pos := _pick_creature_resource_landing_top_left(landing_rect, collectible_size)
+		_tween_move_passive_feeding_object_to(
+			collectible_ctrl,
+			target_pos,
+			GameState.get_fudge_drift_seconds(),
+			true,
+			"creature_resource_drop"
+		)
+
+	_request_minion_rat_overwatch_refresh()
+
+func _get_creature_resource_landing_rect(growth_steps_completed: int) -> Rect2:
+	var resource_rect := _get_resource_area_rect()
+	if growth_steps_completed <= 5:
+		return Rect2(
+			resource_rect.position + Vector2(resource_rect.size.x * 0.5, 0.0),
+			Vector2(resource_rect.size.x * 0.5, resource_rect.size.y)
+		)
+	if growth_steps_completed <= 7:
+		return Rect2(
+			resource_rect.position + Vector2(resource_rect.size.x / 3.0, 0.0),
+			Vector2(resource_rect.size.x * (2.0 / 3.0), resource_rect.size.y)
+		)
+	return resource_rect
+
+func _get_resource_area_rect() -> Rect2:
+	if prey_director != null and is_instance_valid(prey_director) and prey_director.has_method("get_resource_area_rect"):
+		var resource_rect: Variant = prey_director.call("get_resource_area_rect")
+		if resource_rect is Rect2:
+			return resource_rect
+	var canvas_rect: Rect2 = spawn_layer.get_global_rect()
+	return Rect2(
+		canvas_rect.position + Vector2(canvas_rect.size.x * 0.30, canvas_rect.size.y * 0.52),
+		Vector2(canvas_rect.size.x * 0.40, canvas_rect.size.y * 0.16)
+	)
+
+func _pick_creature_resource_landing_top_left(landing_rect: Rect2, collectible_size: Vector2) -> Vector2:
+	var min_center := landing_rect.position + collectible_size * 0.5
+	var max_center := landing_rect.position + landing_rect.size - collectible_size * 0.5
+	var center := Vector2(
+		_rng.randf_range(min_center.x, maxf(min_center.x, max_center.x)),
+		_rng.randf_range(min_center.y, maxf(min_center.y, max_center.y))
+	)
+	return center - collectible_size * 0.5
+
+func _get_collectible_control_size(collectible_ctrl: Control) -> Vector2:
+	var collectible_size := Vector2(18.0, 18.0)
+	if collectible_ctrl.size != Vector2.ZERO:
+		collectible_size = collectible_ctrl.size
+	elif collectible_ctrl.custom_minimum_size != Vector2.ZERO:
+		collectible_size = collectible_ctrl.custom_minimum_size
+	return collectible_size
 
 func _spawn_resource_collectible_group_above_actor(
 	resource_key: String,

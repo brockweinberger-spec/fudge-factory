@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/viscera.gd" id="1_viscera"]
+
+[node name="Viscera" type="ColorRect"]
+custom_minimum_size = Vector2(20, 20)
+offset_right = 20.0
+offset_bottom = 20.0
+color = Color(0.66, 0.04, 0.09, 1)
+script = ExtResource("1_viscera")
+
+[node name="DespawnTimer" type="Timer" parent="."]
+one_shot = true

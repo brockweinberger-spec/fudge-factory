@@ -22,6 +22,9 @@
 [ext_resource type="PackedScene" path="res://scenes/SuperBone.tscn" id="8_yw3h1"]
 [ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
 [ext_resource type="PackedScene" path="res://scenes/MegaBone.tscn" id="8_z2tv8"]
+[ext_resource type="PackedScene" path="res://scenes/Viscera.tscn" id="11_viscera"]
+[ext_resource type="PackedScene" path="res://scenes/Hide.tscn" id="12_hide"]
+[ext_resource type="PackedScene" path="res://scenes/Mane.tscn" id="13_mane"]
 [ext_resource type="PackedScene" uid="uid://hqhgaxwgbdk0" path="res://scenes/CatNip.tscn" id="9_ebg2g"]
 [ext_resource type="PackedScene" path="res://scenes/SuperCatNip.tscn" id="9_npkcl"]
 [ext_resource type="PackedScene" path="res://scenes/MegaCatNip.tscn" id="9_x8ckw"]
@@ -60,6 +63,9 @@ mega_nut_scene = ExtResource("7_fbgd4")
 bone_scene = ExtResource("8_yxlcp")
 super_bone_scene = ExtResource("8_yw3h1")
 mega_bone_scene = ExtResource("8_z2tv8")
+viscera_scene = ExtResource("11_viscera")
+hide_scene = ExtResource("12_hide")
+mane_scene = ExtResource("13_mane")
 cat_nip_scene = ExtResource("9_ebg2g")
 super_cat_nip_scene = ExtResource("9_npkcl")
 mega_cat_nip_scene = ExtResource("9_x8ckw")

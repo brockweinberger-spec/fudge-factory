@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scenes/hide.gd" id="1_hide"]
+
+[node name="Hide" type="ColorRect"]
+custom_minimum_size = Vector2(22, 16)
+offset_right = 22.0
+offset_bottom = 16.0
+color = Color(0.58, 0.38, 0.24, 1)
+script = ExtResource("1_hide")
+
+[node name="DespawnTimer" type="Timer" parent="."]
+one_shot = true
