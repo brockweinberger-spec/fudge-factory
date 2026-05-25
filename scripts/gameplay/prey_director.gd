@@ -11,7 +11,7 @@ const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.35
 const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.35
 const PREY_WANDER_PAUSE_MAX_SECONDS: float = 0.85
 const PREY_WANDER_MAX_DISTANCE_STAGING_WIDTH_FRACTION: float = 0.33
-const PREY_MOVEMENT_RAMP_SECONDS: float = 0.5
+const PREY_MOVEMENT_RAMP_SECONDS: float = 0.35
 const PREY_MOVEMENT_RAMP_START_FRACTION: float = 0.25
 
 var _crop_field: CropField = null
@@ -200,7 +200,8 @@ func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void
 	if distance <= 0.01:
 		prey.global_position = target_pos
 		return
-	var step: float = float(prey.get("move_speed_px_per_second")) * _get_prey_movement_ramp_fraction(prey) * delta
+	var top_speed: float = maxf(0.0, float(prey.get("move_speed_px_per_second")))
+	var step: float = top_speed * _get_prey_movement_ramp_fraction(prey, distance, top_speed) * delta
 	_advance_prey_movement_ramp(prey, delta)
 	if step >= distance:
 		prey.global_position = target_pos
@@ -372,9 +373,23 @@ func _advance_prey_movement_ramp(prey: Control, delta: float) -> void:
 	var elapsed: float = float(_prey_movement_ramp_elapsed_seconds.get(prey, PREY_MOVEMENT_RAMP_SECONDS))
 	_prey_movement_ramp_elapsed_seconds[prey] = minf(PREY_MOVEMENT_RAMP_SECONDS, elapsed + maxf(0.0, delta))
 
-func _get_prey_movement_ramp_fraction(prey: Control) -> float:
+func _get_prey_movement_ramp_fraction(prey: Control, remaining_distance: float, top_speed: float) -> float:
 	var elapsed: float = float(_prey_movement_ramp_elapsed_seconds.get(prey, PREY_MOVEMENT_RAMP_SECONDS))
 	var t: float = clampf(elapsed / PREY_MOVEMENT_RAMP_SECONDS, 0.0, 1.0)
+	var smoothed: float = t * t * (3.0 - 2.0 * t)
+	var acceleration_fraction: float = lerpf(PREY_MOVEMENT_RAMP_START_FRACTION, 1.0, smoothed)
+	var arrival_fraction: float = _get_prey_arrival_slowdown_fraction(remaining_distance, top_speed)
+	return minf(acceleration_fraction, arrival_fraction)
+
+func _get_prey_arrival_slowdown_fraction(remaining_distance: float, top_speed: float) -> float:
+	if top_speed <= 0.0:
+		return 1.0
+	var slowdown_distance: float = top_speed * PREY_MOVEMENT_RAMP_SECONDS * (
+		(PREY_MOVEMENT_RAMP_START_FRACTION + 1.0) * 0.5
+	)
+	if slowdown_distance <= 0.0:
+		return 1.0
+	var t: float = clampf(remaining_distance / slowdown_distance, 0.0, 1.0)
 	var smoothed: float = t * t * (3.0 - 2.0 * t)
 	return lerpf(PREY_MOVEMENT_RAMP_START_FRACTION, 1.0, smoothed)
 
