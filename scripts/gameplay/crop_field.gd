@@ -89,7 +89,7 @@ func _layout_plots() -> void:
 		if plot == null or not is_instance_valid(plot):
 			continue
 		var col: int = i % column_count
-		var row: int = i / column_count
+		var row: int = int(floor(float(i) / float(column_count)))
 		var cell_origin := Vector2(float(col) * cell_size.x, float(row) * cell_size.y)
 		plot.position = cell_origin + (cell_size - plot_size) * 0.5
 		plot.size = plot_size
@@ -111,23 +111,23 @@ func _on_seed_button_pressed() -> void:
 	_refresh_seed_button_label()
 
 func _spawn_seed(seed_type_id: String) -> void:
-	var seed := seed_scene.instantiate() as Control
-	if seed == null:
+	var seed_ctrl := seed_scene.instantiate() as Control
+	if seed_ctrl == null:
 		push_warning("CropField: seed scene did not instantiate as Control.")
 		return
-	if seed.has_method("set_seed_type_id"):
-		seed.call("set_seed_type_id", seed_type_id)
-	elif seed.get("seed_type_id") != null:
-		seed.set("seed_type_id", seed_type_id)
+	if seed_ctrl.has_method("set_seed_type_id"):
+		seed_ctrl.call("set_seed_type_id", seed_type_id)
+	elif seed_ctrl.get("seed_type_id") != null:
+		seed_ctrl.set("seed_type_id", seed_type_id)
 
-	_seed_layer.add_child(seed)
-	seed.global_position = _get_seed_button_spawn_position(seed)
-	_register_loose_seed(seed)
-	if seed.has_signal("drag_released"):
-		seed.connect("drag_released", Callable(self, "_on_seed_drag_released"))
-	if seed.has_signal("drag_started"):
-		seed.connect("drag_started", Callable(self, "_on_seed_drag_started"))
-	_settle_loose_seed(seed, _get_seed_spawn_position(seed))
+	_seed_layer.add_child(seed_ctrl)
+	seed_ctrl.global_position = _get_seed_button_spawn_position(seed_ctrl)
+	_register_loose_seed(seed_ctrl)
+	if seed_ctrl.has_signal("drag_released"):
+		seed_ctrl.connect("drag_released", Callable(self, "_on_seed_drag_released"))
+	if seed_ctrl.has_signal("drag_started"):
+		seed_ctrl.connect("drag_started", Callable(self, "_on_seed_drag_started"))
+	_settle_loose_seed(seed_ctrl, _get_seed_spawn_position(seed_ctrl))
 
 func _get_next_seed_type_id() -> String:
 	if GameState.SEED_TYPE_IDS.is_empty():
@@ -139,87 +139,87 @@ func _refresh_seed_button_label() -> void:
 		return
 	_seed_button.text = "SEED: %s" % _get_next_seed_type_id().to_upper()
 
-func _get_seed_spawn_position(seed: Control) -> Vector2:
-	var seed_size := _get_control_size(seed)
+func _get_seed_spawn_position(seed_ctrl: Control) -> Vector2:
+	var seed_size := _get_control_size(seed_ctrl)
 	if _seed_button != null and is_instance_valid(_seed_button):
 		return _seed_button.get_global_rect().get_center() - seed_size * 0.5 + Vector2(0.0, 42.0)
 	return global_position
 
-func _get_seed_button_spawn_position(seed: Control) -> Vector2:
-	var seed_size := _get_control_size(seed)
+func _get_seed_button_spawn_position(seed_ctrl: Control) -> Vector2:
+	var seed_size := _get_control_size(seed_ctrl)
 	if _seed_button != null and is_instance_valid(_seed_button):
 		return _seed_button.get_global_rect().get_center() - seed_size * 0.5
 	return global_position
 
-func _on_seed_drag_released(seed: Control) -> void:
-	if try_accept_seed(seed):
+func _on_seed_drag_released(seed_ctrl: Control) -> void:
+	if try_accept_seed(seed_ctrl):
 		return
-	_settle_loose_seed(seed, seed.global_position)
+	_settle_loose_seed(seed_ctrl, seed_ctrl.global_position)
 
-func _on_seed_drag_started(seed: Control) -> void:
-	if seed == null:
+func _on_seed_drag_started(seed_ctrl: Control) -> void:
+	if seed_ctrl == null:
 		return
-	_seed_landing_reservations.erase(seed)
-	_kill_seed_settle_tween(seed)
+	_seed_landing_reservations.erase(seed_ctrl)
+	_kill_seed_settle_tween(seed_ctrl)
 
-func try_accept_seed(seed: Control) -> bool:
-	if seed == null or not is_instance_valid(seed):
+func try_accept_seed(seed_ctrl: Control) -> bool:
+	if seed_ctrl == null or not is_instance_valid(seed_ctrl):
 		return false
-	var plot := _find_empty_plot_under_seed(seed)
+	var plot := _find_empty_plot_under_seed(seed_ctrl)
 	if plot == null:
 		return false
-	_unregister_loose_seed(seed)
-	_grow_seed_on_plot(seed, plot)
+	_unregister_loose_seed(seed_ctrl)
+	_grow_seed_on_plot(seed_ctrl, plot)
 	return true
 
-func _register_loose_seed(seed: Control) -> void:
-	if seed == null or not is_instance_valid(seed):
+func _register_loose_seed(seed_ctrl: Control) -> void:
+	if seed_ctrl == null or not is_instance_valid(seed_ctrl):
 		return
-	if not _loose_seeds.has(seed):
-		_loose_seeds.append(seed)
-		seed.tree_exited.connect(func():
-			_loose_seeds.erase(seed)
-			_seed_landing_reservations.erase(seed)
-			_seed_settle_tweens.erase(seed)
+	if not _loose_seeds.has(seed_ctrl):
+		_loose_seeds.append(seed_ctrl)
+		seed_ctrl.tree_exited.connect(func():
+			_loose_seeds.erase(seed_ctrl)
+			_seed_landing_reservations.erase(seed_ctrl)
+			_seed_settle_tweens.erase(seed_ctrl)
 		)
 
-func _unregister_loose_seed(seed: Control) -> void:
-	_loose_seeds.erase(seed)
-	_seed_landing_reservations.erase(seed)
-	_kill_seed_settle_tween(seed)
+func _unregister_loose_seed(seed_ctrl: Control) -> void:
+	_loose_seeds.erase(seed_ctrl)
+	_seed_landing_reservations.erase(seed_ctrl)
+	_kill_seed_settle_tween(seed_ctrl)
 
-func _settle_loose_seed(seed: Control, preferred_position: Vector2) -> void:
-	if seed == null or not is_instance_valid(seed):
+func _settle_loose_seed(seed_ctrl: Control, preferred_position: Vector2) -> void:
+	if seed_ctrl == null or not is_instance_valid(seed_ctrl):
 		return
-	_register_loose_seed(seed)
-	_kill_seed_settle_tween(seed)
-	var target_position := _find_non_overlapping_seed_position(seed, preferred_position)
-	_seed_landing_reservations[seed] = Rect2(target_position, _get_control_size(seed))
+	_register_loose_seed(seed_ctrl)
+	_kill_seed_settle_tween(seed_ctrl)
+	var target_position := _find_non_overlapping_seed_position(seed_ctrl, preferred_position)
+	_seed_landing_reservations[seed_ctrl] = Rect2(target_position, _get_control_size(seed_ctrl))
 	var tween := create_tween()
-	_seed_settle_tweens[seed] = tween
+	_seed_settle_tweens[seed_ctrl] = tween
 	tween.set_trans(Tween.TRANS_SINE)
 	tween.set_ease(Tween.EASE_OUT)
-	tween.tween_property(seed, "global_position", target_position, 0.18)
+	tween.tween_property(seed_ctrl, "global_position", target_position, 0.18)
 	tween.finished.connect(func():
-		if seed != null and is_instance_valid(seed):
-			seed.global_position = target_position
-		_seed_landing_reservations.erase(seed)
-		if _seed_settle_tweens.get(seed, null) == tween:
-			_seed_settle_tweens.erase(seed)
+		if seed_ctrl != null and is_instance_valid(seed_ctrl):
+			seed_ctrl.global_position = target_position
+		_seed_landing_reservations.erase(seed_ctrl)
+		if _seed_settle_tweens.get(seed_ctrl, null) == tween:
+			_seed_settle_tweens.erase(seed_ctrl)
 	)
 
-func _kill_seed_settle_tween(seed: Control) -> void:
-	if seed == null:
+func _kill_seed_settle_tween(seed_ctrl: Control) -> void:
+	if seed_ctrl == null:
 		return
-	var tween: Variant = _seed_settle_tweens.get(seed, null)
+	var tween: Variant = _seed_settle_tweens.get(seed_ctrl, null)
 	if tween is Tween and is_instance_valid(tween):
 		tween.kill()
-	_seed_settle_tweens.erase(seed)
+	_seed_settle_tweens.erase(seed_ctrl)
 
-func _find_non_overlapping_seed_position(seed: Control, preferred_position: Vector2) -> Vector2:
+func _find_non_overlapping_seed_position(seed_ctrl: Control, preferred_position: Vector2) -> Vector2:
 	# Mirrors the old passive-object landing behavior for loose seeds: try the
 	# desired spot first, then fan outward until the static object footprint clears.
-	if _is_seed_position_clear(seed, preferred_position):
+	if _is_seed_position_clear(seed_ctrl, preferred_position):
 		return preferred_position
 	var offsets: Array[Vector2] = [
 		Vector2(24.0, 0.0),
@@ -234,17 +234,17 @@ func _find_non_overlapping_seed_position(seed: Control, preferred_position: Vect
 	for radius_step in range(1, 6):
 		for offset in offsets:
 			var candidate := preferred_position + offset * float(radius_step)
-			if _is_seed_position_clear(seed, candidate):
+			if _is_seed_position_clear(seed_ctrl, candidate):
 				return candidate
 	return preferred_position
 
-func _is_seed_position_clear(seed: Control, position_to_test: Vector2) -> bool:
-	var seed_size := _get_control_size(seed)
+func _is_seed_position_clear(seed_ctrl: Control, position_to_test: Vector2) -> bool:
+	var seed_size := _get_control_size(seed_ctrl)
 	var candidate_rect := Rect2(position_to_test, seed_size).grow(4.0)
 	for other_seed in _loose_seeds:
 		if other_seed == null or not is_instance_valid(other_seed):
 			continue
-		if other_seed == seed:
+		if other_seed == seed_ctrl:
 			continue
 		if other_seed.has_method("is_dragging") and bool(other_seed.call("is_dragging")):
 			continue
@@ -345,8 +345,8 @@ func consume_crop_reservation(prey_ctrl: Control) -> int:
 		return amount
 	return 0
 
-func _find_empty_plot_under_seed(seed: Control) -> Control:
-	var seed_center := seed.get_global_rect().get_center()
+func _find_empty_plot_under_seed(seed_ctrl: Control) -> Control:
+	var seed_center := seed_ctrl.get_global_rect().get_center()
 	for plot in _plots:
 		if plot == null or not is_instance_valid(plot):
 			continue
@@ -357,8 +357,8 @@ func _find_empty_plot_under_seed(seed: Control) -> Control:
 			return plot
 	return null
 
-func _grow_seed_on_plot(seed: Control, plot: Control) -> void:
-	var seed_type_id := _get_seed_type_id(seed)
+func _grow_seed_on_plot(seed_ctrl: Control, plot: Control) -> void:
+	var seed_type_id := _get_seed_type_id(seed_ctrl)
 	var crop_type_id := GameState.get_crop_type_for_seed(seed_type_id)
 	_plot_state[plot] = {
 		"state": "growing",
@@ -368,21 +368,21 @@ func _grow_seed_on_plot(seed: Control, plot: Control) -> void:
 		"reserved_capacity": 0,
 		"reservations": {},
 	}
-	if seed.has_method("set_drag_enabled"):
-		seed.call("set_drag_enabled", false)
+	if seed_ctrl.has_method("set_drag_enabled"):
+		seed_ctrl.call("set_drag_enabled", false)
 
-	var seed_size := _get_control_size(seed)
+	var seed_size := _get_control_size(seed_ctrl)
 	var target_pos := plot.get_global_rect().get_center() - seed_size * 0.5
 	var tween := create_tween()
-	tween.tween_property(seed, "global_position", target_pos, 0.18)
+	tween.tween_property(seed_ctrl, "global_position", target_pos, 0.18)
 	await tween.finished
 
 	var delay_seconds: float = GameState.get_generic_seed_growth_seconds()
 	if delay_seconds > 0.0:
 		await get_tree().create_timer(delay_seconds).timeout
 
-	if seed != null and is_instance_valid(seed):
-		seed.queue_free()
+	if seed_ctrl != null and is_instance_valid(seed_ctrl):
+		seed_ctrl.queue_free()
 	_spawn_crop_on_plot(plot, crop_type_id)
 
 func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
@@ -439,11 +439,11 @@ func _center_crop_on_plot(plot: Control) -> void:
 	var crop_size := _get_control_size(crop)
 	crop.global_position = plot.get_global_rect().get_center() - crop_size * 0.5
 
-func _get_seed_type_id(seed: Control) -> String:
-	if seed != null and seed.has_method("get_seed_type_id"):
-		return GameState.normalize_seed_type_id(String(seed.call("get_seed_type_id")))
-	if seed != null and seed.get("seed_type_id") != null:
-		return GameState.normalize_seed_type_id(String(seed.get("seed_type_id")))
+func _get_seed_type_id(seed_ctrl: Control) -> String:
+	if seed_ctrl != null and seed_ctrl.has_method("get_seed_type_id"):
+		return GameState.normalize_seed_type_id(String(seed_ctrl.call("get_seed_type_id")))
+	if seed_ctrl != null and seed_ctrl.get("seed_type_id") != null:
+		return GameState.normalize_seed_type_id(String(seed_ctrl.get("seed_type_id")))
 	return GameState.SEED_TYPE_WHEAT
 
 func _get_control_size(ctrl: Control) -> Vector2:
