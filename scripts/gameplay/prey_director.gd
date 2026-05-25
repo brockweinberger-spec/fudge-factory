@@ -78,7 +78,7 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 	_animal_layer.add_child(prey)
 	if prey.has_method("apply_type"):
 		prey.call("apply_type", prey_type_id)
-	prey.global_position = _random_point_in_staging_area(prey.size)
+	prey.global_position = _build_prey_spawn_position(prey)
 	if prey.has_method("mark_wandering"):
 		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
 	if prey.has_signal("drag_released"):
@@ -261,6 +261,15 @@ func _is_prey_fully_offscreen_right(prey: Control) -> bool:
 		return false
 	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
 	return prey.global_position.x >= canvas_rect.position.x + canvas_rect.size.x + float(GameState.UI_MARGIN_PX)
+
+func _build_prey_spawn_position(prey: Control) -> Vector2:
+	var staging_rect := _get_staging_area_rect()
+	var min_y: float = staging_rect.position.y
+	var max_y: float = maxf(min_y, staging_rect.position.y + staging_rect.size.y - prey.size.y)
+	var spawn_x: float = staging_rect.position.x - prey.size.x - float(GameState.UI_MARGIN_PX)
+	if _layout_canvas != null and is_instance_valid(_layout_canvas):
+		spawn_x = _layout_canvas.get_global_rect().position.x - prey.size.x - float(GameState.UI_MARGIN_PX)
+	return Vector2(spawn_x, _rng.randf_range(min_y, max_y))
 
 func _random_point_in_staging_area(actor_size: Vector2) -> Vector2:
 	var rect := _get_staging_area_rect()

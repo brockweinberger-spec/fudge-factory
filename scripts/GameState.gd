@@ -190,11 +190,13 @@ var prey_animal_fa_cap: int = 6
 var horse_eat_time_seconds: float = 2.0
 var horse_eat_capacity: int = 3
 var horse_move_speed_px_per_second: float = 250.0
+var horse_fattened_speed_reduction_percent: float = 25.0
 var horse_spawn_weight: int = 50
 var horse_creature_satiety_points: int = 1
 var cow_eat_time_seconds: float = 2.0
 var cow_eat_capacity: int = 3
 var cow_move_speed_px_per_second: float = 250.0
+var cow_fattened_speed_reduction_percent: float = 25.0
 var cow_spawn_weight: int = 50
 var cow_creature_satiety_points: int = 1
 var _satiety_seed_output_bonus: int = 0
@@ -296,6 +298,13 @@ func get_prey_move_speed_px_per_second(prey_type_id: String) -> float:
 			return maxf(0.0, cow_move_speed_px_per_second)
 		_:
 			return maxf(0.0, horse_move_speed_px_per_second)
+
+func get_prey_fattened_speed_reduction_percent(prey_type_id: String) -> float:
+	match normalize_prey_type_id(prey_type_id):
+		PREY_TYPE_COW:
+			return clampf(cow_fattened_speed_reduction_percent, 0.0, 100.0)
+		_:
+			return clampf(horse_fattened_speed_reduction_percent, 0.0, 100.0)
 
 func get_prey_creature_satiety_points(prey_type_id: String) -> int:
 	match normalize_prey_type_id(prey_type_id):

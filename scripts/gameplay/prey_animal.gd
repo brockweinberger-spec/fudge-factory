@@ -8,6 +8,7 @@ const STATE_WANDERING: String = "wandering"
 const STATE_MOVING_TO_CROP: String = "moving_to_crop"
 const STATE_EATING: String = "eating"
 const STATE_EXITING: String = "exiting"
+const FATTENED_SIZE_MULTIPLIER: float = 1.1
 
 @export var prey_type_id: String = GameState.PREY_TYPE_HORSE
 
@@ -23,6 +24,7 @@ var eat_elapsed_seconds: float = 0.0
 var reservation_amount: int = 0
 var _dragging: bool = false
 var _drag_offset: Vector2 = Vector2.ZERO
+var _base_size: Vector2 = Vector2.ZERO
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -30,6 +32,7 @@ func _ready() -> void:
 		custom_minimum_size = Vector2(44.0, 30.0)
 	if size == Vector2.ZERO:
 		size = custom_minimum_size
+	_base_size = size
 	apply_type(prey_type_id)
 	_update_status_label()
 	_sync_drag_enabled()
@@ -38,10 +41,10 @@ func apply_type(new_prey_type_id: String) -> void:
 	prey_type_id = GameState.normalize_prey_type_id(new_prey_type_id)
 	eat_capacity = GameState.get_prey_eat_capacity(prey_type_id)
 	eat_time_seconds = GameState.get_prey_eat_time_seconds(prey_type_id)
-	move_speed_px_per_second = GameState.get_prey_move_speed_px_per_second(prey_type_id)
 	color = GameState.get_prey_color(prey_type_id)
 	name = "%s_%d" % [prey_type_id.capitalize(), get_instance_id()]
 	_update_status_label()
+	_sync_fattened_state()
 	_sync_drag_enabled()
 
 func get_remaining_eat_capacity() -> int:
@@ -82,6 +85,7 @@ func mark_exiting(exit_target: Vector2) -> void:
 func apply_feed(amount: int) -> void:
 	eaten_count = mini(eat_capacity, eaten_count + maxi(0, amount))
 	_update_status_label()
+	_sync_fattened_state()
 	_sync_drag_enabled()
 
 func is_dragging() -> bool:
@@ -101,6 +105,18 @@ func _sync_drag_enabled() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_feed_full() else Control.CURSOR_ARROW
 	if not is_feed_full():
 		_dragging = false
+
+func _sync_fattened_state() -> void:
+	# Fattened prey are visibly larger and slower, making them easier to read as
+	# creature-feed candidates while they head for the exit.
+	var old_center := global_position + size * 0.5
+	var target_size := _base_size * (FATTENED_SIZE_MULTIPLIER if is_feed_full() else 1.0)
+	custom_minimum_size = target_size
+	size = target_size
+	global_position = old_center - size * 0.5
+
+	var speed_reduction: float = GameState.get_prey_fattened_speed_reduction_percent(prey_type_id) if is_feed_full() else 0.0
+	move_speed_px_per_second = GameState.get_prey_move_speed_px_per_second(prey_type_id) * (1.0 - speed_reduction / 100.0)
 
 func _gui_input(event: InputEvent) -> void:
 	if not is_feed_full():
