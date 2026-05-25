@@ -251,6 +251,9 @@ theme_override_constants/separation = 18
 [node name="Title" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart/ResourcesMargin/ResourcesVBox" unique_id=1544432787]
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 0
 text = "RESOURCES"
 horizontal_alignment = 1
 
