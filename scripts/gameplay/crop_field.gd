@@ -19,6 +19,7 @@ var _background: ColorRect = null
 var _plots: Array[Control] = []
 var _plot_state: Dictionary = {}
 var _next_seed_type_index: int = 0
+var _rng := RandomNumberGenerator.new()
 var _loose_seeds: Array[Control] = []
 var _seed_landing_reservations: Dictionary = {}
 var _seed_settle_tweens: Dictionary = {}
@@ -26,6 +27,7 @@ var _crop_tooltip_popup: Control = null
 var _crop_tooltip_plot: Control = null
 
 func _ready() -> void:
+	_rng.randomize()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_seed_button = get_node_or_null(seed_button_path) as Button
 	_seed_layer = get_node_or_null(seed_layer_path) as Control
@@ -230,30 +232,47 @@ func _kill_seed_settle_tween(seed_ctrl: Control) -> void:
 	_seed_settle_tweens.erase(seed_ctrl)
 
 func _find_non_overlapping_seed_position(seed_ctrl: Control, preferred_position: Vector2) -> Vector2:
-	# Mirrors the old passive-object landing behavior for loose seeds: try the
-	# desired spot first, then fan outward until the static object footprint clears.
+	# Uses the same passive-object landing search used by resource drops: try the
+	# desired spot first, then check random placements at expanding radii and use
+	# the valid candidate nearest to the original target.
 	if _is_seed_position_clear(seed_ctrl, preferred_position):
 		return preferred_position
-	var offsets: Array[Vector2] = [
-		Vector2(24.0, 0.0),
-		Vector2(-24.0, 0.0),
-		Vector2(0.0, 24.0),
-		Vector2(0.0, -24.0),
-		Vector2(24.0, 24.0),
-		Vector2(-24.0, 24.0),
-		Vector2(24.0, -24.0),
-		Vector2(-24.0, -24.0),
-	]
-	for radius_step in range(1, 6):
-		for offset in offsets:
-			var candidate := preferred_position + offset * float(radius_step)
+
+	var radii := [40.0, 80.0, 200.0, 400.0]
+	var attempts_per_radius := 12
+	for radius in radii:
+		var best_valid_candidate: Variant = null
+		var best_valid_distance: float = INF
+		for _i in range(attempts_per_radius):
+			var angle: float = _rng.randf_range(0.0, TAU)
+			var distance: float = _rng.randf_range(0.0, radius)
+			var raw_candidate := preferred_position + Vector2(cos(angle), sin(angle)) * distance
+			var candidate := _nearest_valid_seed_position(seed_ctrl, raw_candidate)
 			if _is_seed_position_clear(seed_ctrl, candidate):
-				return candidate
+				var candidate_distance: float = candidate.distance_to(preferred_position)
+				if candidate_distance < best_valid_distance:
+					best_valid_distance = candidate_distance
+					best_valid_candidate = candidate
+		if best_valid_candidate != null:
+			return best_valid_candidate
 	return preferred_position
+
+func _nearest_valid_seed_position(seed_ctrl: Control, desired_position: Vector2) -> Vector2:
+	var seed_size := _get_control_size(seed_ctrl)
+	var bounds := Rect2(Vector2.ZERO, get_viewport_rect().size)
+	if _seed_layer != null and is_instance_valid(_seed_layer):
+		bounds = _seed_layer.get_global_rect()
+	var max_x: float = bounds.position.x + maxf(0.0, bounds.size.x - seed_size.x)
+	var max_y: float = bounds.position.y + maxf(0.0, bounds.size.y - seed_size.y)
+	return Vector2(
+		clampf(desired_position.x, bounds.position.x, max_x),
+		clampf(desired_position.y, bounds.position.y, max_y)
+	)
 
 func _is_seed_position_clear(seed_ctrl: Control, position_to_test: Vector2) -> bool:
 	var seed_size := _get_control_size(seed_ctrl)
-	var candidate_rect := Rect2(position_to_test, seed_size).grow(4.0)
+	var buffer_px := 15.0
+	var candidate_rect := Rect2(position_to_test, seed_size)
 	for other_seed in _loose_seeds:
 		if other_seed == null or not is_instance_valid(other_seed):
 			continue
@@ -266,7 +285,7 @@ func _is_seed_position_clear(seed_ctrl: Control, position_to_test: Vector2) -> b
 			other_rect = _seed_landing_reservations[other_seed]
 		else:
 			other_rect = other_seed.get_global_rect()
-		if candidate_rect.intersects(other_rect.grow(4.0)):
+		if candidate_rect.intersects(other_rect.grow(buffer_px)):
 			return false
 	return true
 
