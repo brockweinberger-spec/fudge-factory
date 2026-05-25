@@ -14,7 +14,7 @@ const TOOLTIP_WIDTH: float = 220.0
 const GROWTH_PER_TIER: float = 1.25
 const CREATURE_AREA_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
 const CREATURE_BASE_AREA_FRACTION: float = 0.10
-const REWARD_BAR_BASE_SIZE: Vector2 = Vector2(288.0, 54.0)
+const REWARD_BAR_BASE_SIZE: Vector2 = Vector2(201.6, 37.8)
 const REWARD_BAR_BASE_FONT_SIZE: int = 24
 const REWARD_BAR_PADDING: float = 2.0
 const REWARD_BAR_JIGGLE_STOPPER: String = "creature_reward_pending"
@@ -178,7 +178,10 @@ func _sync_reward_bar_layout() -> void:
 	var reward_bar_padding := REWARD_BAR_PADDING * reward_bar_scale
 	_reward_bar.custom_minimum_size = reward_bar_size
 	_reward_bar.size = reward_bar_size
-	_reward_bar.position = position + (size - reward_bar_size) * 0.5
+	_reward_bar.position = Vector2(
+		position.x + (size.x - reward_bar_size.x) * 0.5,
+		position.y - reward_bar_size.y - float(GameState.UI_MARGIN_PX)
+	)
 	if _reward_bar_fill != null and is_instance_valid(_reward_bar_fill):
 		_reward_bar_fill.position = Vector2(reward_bar_padding, reward_bar_padding)
 		_reward_bar_fill.size = reward_bar_size - Vector2(reward_bar_padding * 2.0, reward_bar_padding * 2.0)
