@@ -12,6 +12,7 @@ const CROP_TOOLTIP_FONT_SIZE: int = 13
 const CROP_TOOLTIP_MARGIN_X: int = 8
 const CROP_TOOLTIP_MARGIN_Y: int = 6
 const CROP_TOOLTIP_CURSOR_OFFSET: Vector2 = Vector2(18.0, 18.0)
+const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 
 var _seed_button: Button = null
 var _seed_layer: Control = null
@@ -234,7 +235,8 @@ func _kill_seed_settle_tween(seed_ctrl: Control) -> void:
 func _find_non_overlapping_seed_position(seed_ctrl: Control, preferred_position: Vector2) -> Vector2:
 	# Uses the same passive-object landing search used by resource drops: try the
 	# desired spot first, then check random placements at expanding radii and use
-	# the valid candidate nearest to the original target.
+	# the valid candidate nearest to the original target. Passive avoidance uses
+	# a uniform 0px clearance buffer: objects may touch edges, but not overlap.
 	if _is_seed_position_clear(seed_ctrl, preferred_position):
 		return preferred_position
 
@@ -271,7 +273,6 @@ func _nearest_valid_seed_position(seed_ctrl: Control, desired_position: Vector2)
 
 func _is_seed_position_clear(seed_ctrl: Control, position_to_test: Vector2) -> bool:
 	var seed_size := _get_control_size(seed_ctrl)
-	var buffer_px := 15.0
 	var candidate_rect := Rect2(position_to_test, seed_size)
 	for other_seed in _loose_seeds:
 		if other_seed == null or not is_instance_valid(other_seed):
@@ -285,7 +286,7 @@ func _is_seed_position_clear(seed_ctrl: Control, position_to_test: Vector2) -> b
 			other_rect = _seed_landing_reservations[other_seed]
 		else:
 			other_rect = other_seed.get_global_rect()
-		if candidate_rect.intersects(other_rect.grow(buffer_px)):
+		if candidate_rect.intersects(other_rect.grow(PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX)):
 			return false
 	return true
 

@@ -10,6 +10,8 @@ const UIStandardHoverBounceData = preload("res://scripts/ui/ui_standard_hover_bo
 const UIStandardIncreasePulseData = preload("res://scripts/ui/ui_standard_increase_pulse.gd")
 const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 
+const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
+
 # Scene we will instance for each door (Door.tscn)
 @export var door_scene: PackedScene
 @export var fudge_scene: PackedScene
@@ -8771,13 +8773,13 @@ func _settle_fudge_into_feeding_area(fudge_ctrl: Control) -> void:
 		intended_target = feeding_guides.call("nearest_valid_pos_for_control", fudge_ctrl, fudge_ctrl.global_position)
 
 	# Try to land clean (non-overlapping) BEFORE we need bounce.
-	# If intended landing overlaps any landed occupant (with 15px buffer), search nearby for a clean spot.
+	# Passive avoidance has no extra clearance buffer: touching is allowed, overlap is not.
 	var blockers := _all_landed_blockers_except(fudge_ctrl)
 	var base_rect := fudge_ctrl.get_global_rect()
 	var candidate_size := base_rect.size
 
 	var final_target := intended_target
-	if not _candidate_ok_against_blockers(intended_target, candidate_size, blockers, 15.0):
+	if not _candidate_ok_against_blockers(intended_target, candidate_size, blockers):
 		var alt_v: Variant = _find_bounce_target_global_pos(fudge_ctrl, blockers, intended_target)
 		if alt_v != null:
 			final_target = alt_v
@@ -9667,7 +9669,7 @@ func _on_feeding_object_placed(ctrl: Control, _reason: String = "") -> void:
 	# Policy:
 	# - If ctrl is active, never bounce.
 	# - If ctrl is in motion, ignore (prevents re-entrant bounce while mid-tween).
-	# - If overlaps exist, attempt bounce search (40/80/200/400; 12 tries each; 15px buffer).
+	# - If overlaps exist, attempt bounce search (40/80/200/400; 12 tries each; 0px clearance buffer).
 	# - If no valid target found, allow the overlap.
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
@@ -9732,9 +9734,11 @@ func _candidate_ok_against_blockers(
 		candidate_global_pos: Vector2,
 		candidate_size: Vector2,
 		blockers: Array[Control],
-		buffer_px: float
+		buffer_px: float = PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX
 	) -> bool:
-	# Candidate rect must not intersect any blocker rect expanded by buffer_px.
+	# Uniform passive-object avoidance gate. Default clearance is 0px for all
+	# current and future passive avoidance tweening: objects may touch edges, but
+	# their rects may not overlap unless no valid landing can be found.
 	var candidate := Rect2(candidate_global_pos, candidate_size)
 	for b in blockers:
 		if b == null or not is_instance_valid(b):
@@ -9758,7 +9762,7 @@ func _find_bounce_target_global_pos(
 	# - radii: 40 / 80 / 200 / 400 px
 	# - 12 attempts per radius; choose the valid result nearest the original target
 	# - must be fully contained in feeding area (via FeedingGuides)
-	# - must be >= 15px edge-to-edge from ALL blockers (implemented by expanding blocker rects)
+	# - uses the uniform 0px passive clearance buffer (touching allowed, overlap rejected)
 	if ctrl == null or not is_instance_valid(ctrl):
 		return null
 
@@ -9771,7 +9775,6 @@ func _find_bounce_target_global_pos(
 
 	var radii := [40.0, 80.0, 200.0, 400.0]
 	var attempts_per_radius := 12
-	var buffer_px := 15.0
 
 	for r in radii:
 		var best_valid_candidate: Variant = null
@@ -9787,8 +9790,7 @@ func _find_bounce_target_global_pos(
 			if feeding_guides != null and is_instance_valid(feeding_guides) and feeding_guides.has_method("nearest_valid_pos_for_control"):
 				clamped = feeding_guides.call("nearest_valid_pos_for_control", ctrl, raw)
 
-			# Reject if too close to any blocker (15px+ edge buffer).
-			if _candidate_ok_against_blockers(clamped, candidate_size, blockers, buffer_px):
+			if _candidate_ok_against_blockers(clamped, candidate_size, blockers):
 				var candidate_distance: float = clamped.distance_to(origin)
 				if candidate_distance < best_valid_distance:
 					best_valid_distance = candidate_distance
@@ -9955,7 +9957,6 @@ func _find_bounce_target_global_pos_for_size(
 	var origin: Vector2 = origin_override
 	var radii := [40.0, 80.0, 200.0, 400.0]
 	var attempts_per_radius := 12
-	var buffer_px := 15.0
 
 	for r in radii:
 		var best_valid_candidate: Variant = null
@@ -9965,7 +9966,7 @@ func _find_bounce_target_global_pos_for_size(
 			var dist: float = _rng.randf_range(0.0, r)
 			var raw: Vector2 = origin + Vector2(cos(ang), sin(ang)) * dist
 			var clamped: Vector2 = _nearest_valid_top_left_for_size_global(candidate_size, raw)
-			if _candidate_ok_against_blockers(clamped, candidate_size, blockers, buffer_px):
+			if _candidate_ok_against_blockers(clamped, candidate_size, blockers):
 				var candidate_distance: float = clamped.distance_to(origin)
 				if candidate_distance < best_valid_distance:
 					best_valid_distance = candidate_distance
@@ -10160,7 +10161,7 @@ func _spawn_resource_collectible_group_above_actor(
 
 	var landing_origin: Vector2 = _nearest_valid_group_row_top_left_above_actor_x(row_size, start_origin)
 	var blockers: Array[Control] = _all_landed_blockers_except(null)
-	if not _candidate_ok_against_blockers(landing_origin, row_size, blockers, 15.0):
+	if not _candidate_ok_against_blockers(landing_origin, row_size, blockers):
 		var alt_v: Variant = _find_bounce_target_global_pos_for_size(row_size, blockers, landing_origin)
 		if alt_v != null:
 			landing_origin = alt_v
