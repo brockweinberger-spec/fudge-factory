@@ -402,13 +402,11 @@ func _get_staging_area_rect() -> Rect2:
 		return Rect2(Vector2(margin, margin), Vector2(360.0, 300.0))
 
 	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
-	var crop_left: float = canvas_rect.position.x + canvas_rect.size.x * 0.40
-	if _crop_field != null and is_instance_valid(_crop_field):
-		crop_left = _crop_field.get_global_rect().position.x
+	var crop_rect := _get_crop_field_rect(canvas_rect)
 
 	var left: float = canvas_rect.position.x + margin
-	var top: float = canvas_rect.position.y + canvas_rect.size.y * 0.50
-	var right: float = crop_left - margin
+	var top: float = _get_lower_prey_area_top(canvas_rect, margin)
+	var right: float = crop_rect.position.x - margin
 	var bottom: float = canvas_rect.position.y + canvas_rect.size.y - margin
 	return Rect2(
 		Vector2(left, top),
@@ -421,19 +419,59 @@ func _get_exit_area_rect() -> Rect2:
 		return Rect2(Vector2(560.0, 540.0), Vector2(360.0, 300.0))
 
 	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
-	var crop_right: float = canvas_rect.position.x + canvas_rect.size.x * 0.60
-	if _crop_field != null and is_instance_valid(_crop_field):
-		var crop_rect := _crop_field.get_global_rect()
-		crop_right = crop_rect.position.x + crop_rect.size.x
+	var crop_rect := _get_crop_field_rect(canvas_rect)
 
-	var left: float = crop_right + margin
-	var top: float = canvas_rect.position.y + canvas_rect.size.y * 0.50
+	var left: float = crop_rect.position.x + crop_rect.size.x + margin
+	var top: float = _get_lower_prey_area_top(canvas_rect, margin)
 	var right: float = canvas_rect.position.x + canvas_rect.size.x - margin
 	var bottom: float = canvas_rect.position.y + canvas_rect.size.y - margin
 	return Rect2(
 		Vector2(left, top),
 		Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top))
 	)
+
+func get_resource_area_rect() -> Rect2:
+	return _get_resource_area_rect()
+
+func _get_resource_area_rect() -> Rect2:
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	if _layout_canvas == null or not is_instance_valid(_layout_canvas):
+		return Rect2(Vector2(360.0, 360.0), Vector2(360.0, 120.0))
+
+	var canvas_rect: Rect2 = _layout_canvas.get_global_rect()
+	var crop_rect := _get_crop_field_rect(canvas_rect)
+	var creature_rect := _get_creature_area_rect(canvas_rect, margin)
+	var area_width: float = crop_rect.size.x * 2.0
+	var left: float = crop_rect.get_center().x - area_width * 0.5
+	var top: float = creature_rect.position.y + creature_rect.size.y + margin
+	var bottom: float = crop_rect.position.y - margin
+	return Rect2(
+		Vector2(left, top),
+		Vector2(maxf(1.0, area_width), maxf(1.0, bottom - top))
+	)
+
+func _get_lower_prey_area_top(canvas_rect: Rect2, margin: float) -> float:
+	var creature_rect := _get_creature_area_rect(canvas_rect, margin)
+	return creature_rect.position.y + creature_rect.size.y + margin
+
+func _get_creature_area_rect(canvas_rect: Rect2, margin: float) -> Rect2:
+	if _creature != null and is_instance_valid(_creature) and _creature.has_method("get_creature_area_rect"):
+		var creature_rect: Variant = _creature.call("get_creature_area_rect")
+		if creature_rect is Rect2:
+			return creature_rect
+	var area_size := Vector2(canvas_rect.size.x * ((2.0 / 3.0) - 0.05), canvas_rect.size.y * 0.50)
+	var area_position := canvas_rect.position + Vector2((canvas_rect.size.x - area_size.x) * 0.5, margin)
+	return Rect2(area_position, area_size)
+
+func _get_crop_field_rect(canvas_rect: Rect2) -> Rect2:
+	if _crop_field != null and is_instance_valid(_crop_field):
+		return _crop_field.get_global_rect()
+	var field_size := Vector2(canvas_rect.size.x * 0.20, canvas_rect.size.y * 0.30)
+	var field_position := Vector2(
+		canvas_rect.position.x + (canvas_rect.size.x - field_size.x) * 0.5,
+		canvas_rect.position.y + canvas_rect.size.y - float(GameState.UI_MARGIN_PX) - field_size.y
+	)
+	return Rect2(field_position, field_size)
 
 func _release_prey_reservation(prey: Control) -> void:
 	if _crop_field != null and is_instance_valid(_crop_field):

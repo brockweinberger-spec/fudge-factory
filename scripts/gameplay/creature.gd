@@ -171,6 +171,22 @@ func _sync_layout() -> void:
 	position = bottom_right - body_size
 	_sync_reward_bar_layout()
 
+func get_creature_area_rect() -> Rect2:
+	if _area_rect != null and is_instance_valid(_area_rect):
+		return _area_rect.get_global_rect()
+
+	var canvas := _layout_canvas
+	if canvas == null or not is_instance_valid(canvas):
+		canvas = get_parent() as Control
+	if canvas == null:
+		return Rect2()
+
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	var canvas_rect := canvas.get_global_rect()
+	var area_size := Vector2(canvas_rect.size.x * CREATURE_AREA_WIDTH_FRACTION, canvas_rect.size.y * 0.50)
+	var area_position := canvas_rect.position + Vector2((canvas_rect.size.x - area_size.x) * 0.5, margin)
+	return Rect2(area_position, area_size)
+
 func _sync_reward_bar_layout() -> void:
 	if _reward_bar == null or not is_instance_valid(_reward_bar):
 		return
