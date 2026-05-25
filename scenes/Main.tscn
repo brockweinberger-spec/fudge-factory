@@ -44,6 +44,9 @@ bg_color = Color(0.6, 0.6, 0.047058824, 0)
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qmy6f"]
 bg_color = Color(0.2901961, 0.2901961, 0.2901961, 1)
 
+[sub_resource type="SystemFont" id="SystemFont_resources_title"]
+font_weight = 700
+
 [node name="Main" type="Control" unique_id=1619782109]
 layout_mode = 3
 anchors_preset = 15
@@ -251,6 +254,10 @@ theme_override_constants/separation = 18
 [node name="Title" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder/ResourcesChart/ResourcesMargin/ResourcesVBox" unique_id=1544432787]
 layout_mode = 2
 theme_override_colors/font_color = Color(0, 0, 0, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 0)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 0
+theme_override_fonts/font = SubResource("SystemFont_resources_title")
 text = "RESOURCES"
 horizontal_alignment = 1
 
