@@ -10,6 +10,7 @@ class_name PreyDirector
 const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.35
 const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.35
 const PREY_WANDER_PAUSE_MAX_SECONDS: float = 0.85
+const PREY_WANDER_MAX_DISTANCE_STAGING_WIDTH_FRACTION: float = 0.33
 
 var _crop_field: CropField = null
 var _animal_layer: Control = null
@@ -85,7 +86,7 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 		prey.call("apply_type", prey_type_id)
 	prey.global_position = _build_prey_spawn_position(prey)
 	if prey.has_method("mark_wandering"):
-		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
+		prey.call("mark_wandering", _random_wander_point_near_prey(prey))
 	if prey.has_signal("drag_released"):
 		prey.connect("drag_released", Callable(self, "_on_prey_drag_released"))
 	_prey_animals.append(prey)
@@ -154,7 +155,7 @@ func _update_eating_prey(prey: Control, delta: float) -> void:
 	if _is_prey_feed_full(prey):
 		_begin_prey_exit(prey)
 	elif prey.has_method("mark_wandering"):
-		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
+		prey.call("mark_wandering", _random_wander_point_near_prey(prey))
 
 func _assign_waiting_prey_to_crops() -> void:
 	if _crop_field == null or not is_instance_valid(_crop_field):
@@ -226,7 +227,7 @@ func _on_prey_drag_released(prey: Control) -> void:
 	if _is_prey_feed_full(prey):
 		_begin_prey_exit(prey)
 	elif prey.has_method("mark_wandering"):
-		prey.call("mark_wandering", _random_point_in_staging_area(prey.size))
+		prey.call("mark_wandering", _random_wander_point_near_prey(prey))
 
 func _finish_prey_exit(prey: Control) -> void:
 	# Finish the same way the old trad animals did: remove runtime bookkeeping,
@@ -293,6 +294,34 @@ func _random_point_in_staging_area(actor_size: Vector2) -> Vector2:
 		_rng.randf_range(rect.position.y, max_y)
 	)
 
+func _random_wander_point_near_prey(prey: Control) -> Vector2:
+	if prey == null or not is_instance_valid(prey):
+		return _random_point_in_staging_area(Vector2.ZERO)
+
+	var rect := _get_staging_area_rect()
+	var max_x: float = maxf(rect.position.x, rect.position.x + rect.size.x - prey.size.x)
+	var max_y: float = maxf(rect.position.y, rect.position.y + rect.size.y - prey.size.y)
+	var max_distance: float = rect.size.x * PREY_WANDER_MAX_DISTANCE_STAGING_WIDTH_FRACTION
+	var origin := prey.global_position
+	for i in range(32):
+		var angle := _rng.randf_range(0.0, TAU)
+		var distance := sqrt(_rng.randf()) * max_distance
+		var candidate := origin + Vector2(cos(angle), sin(angle)) * distance
+		if (
+			candidate.x >= rect.position.x
+			and candidate.x <= max_x
+			and candidate.y >= rect.position.y
+			and candidate.y <= max_y
+		):
+			return candidate
+
+	# If the animal is entering from off-screen or standing near a tight edge,
+	# use the nearest in-bounds point as the shortest available wander target.
+	return Vector2(
+		clampf(origin.x, rect.position.x, max_x),
+		clampf(origin.y, rect.position.y, max_y)
+	)
+
 func _update_prey_wander_pause(prey: Control, delta: float) -> bool:
 	var remaining: float = float(_prey_wander_pause_remaining_seconds.get(prey, 0.0))
 	if remaining <= 0.0:
@@ -317,7 +346,7 @@ func _try_pause_prey_before_wander_retarget(prey: Control) -> bool:
 	return true
 
 func _choose_new_prey_wander_target(prey: Control) -> Vector2:
-	var target_position := _random_point_in_staging_area(prey.size)
+	var target_position := _random_wander_point_near_prey(prey)
 	_set_prey_target_position(prey, target_position)
 	return target_position
 
