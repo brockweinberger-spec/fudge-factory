@@ -11,6 +11,8 @@ const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.35
 const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.35
 const PREY_WANDER_PAUSE_MAX_SECONDS: float = 0.85
 const PREY_WANDER_MAX_DISTANCE_STAGING_WIDTH_FRACTION: float = 0.33
+const PREY_MOVEMENT_RAMP_SECONDS: float = 0.5
+const PREY_MOVEMENT_RAMP_START_FRACTION: float = 0.25
 
 var _crop_field: CropField = null
 var _animal_layer: Control = null
@@ -19,6 +21,7 @@ var _creature: Control = null
 var _prey_animals: Array[Control] = []
 var _prey_exit_targets: Dictionary = {}
 var _prey_wander_pause_remaining_seconds: Dictionary = {}
+var _prey_movement_ramp_elapsed_seconds: Dictionary = {}
 var _spawn_timer_active: bool = false
 var _spawn_elapsed_seconds: float = 0.0
 var _spawn_delay_seconds: float = 0.0
@@ -85,8 +88,7 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 	if prey.has_method("apply_type"):
 		prey.call("apply_type", prey_type_id)
 	prey.global_position = _build_prey_spawn_position(prey)
-	if prey.has_method("mark_wandering"):
-		prey.call("mark_wandering", _random_wander_point_near_prey(prey))
+	_mark_prey_wandering(prey, _random_wander_point_near_prey(prey))
 	if prey.has_signal("drag_released"):
 		prey.connect("drag_released", Callable(self, "_on_prey_drag_released"))
 	_prey_animals.append(prey)
@@ -94,6 +96,7 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 		_release_prey_reservation(prey)
 		_prey_exit_targets.erase(prey)
 		_clear_prey_wander_pause(prey)
+		_clear_prey_movement_ramp(prey)
 		_prey_animals.erase(prey)
 	)
 
@@ -154,8 +157,8 @@ func _update_eating_prey(prey: Control, delta: float) -> void:
 		prey.call("apply_feed", consumed)
 	if _is_prey_feed_full(prey):
 		_begin_prey_exit(prey)
-	elif prey.has_method("mark_wandering"):
-		prey.call("mark_wandering", _random_wander_point_near_prey(prey))
+	else:
+		_mark_prey_wandering(prey, _random_wander_point_near_prey(prey))
 
 func _assign_waiting_prey_to_crops() -> void:
 	if _crop_field == null or not is_instance_valid(_crop_field):
@@ -189,6 +192,7 @@ func _assign_waiting_prey_to_crops() -> void:
 		_clear_prey_wander_pause(prey)
 		if prey.has_method("mark_moving_to_crop"):
 			prey.call("mark_moving_to_crop", target_pos - prey.size * 0.5, amount)
+			_reset_prey_movement_ramp(prey)
 
 func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void:
 	var offset: Vector2 = target_pos - prey.global_position
@@ -196,7 +200,8 @@ func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void
 	if distance <= 0.01:
 		prey.global_position = target_pos
 		return
-	var step: float = float(prey.get("move_speed_px_per_second")) * delta
+	var step: float = float(prey.get("move_speed_px_per_second")) * _get_prey_movement_ramp_fraction(prey) * delta
+	_advance_prey_movement_ramp(prey, delta)
 	if step >= distance:
 		prey.global_position = target_pos
 	else:
@@ -211,6 +216,7 @@ func _begin_prey_exit(prey: Control) -> void:
 	_prey_exit_targets[prey] = exit_target
 	if prey.has_method("mark_exiting"):
 		prey.call("mark_exiting", exit_target)
+		_reset_prey_movement_ramp(prey)
 
 func _update_exiting_prey(prey: Control, delta: float) -> void:
 	var target_position: Vector2 = _get_prey_target_position(prey)
@@ -226,8 +232,8 @@ func _on_prey_drag_released(prey: Control) -> void:
 		return
 	if _is_prey_feed_full(prey):
 		_begin_prey_exit(prey)
-	elif prey.has_method("mark_wandering"):
-		prey.call("mark_wandering", _random_wander_point_near_prey(prey))
+	else:
+		_mark_prey_wandering(prey, _random_wander_point_near_prey(prey))
 
 func _finish_prey_exit(prey: Control) -> void:
 	# Finish the same way the old trad animals did: remove runtime bookkeeping,
@@ -350,8 +356,30 @@ func _choose_new_prey_wander_target(prey: Control) -> Vector2:
 	_set_prey_target_position(prey, target_position)
 	return target_position
 
+func _mark_prey_wandering(prey: Control, target_position: Vector2) -> void:
+	if prey != null and prey.has_method("mark_wandering"):
+		prey.call("mark_wandering", target_position)
+		_reset_prey_movement_ramp(prey)
+
 func _clear_prey_wander_pause(prey: Control) -> void:
 	_prey_wander_pause_remaining_seconds.erase(prey)
+
+func _reset_prey_movement_ramp(prey: Control) -> void:
+	if prey != null:
+		_prey_movement_ramp_elapsed_seconds[prey] = 0.0
+
+func _advance_prey_movement_ramp(prey: Control, delta: float) -> void:
+	var elapsed: float = float(_prey_movement_ramp_elapsed_seconds.get(prey, PREY_MOVEMENT_RAMP_SECONDS))
+	_prey_movement_ramp_elapsed_seconds[prey] = minf(PREY_MOVEMENT_RAMP_SECONDS, elapsed + maxf(0.0, delta))
+
+func _get_prey_movement_ramp_fraction(prey: Control) -> float:
+	var elapsed: float = float(_prey_movement_ramp_elapsed_seconds.get(prey, PREY_MOVEMENT_RAMP_SECONDS))
+	var t: float = clampf(elapsed / PREY_MOVEMENT_RAMP_SECONDS, 0.0, 1.0)
+	var smoothed: float = t * t * (3.0 - 2.0 * t)
+	return lerpf(PREY_MOVEMENT_RAMP_START_FRACTION, 1.0, smoothed)
+
+func _clear_prey_movement_ramp(prey: Control) -> void:
+	_prey_movement_ramp_elapsed_seconds.erase(prey)
 
 func _get_staging_area_rect() -> Rect2:
 	var margin: float = float(GameState.UI_MARGIN_PX)
@@ -429,3 +457,4 @@ func _get_prey_target_position(prey: Control) -> Vector2:
 func _set_prey_target_position(prey: Control, target_position: Vector2) -> void:
 	if prey != null:
 		prey.set("target_position", target_position)
+		_reset_prey_movement_ramp(prey)
