@@ -7,12 +7,17 @@ class_name PreyDirector
 @export var layout_canvas_path: NodePath
 @export var creature_path: NodePath
 
+const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.35
+const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.35
+const PREY_WANDER_PAUSE_MAX_SECONDS: float = 0.85
+
 var _crop_field: CropField = null
 var _animal_layer: Control = null
 var _layout_canvas: Control = null
 var _creature: Control = null
 var _prey_animals: Array[Control] = []
 var _prey_exit_targets: Dictionary = {}
+var _prey_wander_pause_remaining_seconds: Dictionary = {}
 var _spawn_timer_active: bool = false
 var _spawn_elapsed_seconds: float = 0.0
 var _spawn_delay_seconds: float = 0.0
@@ -87,6 +92,7 @@ func _spawn_prey_animal(prey_type_id: String) -> void:
 	prey.tree_exited.connect(func():
 		_release_prey_reservation(prey)
 		_prey_exit_targets.erase(prey)
+		_clear_prey_wander_pause(prey)
 		_prey_animals.erase(prey)
 	)
 
@@ -109,17 +115,22 @@ func _update_prey_animals(delta: float) -> void:
 				_update_exiting_prey(prey, delta)
 
 func _update_wandering_prey(prey: Control, delta: float) -> void:
+	if _update_prey_wander_pause(prey, delta):
+		return
+
 	var target_position: Vector2 = _get_prey_target_position(prey)
 	if _is_prey_feed_full(prey):
 		if prey.global_position.distance_to(target_position) <= 3.0:
-			target_position = _random_point_in_staging_area(prey.size)
-			_set_prey_target_position(prey, target_position)
+			if _try_pause_prey_before_wander_retarget(prey):
+				return
+			target_position = _choose_new_prey_wander_target(prey)
 		_move_prey_toward(prey, target_position, delta)
 		return
 
 	if prey.global_position.distance_to(target_position) <= 3.0:
-		target_position = _random_point_in_staging_area(prey.size)
-		_set_prey_target_position(prey, target_position)
+		if _try_pause_prey_before_wander_retarget(prey):
+			return
+		target_position = _choose_new_prey_wander_target(prey)
 	_move_prey_toward(prey, target_position, delta)
 
 func _update_crop_bound_prey(prey: Control, delta: float) -> void:
@@ -174,6 +185,7 @@ func _assign_waiting_prey_to_crops() -> void:
 			continue
 		var target_pos: Vector2 = reservation.get("target_position", prey.global_position)
 		var amount: int = int(reservation.get("amount", needed))
+		_clear_prey_wander_pause(prey)
 		if prey.has_method("mark_moving_to_crop"):
 			prey.call("mark_moving_to_crop", target_pos - prey.size * 0.5, amount)
 
@@ -193,6 +205,7 @@ func _begin_prey_exit(prey: Control) -> void:
 	# Mirrors the old trad-animal exit boundary: once an animal has completed
 	# its feeding requirement, the director owns exit travel and tree-exit cleanup.
 	_release_prey_reservation(prey)
+	_clear_prey_wander_pause(prey)
 	var exit_target := _build_prey_exit_target(prey)
 	_prey_exit_targets[prey] = exit_target
 	if prey.has_method("mark_exiting"):
@@ -279,6 +292,37 @@ func _random_point_in_staging_area(actor_size: Vector2) -> Vector2:
 		_rng.randf_range(rect.position.x, max_x),
 		_rng.randf_range(rect.position.y, max_y)
 	)
+
+func _update_prey_wander_pause(prey: Control, delta: float) -> bool:
+	var remaining: float = float(_prey_wander_pause_remaining_seconds.get(prey, 0.0))
+	if remaining <= 0.0:
+		return false
+	remaining = maxf(0.0, remaining - delta)
+	if remaining > 0.0:
+		_prey_wander_pause_remaining_seconds[prey] = remaining
+		return true
+	_clear_prey_wander_pause(prey)
+	_choose_new_prey_wander_target(prey)
+	return false
+
+func _try_pause_prey_before_wander_retarget(prey: Control) -> bool:
+	# Carries forward the old retarget pause: animals sometimes idle briefly
+	# after reaching a wander point before choosing their next route.
+	if _rng.randf() >= PREY_WANDER_PAUSE_CHANCE_ON_RETARGET:
+		return false
+	_prey_wander_pause_remaining_seconds[prey] = _rng.randf_range(
+		PREY_WANDER_PAUSE_MIN_SECONDS,
+		PREY_WANDER_PAUSE_MAX_SECONDS
+	)
+	return true
+
+func _choose_new_prey_wander_target(prey: Control) -> Vector2:
+	var target_position := _random_point_in_staging_area(prey.size)
+	_set_prey_target_position(prey, target_position)
+	return target_position
+
+func _clear_prey_wander_pause(prey: Control) -> void:
+	_prey_wander_pause_remaining_seconds.erase(prey)
 
 func _get_staging_area_rect() -> Rect2:
 	var margin: float = float(GameState.UI_MARGIN_PX)
