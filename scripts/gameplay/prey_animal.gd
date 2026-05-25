@@ -8,7 +8,7 @@ const STATE_WANDERING: String = "wandering"
 const STATE_MOVING_TO_CROP: String = "moving_to_crop"
 const STATE_EATING: String = "eating"
 const STATE_EXITING: String = "exiting"
-const FATTENED_SIZE_MULTIPLIER: float = 1.1
+const FATTENED_SIZE_MULTIPLIER: float = 1.2
 
 @export var prey_type_id: String = GameState.PREY_TYPE_HORSE
 
