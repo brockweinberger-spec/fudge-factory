@@ -9667,7 +9667,7 @@ func _on_feeding_object_placed(ctrl: Control, _reason: String = "") -> void:
 	# Policy:
 	# - If ctrl is active, never bounce.
 	# - If ctrl is in motion, ignore (prevents re-entrant bounce while mid-tween).
-	# - If overlaps exist, attempt bounce search (150/300/600/1200; 12 tries each; 15px buffer).
+	# - If overlaps exist, attempt bounce search (40/80/200/400; 12 tries each; 15px buffer).
 	# - If no valid target found, allow the overlap.
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
@@ -9754,9 +9754,9 @@ func _find_bounce_target_global_pos(
 	) -> Variant:
 	# Returns a Vector2 global_position if found, else null (meaning "allow overlap").
 	#
-	# Search spec (per your requirements):
-	# - radii: 150 / 300 / 600 / 1200 px
-	# - 12 attempts per radius
+	# Search spec:
+	# - radii: 40 / 80 / 200 / 400 px
+	# - 12 attempts per radius; choose the valid result nearest the original target
 	# - must be fully contained in feeding area (via FeedingGuides)
 	# - must be >= 15px edge-to-edge from ALL blockers (implemented by expanding blocker rects)
 	if ctrl == null or not is_instance_valid(ctrl):
@@ -9769,11 +9769,13 @@ func _find_bounce_target_global_pos(
 	if origin_override != null:
 		origin = origin_override
 
-	var radii := [80.0, 150.0, 300.0, 600.0]
+	var radii := [40.0, 80.0, 200.0, 400.0]
 	var attempts_per_radius := 12
 	var buffer_px := 15.0
 
 	for r in radii:
+		var best_valid_candidate: Variant = null
+		var best_valid_distance: float = INF
 		for _i in range(attempts_per_radius):
 			# Random point within a circle (uniform-ish enough for our needs).
 			var ang := _rng.randf_range(0.0, TAU)
@@ -9787,7 +9789,12 @@ func _find_bounce_target_global_pos(
 
 			# Reject if too close to any blocker (15px+ edge buffer).
 			if _candidate_ok_against_blockers(clamped, candidate_size, blockers, buffer_px):
-				return clamped
+				var candidate_distance: float = clamped.distance_to(origin)
+				if candidate_distance < best_valid_distance:
+					best_valid_distance = candidate_distance
+					best_valid_candidate = clamped
+		if best_valid_candidate != null:
+			return best_valid_candidate
 
 	return null
 
@@ -9946,18 +9953,25 @@ func _find_bounce_target_global_pos_for_size(
 	# Same general nearby-placement search as the existing passive-object bounce
 	# target finder, but for synthetic group bounds instead of a single control.
 	var origin: Vector2 = origin_override
-	var radii := [80.0, 150.0, 300.0, 600.0]
+	var radii := [40.0, 80.0, 200.0, 400.0]
 	var attempts_per_radius := 12
 	var buffer_px := 15.0
 
 	for r in radii:
+		var best_valid_candidate: Variant = null
+		var best_valid_distance: float = INF
 		for _i in range(attempts_per_radius):
 			var ang: float = _rng.randf_range(0.0, TAU)
 			var dist: float = _rng.randf_range(0.0, r)
 			var raw: Vector2 = origin + Vector2(cos(ang), sin(ang)) * dist
 			var clamped: Vector2 = _nearest_valid_top_left_for_size_global(candidate_size, raw)
 			if _candidate_ok_against_blockers(clamped, candidate_size, blockers, buffer_px):
-				return clamped
+				var candidate_distance: float = clamped.distance_to(origin)
+				if candidate_distance < best_valid_distance:
+					best_valid_distance = candidate_distance
+					best_valid_candidate = clamped
+		if best_valid_candidate != null:
+			return best_valid_candidate
 
 	return null
 
