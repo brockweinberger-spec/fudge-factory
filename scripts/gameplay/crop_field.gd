@@ -23,7 +23,7 @@ var _loose_seeds: Array[Control] = []
 var _seed_landing_reservations: Dictionary = {}
 var _seed_settle_tweens: Dictionary = {}
 var _crop_tooltip_popup: Control = null
-var _crop_tooltip_crop: Control = null
+var _crop_tooltip_plot: Control = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -64,8 +64,10 @@ func _build_plots() -> void:
 		var plot := ColorRect.new()
 		plot.name = "CropPlot%02d" % [i + 1]
 		plot.color = Color(0.34, 0.46, 0.24, 0.78)
-		plot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plot.mouse_filter = Control.MOUSE_FILTER_STOP
 		add_child(plot)
+		plot.mouse_entered.connect(_on_plot_mouse_entered.bind(plot))
+		plot.mouse_exited.connect(_on_plot_mouse_exited.bind(plot))
 		_plots.append(plot)
 		_set_plot_empty(plot)
 
@@ -414,11 +416,9 @@ func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
 		crop.set("crop_type_id", crop_type_id)
 	if crop.get("capacity") != null:
 		crop.set("capacity", GameState.get_generic_crop_capacity())
-	crop.mouse_filter = Control.MOUSE_FILTER_STOP
-	crop.mouse_entered.connect(_on_crop_mouse_entered.bind(crop))
-	crop.mouse_exited.connect(_on_crop_mouse_exited.bind(crop))
 
 	add_child(crop)
+	crop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var crop_capacity := GameState.get_generic_crop_capacity()
 	_plot_state[plot] = {
 		"state": "crop",
@@ -434,7 +434,7 @@ func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
 func _clear_crop_plot(plot: Control) -> void:
 	var state: Dictionary = _plot_state.get(plot, {})
 	var crop := state.get("crop", null) as Control
-	if _crop_tooltip_crop == crop:
+	if _crop_tooltip_plot == plot:
 		_hide_crop_tooltip()
 	if crop != null and is_instance_valid(crop):
 		crop.queue_free()
@@ -459,19 +459,22 @@ func _center_crop_on_plot(plot: Control) -> void:
 	var crop_size := _get_control_size(crop)
 	crop.global_position = plot.get_global_rect().get_center() - crop_size * 0.5
 
-func _on_crop_mouse_entered(crop: Control) -> void:
-	_show_crop_tooltip(crop)
+func _on_plot_mouse_entered(plot: Control) -> void:
+	_show_crop_tooltip_for_plot(plot)
 
-func _on_crop_mouse_exited(crop: Control) -> void:
-	if _crop_tooltip_crop == crop:
+func _on_plot_mouse_exited(plot: Control) -> void:
+	if _crop_tooltip_plot == plot:
 		_hide_crop_tooltip()
 
-func _show_crop_tooltip(crop: Control) -> void:
-	if crop == null or not is_instance_valid(crop):
+func _show_crop_tooltip_for_plot(plot: Control) -> void:
+	if plot == null or not is_instance_valid(plot):
+		return
+	var state: Dictionary = _plot_state.get(plot, {})
+	if String(state.get("state", "empty")) != "crop":
 		return
 	_hide_crop_tooltip()
-	_crop_tooltip_crop = crop
-	_crop_tooltip_popup = _build_crop_tooltip_popup(_get_crop_capacity_tooltip_text(crop))
+	_crop_tooltip_plot = plot
+	_crop_tooltip_popup = _build_crop_tooltip_popup(_get_crop_capacity_tooltip_text_for_plot(plot))
 	get_tree().root.add_child(_crop_tooltip_popup)
 	_crop_tooltip_popup.reset_size()
 	_update_crop_tooltip_position()
@@ -480,15 +483,15 @@ func _hide_crop_tooltip() -> void:
 	if _crop_tooltip_popup != null and is_instance_valid(_crop_tooltip_popup):
 		_crop_tooltip_popup.queue_free()
 	_crop_tooltip_popup = null
-	_crop_tooltip_crop = null
+	_crop_tooltip_plot = null
 
 func _refresh_crop_tooltip_if_visible() -> void:
 	if _crop_tooltip_popup == null or not is_instance_valid(_crop_tooltip_popup):
 		return
-	if _crop_tooltip_crop == null or not is_instance_valid(_crop_tooltip_crop):
+	if _crop_tooltip_plot == null or not is_instance_valid(_crop_tooltip_plot):
 		_hide_crop_tooltip()
 		return
-	_show_crop_tooltip(_crop_tooltip_crop)
+	_show_crop_tooltip_for_plot(_crop_tooltip_plot)
 
 func _build_crop_tooltip_popup(capacity_text: String) -> Control:
 	var panel := PanelContainer.new()
@@ -528,15 +531,14 @@ func _update_crop_tooltip_position() -> void:
 	desired.y = clampf(desired.y, 0.0, maxf(0.0, viewport_size.y - tooltip_size.y - 4.0))
 	_crop_tooltip_popup.position = desired
 
-func _get_crop_capacity_tooltip_text(crop: Control) -> String:
-	for plot in _plots:
+func _get_crop_capacity_tooltip_text_for_plot(plot: Control) -> String:
+	if plot != null:
 		var state: Dictionary = _plot_state.get(plot, {})
-		if state.get("crop", null) != crop:
-			continue
-		return "%d/%d crop capacity" % [
-			int(state.get("remaining_capacity", 0)),
-			int(state.get("max_capacity", 0)),
-		]
+		if String(state.get("state", "empty")) == "crop":
+			return "%d/%d crop capacity" % [
+				int(state.get("remaining_capacity", 0)),
+				int(state.get("max_capacity", 0)),
+			]
 	return "0/0 crop capacity"
 
 func _get_seed_type_id(seed_ctrl: Control) -> String:
