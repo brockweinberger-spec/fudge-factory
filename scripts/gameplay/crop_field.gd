@@ -490,7 +490,7 @@ func _refresh_crop_tooltip_if_visible() -> void:
 		return
 	_show_crop_tooltip(_crop_tooltip_crop)
 
-func _build_crop_tooltip_popup(tooltip_text: String) -> Control:
+func _build_crop_tooltip_popup(capacity_text: String) -> Control:
 	var panel := PanelContainer.new()
 	panel.top_level = true
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -509,7 +509,7 @@ func _build_crop_tooltip_popup(tooltip_text: String) -> Control:
 	panel.add_theme_stylebox_override("panel", style)
 
 	var label := Label.new()
-	label.text = tooltip_text
+	label.text = capacity_text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_color_override("font_color", Color.WHITE)
 	label.add_theme_font_size_override("font_size", CROP_TOOLTIP_FONT_SIZE)
