@@ -15,9 +15,10 @@ const GROWTH_PER_TIER: float = 1.25
 const CREATURE_AREA_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
 const CREATURE_BASE_AREA_FRACTION: float = 0.10
 const REWARD_BAR_SIZE_TO_CREATURE: Vector2 = Vector2(1.73, 0.72)
-const REWARD_BAR_FONT_TO_CREATURE_HEIGHT: float = 0.36
+const REWARD_BAR_FONT_TO_CREATURE_HEIGHT: float = 0.306
 const REWARD_BAR_PADDING_TO_HEIGHT: float = 0.053
 const REWARD_BAR_JIGGLE_STOPPER: String = "creature_reward_pending"
+const REWARD_BAR_MAX_GROWTH_STEPS: int = 3
 
 var _layout_canvas: Control = null
 var _area_rect: ColorRect = null
@@ -222,21 +223,28 @@ func _ensure_reward_bar_jiggle() -> Node:
 	return helper
 
 func _get_reward_bar_size() -> Vector2:
+	var basis_size := _get_reward_bar_basis_size()
 	return Vector2(
-		maxf(1.0, size.x * REWARD_BAR_SIZE_TO_CREATURE.x),
-		maxf(1.0, size.y * REWARD_BAR_SIZE_TO_CREATURE.y)
+		maxf(1.0, basis_size.x * REWARD_BAR_SIZE_TO_CREATURE.x),
+		maxf(1.0, basis_size.y * REWARD_BAR_SIZE_TO_CREATURE.y)
 	)
 
 func _get_reward_bar_padding() -> float:
 	return maxf(1.0, _get_reward_bar_size().y * REWARD_BAR_PADDING_TO_HEIGHT)
 
 func _get_reward_bar_font_size() -> int:
-	return maxi(1, roundi(size.y * REWARD_BAR_FONT_TO_CREATURE_HEIGHT))
+	return maxi(1, roundi(_get_reward_bar_basis_size().y * REWARD_BAR_FONT_TO_CREATURE_HEIGHT))
 
 func _get_reward_bar_tilt_profile() -> StringName:
 	if _get_reward_bar_size().x >= 334.0:
 		return GameState.HOVER_BOUNCE_TILT_PROFILE_BIG
 	return GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
+
+func _get_reward_bar_basis_size() -> Vector2:
+	if _growth_steps <= REWARD_BAR_MAX_GROWTH_STEPS:
+		return size
+	var over_cap_steps: int = _growth_steps - REWARD_BAR_MAX_GROWTH_STEPS
+	return size / pow(GROWTH_PER_TIER, float(over_cap_steps))
 
 func _start_reward_bar_jiggle() -> void:
 	var helper := _ensure_reward_bar_jiggle()
