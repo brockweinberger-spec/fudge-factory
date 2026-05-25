@@ -288,15 +288,19 @@ func _on_creature_mouse_entered() -> void:
 
 func _on_creature_mouse_exited() -> void:
 	_creature_hovered = false
-	_hide_tooltip()
+	if not _reward_bar_hovered:
+		_hide_tooltip()
 	_sync_reward_bar_state()
 
 func _on_reward_bar_mouse_entered() -> void:
 	_reward_bar_hovered = true
 	_stop_reward_bar_jiggle()
+	_show_tooltip()
 
 func _on_reward_bar_mouse_exited() -> void:
 	_reward_bar_hovered = false
+	if not _creature_hovered:
+		_hide_tooltip()
 	_sync_reward_bar_state()
 
 func _on_satiety_changed(_new_amount: int, _delta: int) -> void:

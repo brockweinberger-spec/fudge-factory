@@ -8,6 +8,11 @@ class_name CropField
 @export var plot_count: int = 16
 @export var columns: int = 4
 
+const CROP_TOOLTIP_FONT_SIZE: int = 13
+const CROP_TOOLTIP_MARGIN_X: int = 8
+const CROP_TOOLTIP_MARGIN_Y: int = 6
+const CROP_TOOLTIP_CURSOR_OFFSET: Vector2 = Vector2(18.0, 18.0)
+
 var _seed_button: Button = null
 var _seed_layer: Control = null
 var _background: ColorRect = null
@@ -17,6 +22,8 @@ var _next_seed_type_index: int = 0
 var _loose_seeds: Array[Control] = []
 var _seed_landing_reservations: Dictionary = {}
 var _seed_settle_tweens: Dictionary = {}
+var _crop_tooltip_popup: Control = null
+var _crop_tooltip_crop: Control = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -32,6 +39,10 @@ func _ready() -> void:
 		parent_control.resized.connect(_sync_layout)
 	if not get_viewport().size_changed.is_connected(_sync_layout):
 		get_viewport().size_changed.connect(_sync_layout)
+
+func _process(_delta: float) -> void:
+	if _crop_tooltip_popup != null and is_instance_valid(_crop_tooltip_popup):
+		_update_crop_tooltip_position()
 
 func _wire_seed_button() -> void:
 	if _seed_button == null:
@@ -339,6 +350,7 @@ func consume_crop_reservation(prey_ctrl: Control) -> int:
 		state["reserved_capacity"] = maxi(0, int(state.get("reserved_capacity", 0)) - amount)
 		state["remaining_capacity"] = remaining_capacity
 		_plot_state[plot] = state
+		_refresh_crop_tooltip_if_visible()
 
 		if remaining_capacity <= 0:
 			_clear_crop_plot(plot)
@@ -402,13 +414,18 @@ func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
 		crop.set("crop_type_id", crop_type_id)
 	if crop.get("capacity") != null:
 		crop.set("capacity", GameState.get_generic_crop_capacity())
+	crop.mouse_filter = Control.MOUSE_FILTER_STOP
+	crop.mouse_entered.connect(_on_crop_mouse_entered.bind(crop))
+	crop.mouse_exited.connect(_on_crop_mouse_exited.bind(crop))
 
 	add_child(crop)
+	var crop_capacity := GameState.get_generic_crop_capacity()
 	_plot_state[plot] = {
 		"state": "crop",
 		"crop": crop,
 		"crop_type_id": crop_type_id,
-		"remaining_capacity": GameState.get_generic_crop_capacity(),
+		"remaining_capacity": crop_capacity,
+		"max_capacity": crop_capacity,
 		"reserved_capacity": 0,
 		"reservations": {},
 	}
@@ -417,6 +434,8 @@ func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
 func _clear_crop_plot(plot: Control) -> void:
 	var state: Dictionary = _plot_state.get(plot, {})
 	var crop := state.get("crop", null) as Control
+	if _crop_tooltip_crop == crop:
+		_hide_crop_tooltip()
 	if crop != null and is_instance_valid(crop):
 		crop.queue_free()
 	_set_plot_empty(plot)
@@ -427,6 +446,7 @@ func _set_plot_empty(plot: Control) -> void:
 		"crop": null,
 		"crop_type_id": "",
 		"remaining_capacity": 0,
+		"max_capacity": 0,
 		"reserved_capacity": 0,
 		"reservations": {},
 	}
@@ -438,6 +458,86 @@ func _center_crop_on_plot(plot: Control) -> void:
 		return
 	var crop_size := _get_control_size(crop)
 	crop.global_position = plot.get_global_rect().get_center() - crop_size * 0.5
+
+func _on_crop_mouse_entered(crop: Control) -> void:
+	_show_crop_tooltip(crop)
+
+func _on_crop_mouse_exited(crop: Control) -> void:
+	if _crop_tooltip_crop == crop:
+		_hide_crop_tooltip()
+
+func _show_crop_tooltip(crop: Control) -> void:
+	if crop == null or not is_instance_valid(crop):
+		return
+	_hide_crop_tooltip()
+	_crop_tooltip_crop = crop
+	_crop_tooltip_popup = _build_crop_tooltip_popup(_get_crop_capacity_tooltip_text(crop))
+	get_tree().root.add_child(_crop_tooltip_popup)
+	_crop_tooltip_popup.reset_size()
+	_update_crop_tooltip_position()
+
+func _hide_crop_tooltip() -> void:
+	if _crop_tooltip_popup != null and is_instance_valid(_crop_tooltip_popup):
+		_crop_tooltip_popup.queue_free()
+	_crop_tooltip_popup = null
+	_crop_tooltip_crop = null
+
+func _refresh_crop_tooltip_if_visible() -> void:
+	if _crop_tooltip_popup == null or not is_instance_valid(_crop_tooltip_popup):
+		return
+	if _crop_tooltip_crop == null or not is_instance_valid(_crop_tooltip_crop):
+		_hide_crop_tooltip()
+		return
+	_show_crop_tooltip(_crop_tooltip_crop)
+
+func _build_crop_tooltip_popup(tooltip_text: String) -> Control:
+	var panel := PanelContainer.new()
+	panel.top_level = true
+	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.055, 0.05, 0.94)
+	style.border_color = Color(1.0, 1.0, 1.0, 0.72)
+	style.border_width_left = 1
+	style.border_width_top = 1
+	style.border_width_right = 1
+	style.border_width_bottom = 1
+	style.content_margin_left = CROP_TOOLTIP_MARGIN_X
+	style.content_margin_top = CROP_TOOLTIP_MARGIN_Y
+	style.content_margin_right = CROP_TOOLTIP_MARGIN_X
+	style.content_margin_bottom = CROP_TOOLTIP_MARGIN_Y
+	panel.add_theme_stylebox_override("panel", style)
+
+	var label := Label.new()
+	label.text = tooltip_text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color", Color.WHITE)
+	label.add_theme_font_size_override("font_size", CROP_TOOLTIP_FONT_SIZE)
+	panel.add_child(label)
+	return panel
+
+func _update_crop_tooltip_position() -> void:
+	if _crop_tooltip_popup == null or not is_instance_valid(_crop_tooltip_popup):
+		return
+	var viewport_size := get_viewport_rect().size
+	var desired := get_viewport().get_mouse_position() + CROP_TOOLTIP_CURSOR_OFFSET
+	var tooltip_size := _crop_tooltip_popup.size
+	if tooltip_size == Vector2.ZERO:
+		tooltip_size = _crop_tooltip_popup.get_combined_minimum_size()
+	desired.x = clampf(desired.x, 0.0, maxf(0.0, viewport_size.x - tooltip_size.x - 4.0))
+	desired.y = clampf(desired.y, 0.0, maxf(0.0, viewport_size.y - tooltip_size.y - 4.0))
+	_crop_tooltip_popup.position = desired
+
+func _get_crop_capacity_tooltip_text(crop: Control) -> String:
+	for plot in _plots:
+		var state: Dictionary = _plot_state.get(plot, {})
+		if state.get("crop", null) != crop:
+			continue
+		return "%d/%d crop capacity" % [
+			int(state.get("remaining_capacity", 0)),
+			int(state.get("max_capacity", 0)),
+		]
+	return "0/0 crop capacity"
 
 func _get_seed_type_id(seed_ctrl: Control) -> String:
 	if seed_ctrl != null and seed_ctrl.has_method("get_seed_type_id"):
