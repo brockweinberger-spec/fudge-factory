@@ -418,7 +418,9 @@ func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
 		crop.set("capacity", GameState.get_generic_crop_capacity())
 
 	add_child(crop)
-	crop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	crop.mouse_filter = Control.MOUSE_FILTER_STOP
+	crop.mouse_entered.connect(_on_crop_mouse_entered.bind(crop))
+	crop.mouse_exited.connect(_on_crop_mouse_exited.bind(crop))
 	var crop_capacity := GameState.get_generic_crop_capacity()
 	_plot_state[plot] = {
 		"state": "crop",
@@ -457,14 +459,35 @@ func _center_crop_on_plot(plot: Control) -> void:
 	if crop == null or not is_instance_valid(crop):
 		return
 	var crop_size := _get_control_size(crop)
-	crop.global_position = plot.get_global_rect().get_center() - crop_size * 0.5
+	var plot_rect := plot.get_global_rect()
+	crop.global_position = Vector2(
+		plot_rect.position.x + (plot_rect.size.x - crop_size.x) * 0.5,
+		plot_rect.position.y + plot_rect.size.y * 0.9 - crop_size.y
+	)
 
 func _on_plot_mouse_entered(plot: Control) -> void:
 	_show_crop_tooltip_for_plot(plot)
 
 func _on_plot_mouse_exited(plot: Control) -> void:
 	if _crop_tooltip_plot == plot:
-		_hide_crop_tooltip()
+		_hide_crop_tooltip_if_mouse_left.call_deferred(plot)
+
+func _on_crop_mouse_entered(crop: Control) -> void:
+	var plot := _get_plot_for_crop(crop)
+	if plot != null:
+		_show_crop_tooltip_for_plot(plot)
+
+func _on_crop_mouse_exited(crop: Control) -> void:
+	var plot := _get_plot_for_crop(crop)
+	if plot != null and _crop_tooltip_plot == plot:
+		_hide_crop_tooltip_if_mouse_left.call_deferred(plot)
+
+func _hide_crop_tooltip_if_mouse_left(plot: Control) -> void:
+	if _crop_tooltip_plot != plot:
+		return
+	if _is_mouse_over_crop_or_plot(plot):
+		return
+	_hide_crop_tooltip()
 
 func _show_crop_tooltip_for_plot(plot: Control) -> void:
 	if plot == null or not is_instance_valid(plot):
@@ -478,6 +501,25 @@ func _show_crop_tooltip_for_plot(plot: Control) -> void:
 	get_tree().root.add_child(_crop_tooltip_popup)
 	_crop_tooltip_popup.reset_size()
 	_update_crop_tooltip_position()
+
+func _is_mouse_over_crop_or_plot(plot: Control) -> bool:
+	if plot == null or not is_instance_valid(plot):
+		return false
+	var mouse_pos := get_viewport().get_mouse_position()
+	if plot.get_global_rect().has_point(mouse_pos):
+		return true
+	var state: Dictionary = _plot_state.get(plot, {})
+	var crop := state.get("crop", null) as Control
+	return crop != null and is_instance_valid(crop) and crop.get_global_rect().has_point(mouse_pos)
+
+func _get_plot_for_crop(crop: Control) -> Control:
+	if crop == null or not is_instance_valid(crop):
+		return null
+	for plot in _plots:
+		var state: Dictionary = _plot_state.get(plot, {})
+		if state.get("crop", null) == crop:
+			return plot
+	return null
 
 func _hide_crop_tooltip() -> void:
 	if _crop_tooltip_popup != null and is_instance_valid(_crop_tooltip_popup):
