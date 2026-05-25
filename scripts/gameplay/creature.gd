@@ -14,9 +14,9 @@ const TOOLTIP_WIDTH: float = 220.0
 const GROWTH_PER_TIER: float = 1.25
 const CREATURE_AREA_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
 const CREATURE_BASE_AREA_FRACTION: float = 0.10
-const REWARD_BAR_BASE_SIZE: Vector2 = Vector2(201.6, 37.8)
-const REWARD_BAR_BASE_FONT_SIZE: int = 24
-const REWARD_BAR_PADDING: float = 2.0
+const REWARD_BAR_SIZE_TO_CREATURE: Vector2 = Vector2(1.73, 0.72)
+const REWARD_BAR_FONT_TO_CREATURE_HEIGHT: float = 0.36
+const REWARD_BAR_PADDING_TO_HEIGHT: float = 0.053
 const REWARD_BAR_JIGGLE_STOPPER: String = "creature_reward_pending"
 
 var _layout_canvas: Control = null
@@ -107,8 +107,8 @@ func _build_reward_bar() -> void:
 
 	_reward_bar = Control.new()
 	_reward_bar.name = "CreatureRewardBar"
-	_reward_bar.custom_minimum_size = REWARD_BAR_BASE_SIZE
-	_reward_bar.size = REWARD_BAR_BASE_SIZE
+	_reward_bar.custom_minimum_size = _get_reward_bar_size()
+	_reward_bar.size = _get_reward_bar_size()
 	_reward_bar.mouse_filter = Control.MOUSE_FILTER_STOP
 	_reward_bar.visible = false
 	parent_control.add_child(_reward_bar)
@@ -140,7 +140,7 @@ func _build_reward_bar() -> void:
 	_reward_bar_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.0))
 	_reward_bar_label.add_theme_constant_override("shadow_offset_x", 0)
 	_reward_bar_label.add_theme_constant_override("shadow_offset_y", 0)
-	_reward_bar_label.add_theme_font_size_override("font_size", REWARD_BAR_BASE_FONT_SIZE)
+	_reward_bar_label.add_theme_font_size_override("font_size", _get_reward_bar_font_size())
 	_reward_bar_label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_reward_bar.add_child(_reward_bar_label)
 
@@ -173,9 +173,8 @@ func _sync_layout() -> void:
 func _sync_reward_bar_layout() -> void:
 	if _reward_bar == null or not is_instance_valid(_reward_bar):
 		return
-	var reward_bar_scale := _get_reward_bar_scale()
-	var reward_bar_size := REWARD_BAR_BASE_SIZE * reward_bar_scale
-	var reward_bar_padding := REWARD_BAR_PADDING * reward_bar_scale
+	var reward_bar_size := _get_reward_bar_size()
+	var reward_bar_padding := _get_reward_bar_padding()
 	_reward_bar.custom_minimum_size = reward_bar_size
 	_reward_bar.size = reward_bar_size
 	_reward_bar.position = Vector2(
@@ -186,7 +185,7 @@ func _sync_reward_bar_layout() -> void:
 		_reward_bar_fill.position = Vector2(reward_bar_padding, reward_bar_padding)
 		_reward_bar_fill.size = reward_bar_size - Vector2(reward_bar_padding * 2.0, reward_bar_padding * 2.0)
 	if _reward_bar_label != null and is_instance_valid(_reward_bar_label):
-		_reward_bar_label.add_theme_font_size_override("font_size", roundi(float(REWARD_BAR_BASE_FONT_SIZE) * reward_bar_scale))
+		_reward_bar_label.add_theme_font_size_override("font_size", _get_reward_bar_font_size())
 		_reward_bar_label.offset_left = 0.0
 		_reward_bar_label.offset_top = 0.0
 		_reward_bar_label.offset_right = 0.0
@@ -222,16 +221,20 @@ func _ensure_reward_bar_jiggle() -> Node:
 		helper.set_tilt_profile(_get_reward_bar_tilt_profile())
 	return helper
 
-func _get_reward_bar_scale() -> float:
-	var achieved_tier_number: int = GameState.satiety_tier_index + 2
-	if achieved_tier_number >= 7:
-		return 4.0
-	if achieved_tier_number >= 4:
-		return 2.0
-	return 1.0
+func _get_reward_bar_size() -> Vector2:
+	return Vector2(
+		maxf(1.0, size.x * REWARD_BAR_SIZE_TO_CREATURE.x),
+		maxf(1.0, size.y * REWARD_BAR_SIZE_TO_CREATURE.y)
+	)
+
+func _get_reward_bar_padding() -> float:
+	return maxf(1.0, _get_reward_bar_size().y * REWARD_BAR_PADDING_TO_HEIGHT)
+
+func _get_reward_bar_font_size() -> int:
+	return maxi(1, roundi(size.y * REWARD_BAR_FONT_TO_CREATURE_HEIGHT))
 
 func _get_reward_bar_tilt_profile() -> StringName:
-	if _get_reward_bar_scale() >= 2.0:
+	if _get_reward_bar_size().x >= 334.0:
 		return GameState.HOVER_BOUNCE_TILT_PROFILE_BIG
 	return GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
 
