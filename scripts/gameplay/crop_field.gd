@@ -462,7 +462,7 @@ func _center_crop_on_plot(plot: Control) -> void:
 	var plot_rect := plot.get_global_rect()
 	crop.global_position = Vector2(
 		plot_rect.position.x + (plot_rect.size.x - crop_size.x) * 0.5,
-		plot_rect.position.y + plot_rect.size.y * 0.9 - crop_size.y
+		plot_rect.position.y + plot_rect.size.y * 0.67 - crop_size.y
 	)
 
 func _on_plot_mouse_entered(plot: Control) -> void:
