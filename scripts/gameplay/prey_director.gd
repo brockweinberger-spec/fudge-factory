@@ -7,9 +7,9 @@ class_name PreyDirector
 @export var layout_canvas_path: NodePath
 @export var creature_path: NodePath
 
-const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.35
-const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.35
-const PREY_WANDER_PAUSE_MAX_SECONDS: float = 0.85
+const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.65
+const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.7
+const PREY_WANDER_PAUSE_MAX_SECONDS: float = 6
 const PREY_WANDER_MAX_DISTANCE_STAGING_WIDTH_FRACTION: float = 0.33
 const PREY_MOVEMENT_RAMP_SECONDS: float = 0.35
 const PREY_MOVEMENT_RAMP_START_FRACTION: float = 0.25
