@@ -6032,11 +6032,11 @@ func _pick_creature_resource_batch_center(landing_rect: Rect2, max_collectible_s
 func _pick_random_top_left_inside_resource_batch_radius(
 	landing_rect: Rect2,
 	collectible_size: Vector2,
-	batch_center: Vector2
+	batch_center: Vector2,
+	radius: float
 ) -> Vector2:
-	# Samples and clamps one initial target inside the authored batch radius.
+	# Samples and clamps one initial target inside the supplied batch radius.
 	# Overlap policy stays separate so callers can compare multiple proposals.
-	var radius: float = GameState.get_resource_drop_batch_radius_px()
 	var offset := Vector2.ZERO
 	if radius > 0.0:
 		var angle: float = _rng.randf_range(0.0, TAU)
@@ -6057,37 +6057,36 @@ func _pick_creature_resource_batch_landing_top_left(
 	batch_center: Vector2,
 	proposed_landing_rects: Array[Rect2]
 ) -> Vector2:
-	# Proposes an in-radius landing that avoids existing passive rects and
-	# earlier proposals from the same batch before the normal bounce path runs.
-	var fallback := _pick_random_top_left_inside_resource_batch_radius(
-		landing_rect,
-		collectible_size,
-		batch_center
-	)
-	if _candidate_ok_against_rects(fallback, collectible_size, proposed_landing_rects):
-		return fallback
+	# Tries the base radius first, then the expanded radius. If all proposals
+	# overlap, return the least-overlapping candidate for normal bounce cleanup.
+	var attempts_per_radius := 24
+	var radii := [
+		GameState.get_resource_drop_batch_radius_px(),
+		GameState.get_resource_drop_batch_expanded_radius_px(),
+	]
+	var best_candidate := batch_center - collectible_size * 0.5
+	var best_overlap_count := INF
+	var best_distance_to_center := INF
 
-	var attempts := 36
-	var best_candidate := fallback
-	var best_overlap_count := _count_rect_overlaps(fallback, collectible_size, proposed_landing_rects)
-	var best_distance_to_center := (fallback + collectible_size * 0.5).distance_to(batch_center)
-	for _i in range(attempts):
-		var candidate := _pick_random_top_left_inside_resource_batch_radius(
-			landing_rect,
-			collectible_size,
-			batch_center
-		)
-		var overlap_count := _count_rect_overlaps(candidate, collectible_size, proposed_landing_rects)
-		if overlap_count <= 0:
-			return candidate
-		var distance_to_center := (candidate + collectible_size * 0.5).distance_to(batch_center)
-		var is_better_candidate := overlap_count < best_overlap_count
-		if not is_better_candidate and overlap_count == best_overlap_count:
-			is_better_candidate = distance_to_center < best_distance_to_center
-		if is_better_candidate:
-			best_candidate = candidate
-			best_overlap_count = overlap_count
-			best_distance_to_center = distance_to_center
+	for radius in radii:
+		for _i in range(attempts_per_radius):
+			var candidate := _pick_random_top_left_inside_resource_batch_radius(
+				landing_rect,
+				collectible_size,
+				batch_center,
+				float(radius)
+			)
+			var overlap_count := _count_rect_overlaps(candidate, collectible_size, proposed_landing_rects)
+			if overlap_count <= 0:
+				return candidate
+			var distance_to_center := (candidate + collectible_size * 0.5).distance_to(batch_center)
+			var is_better_candidate := float(overlap_count) < best_overlap_count
+			if not is_better_candidate and float(overlap_count) == best_overlap_count:
+				is_better_candidate = distance_to_center < best_distance_to_center
+			if is_better_candidate:
+				best_candidate = candidate
+				best_overlap_count = float(overlap_count)
+				best_distance_to_center = distance_to_center
 
 	return best_candidate
 
