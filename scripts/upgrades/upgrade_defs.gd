@@ -35,14 +35,13 @@ const NODE_DEFS := [
 		},
 	},
 	{
-		"id": "crumb_path_1",
-		"title": "Crumb Path I",
+		"id": "cash_path_1",
+		"title": "Cash Path I",
 		"desc": "Temporary sample child node.",
 		"grid": "18-J",
 		"max_unlocks": 1,
 		"costs": {
 			"cash_cents": 25,
-			"cheese_crumbs": 2,
 		},
 		"prereqs": [
 			{ "from": "starter_root", "mode": "optional" },
@@ -81,10 +80,9 @@ const NODE_DEFS := [
 		"max_unlocks": 1,
 		"costs": {
 			"cash_cents": 75,
-			"cheese_crumbs": 3,
 		},
 		"prereqs": [
-			{ "from": "crumb_path_1", "mode": "optional" },
+			{ "from": "cash_path_1", "mode": "optional" },
 			{ "from": "bone_path_1", "mode": "optional" },
 		],
 		"effects": [],

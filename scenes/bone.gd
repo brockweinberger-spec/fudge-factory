@@ -1,6 +1,6 @@
 extends "res://scripts/resource_collectible.gd"
 
-# Bones use the shared collectible-resource logic, just like crumbs/shiny objects.
+# Bones use the shared collectible-resource logic.
 # This script stays thin on purpose:
 # - sets the resource key
 # - provides the shared despawn fallback

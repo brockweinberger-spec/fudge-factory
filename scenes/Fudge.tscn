@@ -1,9 +1,0 @@
-[gd_scene format=3 uid="uid://soii06llv2ug"]
-
-[ext_resource type="Script" uid="uid://cyhiuj4551ymi" path="res://scenes/fudge.gd" id="1_o8vkj"]
-
-[node name="Fudge" type="ColorRect" unique_id=398179421]
-offset_right = 96.0
-offset_bottom = 48.0
-color = Color(0.4509804, 0.2784314, 0.12156863, 1)
-script = ExtResource("1_o8vkj")

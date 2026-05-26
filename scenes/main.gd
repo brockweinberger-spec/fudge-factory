@@ -12,38 +12,23 @@ const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
 
 const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 
-# Scene we will instance for each door (Door.tscn)
-@export var door_scene: PackedScene
-@export var fudge_scene: PackedScene
-@export var super_fudge_scene: PackedScene
-@export var mega_fudge_scene: PackedScene
-@export var cheese_crumb_scene: PackedScene
-@export var shiny_object_scene: PackedScene
-@export var super_shiny_object_scene: PackedScene
-@export var mega_shiny_object_scene: PackedScene
-@export var nut_scene: PackedScene
-@export var super_nut_scene: PackedScene
-@export var mega_nut_scene: PackedScene
 @export var bone_scene: PackedScene
-@export var super_bone_scene: PackedScene
-@export var mega_bone_scene: PackedScene
 @export var viscera_scene: PackedScene
 @export var hide_scene: PackedScene
 @export var mane_scene: PackedScene
-@export var cat_nip_scene: PackedScene
-@export var super_cat_nip_scene: PackedScene
-@export var mega_cat_nip_scene: PackedScene
-@export var stink_gland_scene: PackedScene
-@export var super_stink_gland_scene: PackedScene
-@export var mega_stink_gland_scene: PackedScene
 @export var resource_row_scene: PackedScene
-@export var wild_rat_scene: PackedScene
 @export var minion_rat_scene: PackedScene
-@export var trash_panda_scene: PackedScene
-@export var squirrel_scene: PackedScene
-@export var mutt_scene: PackedScene
-@export var cat_scene: PackedScene
-@export var skunk_scene: PackedScene
+
+var door_scene: PackedScene = null
+var fudge_scene: PackedScene = null
+var super_fudge_scene: PackedScene = null
+var mega_fudge_scene: PackedScene = null
+var wild_rat_scene: PackedScene = null
+var trash_panda_scene: PackedScene = null
+var squirrel_scene: PackedScene = null
+var mutt_scene: PackedScene = null
+var cat_scene: PackedScene = null
+var skunk_scene: PackedScene = null
 
 # Emitted when the set of overlaps between *landed* Feeding Area occupants changes.
 # - pairs: indices into _feeding_occupants (Vector2i(a, b) where a < b)
@@ -76,7 +61,7 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var animal_layer: Control = %AnimalLayer
 @onready var carry_layer: Control = %CarryLayer
 @onready var drag_layer: Control = %DragLayer
-@onready var feeding_guides = %FeedingGuides
+var feeding_guides = null
 @onready var active_container = get_node_or_null("%ActiveContainer")
 @onready var creature: Control = get_node_or_null("%Creature") as Control
 @onready var prey_director: Node = get_node_or_null("PreyDirector")
@@ -1774,18 +1759,8 @@ func _make_resource_row_node_name(resource_key: String) -> String:
 	# Builds a readable scene-tree node name for a resource row instance.
 	# This is only for editor/runtime clarity; registry logic uses resource_key.
 	match resource_key:
-		GameState.RES_CHEESE_CRUMBS:
-			return "CheeseCrumbsRow"
 		GameState.RES_BONES:
 			return "BonesRow"
-		GameState.RES_SHINY_OBJECTS:
-			return "ShinyObjectsRow"
-		GameState.RES_NUTS:
-			return "NutsRow"
-		GameState.RES_CAT_NIP:
-			return "CatNipRow"
-		GameState.RES_STINK_GLANDS:
-			return "StinkGlandsRow"
 		_:
 			return "%sRow" % resource_key.capitalize()
 			
@@ -1866,25 +1841,10 @@ func _setup_resource_drop_director() -> void:
 	# Builds the resource-drop catalog used by loose pickups and creature output.
 	# Main still owns placement because it owns the world layers.
 	_resource_drop_director = ResourceDropDirectorData.new()
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_CHEESE_CRUMBS, GameState.RESOURCE_VARIANT_BASE, cheese_crumb_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_BASE, bone_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_SUPER, super_bone_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_BONES, GameState.RESOURCE_VARIANT_MEGA, mega_bone_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_VISCERA, GameState.RESOURCE_VARIANT_BASE, viscera_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_HIDE, GameState.RESOURCE_VARIANT_BASE, hide_scene)
 	_resource_drop_director.register_resource_variant_scene(GameState.RES_MANE, GameState.RESOURCE_VARIANT_BASE, mane_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_BASE, shiny_object_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_SUPER, super_shiny_object_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_SHINY_OBJECTS, GameState.RESOURCE_VARIANT_MEGA, mega_shiny_object_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_NUTS, GameState.RESOURCE_VARIANT_BASE, nut_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_NUTS, GameState.RESOURCE_VARIANT_SUPER, super_nut_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_NUTS, GameState.RESOURCE_VARIANT_MEGA, mega_nut_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_CAT_NIP, GameState.RESOURCE_VARIANT_BASE, cat_nip_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_CAT_NIP, GameState.RESOURCE_VARIANT_SUPER, super_cat_nip_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_CAT_NIP, GameState.RESOURCE_VARIANT_MEGA, mega_cat_nip_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_STINK_GLANDS, GameState.RESOURCE_VARIANT_BASE, stink_gland_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_STINK_GLANDS, GameState.RESOURCE_VARIANT_SUPER, super_stink_gland_scene)
-	_resource_drop_director.register_resource_variant_scene(GameState.RES_STINK_GLANDS, GameState.RESOURCE_VARIANT_MEGA, mega_stink_gland_scene)
 
 func _connect_registered_resource_row_signals() -> void:
 	# Connects button/toggle signals for every currently registered ResourceRow.
@@ -7659,7 +7619,6 @@ func _start_minion_rat_eating(minion_rat_ctrl: Control) -> void:
 func _consume_fudge_with_wild_rat(wild_rat_ctrl: Control, fudge_ctrl: Control) -> void:
 	# Finalize a completed wild-rat consumption:
 	# - remove the consumed fudge from feeding/runtime registries
-	# - spawn crumbs at the fudge's current position
 	# - clear the rat/fudge assignment
 	# - send the wild rat to its exit flow
 	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
@@ -7668,15 +7627,11 @@ func _consume_fudge_with_wild_rat(wild_rat_ctrl: Control, fudge_ctrl: Control) -
 		_begin_wild_rat_exit(wild_rat_ctrl)
 		return
 
-	var crumb_pos: Vector2 = fudge_ctrl.global_position
-
 	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
 	_clear_minion_rat_tracking_for_fudge(fudge_ctrl)
 	_unregister_feeding_occupant(fudge_ctrl)
 	_feeding_in_motion.erase(fudge_ctrl)
 	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
-
-	_spawn_crumbs_at(crumb_pos)
 
 	if is_instance_valid(fudge_ctrl):
 		fudge_ctrl.queue_free()
@@ -7687,7 +7642,6 @@ func _consume_fudge_with_wild_rat(wild_rat_ctrl: Control, fudge_ctrl: Control) -
 func _consume_fudge_with_minion_rat(minion_rat_ctrl: Control, fudge_ctrl: Control) -> void:
 	# Finalize a completed minion-rat consumption:
 	# - remove the consumed fudge from feeding/runtime registries
-	# - spawn crumbs at the fudge's current position
 	# - clear the minion-rat assignment
 	# - send the minion back to its normal wandering/eat loop
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -7697,15 +7651,11 @@ func _consume_fudge_with_minion_rat(minion_rat_ctrl: Control, fudge_ctrl: Contro
 		_choose_new_minion_rat_wander_route(minion_rat_ctrl)
 		return
 
-	var crumb_pos: Vector2 = fudge_ctrl.global_position
-
 	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
 	_clear_minion_rat_tracking_for_fudge(fudge_ctrl)
 	_unregister_feeding_occupant(fudge_ctrl)
 	_feeding_in_motion.erase(fudge_ctrl)
 	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
-
-	_spawn_crumbs_at(crumb_pos)
 
 	if is_instance_valid(fudge_ctrl):
 		fudge_ctrl.queue_free()
@@ -8418,11 +8368,9 @@ func _update_readout() -> void:
 	lines.append(_overlap_line)
 
 	# Resource system sanity check 
-#	lines.append("Owned_Cheese_Crumbs = %d" % GameState.get_resource_amount(GameState.RES_CHEESE_CRUMBS))
 #	lines.append("Owned_Bones = %d" % GameState.get_resource_amount(GameState.RES_BONES))
 #	lines.append("Money_Cents = %d" % GameState.get_money_cents())
 #	lines.append("Knocks_Per_Fudge = %d" % GameState.get_knocks_per_fudge())
-#	lines.append("Cheese_Sell_Cents = %d" % GameState.get_resource_sell_value_cents(GameState.RES_CHEESE_CRUMBS))
 #	lines.append("Upgrade_UI_Open = %s" % str(_is_upgrades_overlay_open))
 	
 	if _upgrade_service != null:
@@ -10335,18 +10283,6 @@ func _spawn_collectible_row(
 
 	# New loose resources are now valid minion overwatch targets.
 	_request_minion_rat_overwatch_refresh()
-
-func _spawn_crumbs_at(start_pos: Vector2) -> void:
-	var min_c := GameState.get_crumbs_min()
-	var max_c := GameState.get_crumbs_max()
-	if max_c < min_c:
-		# Defensive: keep the game running even if values are misconfigured later.
-		var tmp := min_c
-		min_c = max_c
-		max_c = tmp
-
-	var count := _rng.randi_range(min_c, max_c)
-	_spawn_resource_collectibles_at(GameState.RES_CHEESE_CRUMBS, count, start_pos)
 
 func _on_collectible_tree_exited() -> void:
 	_active_collectibles = maxi(0, _active_collectibles - 1)

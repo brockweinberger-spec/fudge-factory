@@ -72,70 +72,6 @@ const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
 	"cat",
 	"skunk",
 ]
-# Chum types are authored in button-cycle order. None is intentionally included
-# in the same list even though it has no unlock knob or override table.
-const CHUM_TYPE_NONE: String = "none"
-const CHUM_TYPE_SQUIRREL: String = "squirrel"
-const CHUM_TYPE_MUTT: String = "mutt"
-const CHUM_TYPE_CAT: String = "cat"
-const CHUM_TYPE_SKUNK: String = "skunk"
-const CHUM_TYPE_BALANCED: String = "balanced"
-const CHUM_TYPE_IDS: Array[String] = [
-	CHUM_TYPE_NONE,
-	CHUM_TYPE_SQUIRREL,
-	CHUM_TYPE_MUTT,
-	CHUM_TYPE_CAT,
-	CHUM_TYPE_SKUNK,
-	CHUM_TYPE_BALANCED,
-]
-const CHUM_TYPE_DISPLAY_NAMES := {
-	CHUM_TYPE_NONE: "None",
-	CHUM_TYPE_SQUIRREL: "Squirrel",
-	CHUM_TYPE_MUTT: "Mutt",
-	CHUM_TYPE_CAT: "Cat",
-	CHUM_TYPE_SKUNK: "Skunk",
-	CHUM_TYPE_BALANCED: "Balanced",
-}
-# Non-None Chum types replace the normal trad-animal spawn weights for future
-# passive spawns. Keep each table summing to 100 if you want the authored
-# weights to read directly as percentages in the debug tooltip.
-const CHUM_SPAWN_WEIGHT_TABLES := {
-	CHUM_TYPE_SQUIRREL: {
-		"trash_panda": 25,
-		"squirrel": 50,
-		"mutt": 10,
-		"cat": 10,
-		"skunk": 5,
-	},
-	CHUM_TYPE_MUTT: {
-		"trash_panda": 35,
-		"squirrel": 25,
-		"mutt": 25,
-		"cat": 10,
-		"skunk": 5,
-	},
-	CHUM_TYPE_CAT: {
-		"trash_panda": 35,
-		"squirrel": 25,
-		"mutt": 10,
-		"cat": 25,
-		"skunk": 5,
-	},
-	CHUM_TYPE_SKUNK: {
-		"trash_panda": 40,
-		"squirrel": 25,
-		"mutt": 10,
-		"cat": 10,
-		"skunk": 15,
-	},
-	CHUM_TYPE_BALANCED: {
-		"trash_panda": 25,
-		"squirrel": 25,
-		"mutt": 20,
-		"cat": 20,
-		"skunk": 10,
-	},
-}
 
 var knocks_per_fudge: int = 2
 var knock_bar_fill_speed: float = 0.05
@@ -179,9 +115,6 @@ var feeding_area_fudge_cap: int = 10
 # This is only used if Godot reports Vector2.ZERO (rare timing/layout edge case).
 var fudge_fallback_size_px: Vector2 = Vector2(96, 48)
 
-# Fudge -> Cheese crumbs
-var crumbs_min: int = 2
-var crumbs_max: int = 3
 var resource_collectible_despawn_seconds: float = 10.0
 var generic_seed_growth_seconds: float = 2.0
 var generic_crop_capacity: int = 5
@@ -439,22 +372,6 @@ var trad_animal_spawn_max_seconds: float = 1.0
 var trad_animal_center_wander_chance: float = 0.08
 var trad_animal_center_waypoints_min: int = 2
 var trad_animal_center_waypoints_max: int = 5
-# Chum controls future trad-animal spawn-species weights. None is always
-# unlocked and preserves the normal per-species spawn_weight knobs.
-var active_chum_type_id: String = CHUM_TYPE_NONE
-var squirrel_chum_unlocked: bool = false
-var mutt_chum_unlocked: bool = false
-var cat_chum_unlocked: bool = false
-var skunk_chum_unlocked: bool = false
-var balanced_chum_unlocked: bool = false
-# Chum V2 toggles add a shared targeted-feeding effect for the active species.
-# They are GameState-owned so future upgrades/debug tools can enable each one
-# without adding chum UI state.
-var squirrel_chum_v2_active: bool = false
-var mutt_chum_v2_active: bool = false
-var cat_chum_v2_active: bool = false
-var skunk_chum_v2_active: bool = false
-var chum_v2_cooldown_seconds: float = 30.0
 # Global trad-variant controls for the SECOND spawn roll.
 # Spawn flow is:
 # 1) pick the trad species from spawn_weight / chum
@@ -504,8 +421,6 @@ var trash_panda_spawn_weight: int = 50
 var trash_panda_move_speed_px_per_second: float = 225.0
 var trash_panda_eat_time_seconds: float = 2.0
 var trash_panda_fudge_capacity: int = 2
-var trash_panda_shiny_objects_min_per_feed: int = 1
-var trash_panda_shiny_objects_max_per_feed: int = 2
 var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var trash_panda_super_enabled: bool = false
 var trash_panda_super_spawn_chance_percent: float = 100.0
@@ -534,8 +449,6 @@ var squirrel_spawn_weight: int = 25
 var squirrel_move_speed_px_per_second: float = 300.0
 var squirrel_eat_time_seconds: float = 2.0
 var squirrel_fudge_capacity: int = 1
-var squirrel_nuts_min_per_feed: int = 1
-var squirrel_nuts_max_per_feed: int = 3
 var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var squirrel_super_enabled: bool = false
 var squirrel_super_spawn_chance_percent: float = 100.0
@@ -594,8 +507,6 @@ var cat_spawn_weight: int = 10
 var cat_move_speed_px_per_second: float = 225.0
 var cat_eat_time_seconds: float = 2.0
 var cat_fudge_capacity: int = 1
-var cat_cat_nip_min_per_feed: int = 2
-var cat_cat_nip_max_per_feed: int = 3
 var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var cat_super_enabled: bool = false
 var cat_super_spawn_chance_percent: float = 0.0
@@ -624,8 +535,6 @@ var skunk_spawn_weight: int = 5
 var skunk_move_speed_px_per_second: float = 175.0
 var skunk_eat_time_seconds: float = 2.0
 var skunk_fudge_capacity: int = 1
-var skunk_stink_glands_min_per_feed: int = 1
-var skunk_stink_glands_max_per_feed: int = 3
 var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
 var skunk_super_enabled: bool = false
 var skunk_super_spawn_chance_percent: float = 0.0
@@ -675,18 +584,11 @@ var resource_hold_fast_ticks_per_second: float = 25.0
 # Compared against current effective sell values for resource tooltip guidance.
 var resource_sell_optimal_benchmark_cents: int = 25
 
-# Pathogen is a global post-consumption effect shared by all animals.
-# Animals contribute 1 pathogen on exit, provided they have eaten at least
-# 1 fudge.
-var global_pathogen_multiplier: float = 1.0
-
 # Canonical list of getter-backed tuning keys that upgrades are currently
 # allowed to target. Keep this list authoritative here in GameState so the
 # upgrade registry validates against the same keys gameplay actually exposes.
 const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"cash_wallet_capacity_cents",
-	"crumbs_min",
-	"crumbs_max",
 	"minion_rat_fa_cap",
 	"minion_rat_mutant_cap",
 	"minion_rat_king_cap",
@@ -802,7 +704,6 @@ signal satiety_changed(new_amount: int, delta: int)
 # claimed, or all tiers are completed. UI uses this to refresh the satiety
 # bar text, fill, and clickability.
 signal satiety_tier_state_changed()
-signal pathogen_changed(new_amount: int, delta: int)
 signal upgrade_rank_changed(node_id: String, new_rank: int, old_rank: int)
 signal first_unlocked_upgrade_changed(node_id: String)
 # Single tracked-upgrade state lives here so the HUD button, upgrade tree view,
@@ -811,8 +712,6 @@ signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
 signal trad_animal_cap_changed(new_cap: int, old_cap: int)
-signal chum_type_unlocked(chum_type_id: String)
-signal active_chum_type_changed(new_chum_type_id: String, old_chum_type_id: String)
 
 enum AutoMode { NONE, SELL }
 
@@ -820,26 +719,16 @@ const RESOURCE_OPTIMAL_ACTION_NONE := ""
 const RESOURCE_OPTIMAL_ACTION_SELL := "sell"
 const RESOURCE_OPTIMAL_SCORE_DIFFERENTIAL_THRESHOLD: float = 0.20
 
-const RES_CHEESE_CRUMBS := "cheese_crumbs"
 const RES_BONES := "bones"
 const RES_VISCERA := "viscera"
 const RES_HIDE := "hide"
 const RES_MANE := "mane"
-const RES_SHINY_OBJECTS := "shiny_objects"
-const RES_NUTS := "nuts"
-const RES_CAT_NIP := "cat_nip"
-const RES_STINK_GLANDS := "stink_glands"
 
 # --- Resource definitions (base values only) ---
 # This is the single source of truth for resource properties.
 # Later upgrades should modify values through getters/modifier dictionaries,
 # not by changing these base definitions at runtime.
 const RESOURCE_DEFS := {
-	RES_CHEESE_CRUMBS: {
-		"display_name": "Cheese Crumbs",
-		"sell_value_cents": 10,
-		"wallet_capacity": 20,
-	},
 	RES_BONES: {
 		"display_name": "Bones",
 		"sell_value_cents": 285,
@@ -860,26 +749,6 @@ const RESOURCE_DEFS := {
 		"sell_value_cents": 140,
 		"wallet_capacity": 8,
 	},
-	RES_SHINY_OBJECTS: {
-		"display_name": "Shiny Objects",
-		"sell_value_cents": 135,
-		"wallet_capacity": 15,
-	},
-	RES_NUTS: {
-		"display_name": "Nuts",
-		"sell_value_cents": 20,
-		"wallet_capacity": 15,
-	},
-	RES_CAT_NIP: {
-		"display_name": "Cat Nip",
-		"sell_value_cents": 35,
-		"wallet_capacity": 10,
-	},
-	RES_STINK_GLANDS: {
-		"display_name": "Stink Glands",
-		"sell_value_cents": 95,
-		"wallet_capacity": 10,
-	},
 }
 
 # Defines the fixed top-to-bottom order for resource rows in the resources chart.
@@ -888,15 +757,10 @@ const RESOURCE_DEFS := {
 # Later this can still become unlock-driven without moving chart-building logic
 # out of GameState again.
 const RESOURCE_KEYS_FOR_CHART: Array[String] = [
-	RES_CHEESE_CRUMBS,
 	RES_BONES,
 	RES_VISCERA,
 	RES_HIDE,
 	RES_MANE,
-	RES_SHINY_OBJECTS,
-	RES_NUTS,
-	RES_CAT_NIP,
-	RES_STINK_GLANDS,
 ]
 
 # Satiety tier definitions.
@@ -966,27 +830,6 @@ var satiety_burn_enabled: bool = false
 var satiety_burn_rate_seconds: float = 1.0
 var _satiety_burn_accum: float = 0.0
 
-# Pathogen tooltip bands.
-# Each entry defines the inclusive range and player-facing tooltip copy for one
-# authored pathogen band so the bar can explain the current severity tier.
-var pathogen_tooltip_bands: Array[Dictionary] = [
-	{ "min": 1, "max": 24, "text": "threshold 1: this is a test, intended to verify the wrapping feature of these tooltips for long strings." },
-	{ "min": 25, "max": 99, "text": "threshold 2" },
-	{ "min": 100, "max": 499, "text": "threshold 3" },
-	{ "min": 500, "max": 1999, "text": "threshold 4" },
-	{ "min": 2000, "max": 9999, "text": "threshold 5" },
-	{ "min": 10000, "max": 39999, "text": "threshold 6" },
-	{ "min": 40000, "max": 149999, "text": "threshold 7" },
-	{ "min": 150000, "max": 749999, "text": "threshold 8" },
-	{ "min": 750000, "max": 2999999, "text": "threshold 9" },
-]
-
-# Stored as whole-number pathogen points for now.
-# The first UI pass will simply display current / target text.
-var pathogen_points: int = 0
-var pathogen_target_points: int = 3000000
-var _has_ever_gained_pathogen: bool = false
-
 # --- Upgrade runtime progress ---
 # These hold only player progress/state, not authored upgrade definitions.
 # The first unlocked node becomes the visibility-square origin for that save.
@@ -999,37 +842,22 @@ var _tracked_upgrade_id: String = ""
 
 # Dictionaries keyed by resource key strings.
 var _resource_owned: Dictionary = {
-	RES_CHEESE_CRUMBS: 0,
 	RES_BONES: 0,
 	RES_VISCERA: 0,
 	RES_HIDE: 0,
 	RES_MANE: 0,
-	RES_SHINY_OBJECTS: 0,
-	RES_NUTS: 0,
-	RES_CAT_NIP: 0,
-	RES_STINK_GLANDS: 0,
 }
 var _resource_unlocked: Dictionary = {
-	RES_CHEESE_CRUMBS: false,
 	RES_BONES: false,
 	RES_VISCERA: false,
 	RES_HIDE: false,
 	RES_MANE: false,
-	RES_SHINY_OBJECTS: false,
-	RES_NUTS: false,
-	RES_CAT_NIP: false,
-	RES_STINK_GLANDS: false,
 }
 var _resource_auto_mode: Dictionary = {
-	RES_CHEESE_CRUMBS: AutoMode.NONE,
 	RES_BONES: AutoMode.NONE,
 	RES_VISCERA: AutoMode.NONE,
 	RES_HIDE: AutoMode.NONE,
 	RES_MANE: AutoMode.NONE,
-	RES_SHINY_OBJECTS: AutoMode.NONE,
-	RES_NUTS: AutoMode.NONE,
-	RES_CAT_NIP: AutoMode.NONE,
-	RES_STINK_GLANDS: AutoMode.NONE,
 }
 var _auto_sell_restore_when_cash_available: Array[String] = []
 var _is_pausing_auto_sell_for_cash_cap: bool = false
@@ -1068,181 +896,6 @@ func get_resource_base_sell_value_cents(resource_key: String) -> int:
 func get_resource_sell_value_cents(resource_key: String) -> int:
 	# Effective sell value after runtime modifiers.
 	return maxi(0, get_resource_base_sell_value_cents(resource_key) + int(_resource_sell_bonus_cents.get(resource_key, 0)))
-
-func normalize_chum_type_id(chum_type_id: String) -> String:
-	# Accepts only authored Chum ids so callers can safely handle debug strings,
-	# future upgrade payloads, or save data without branching on every id.
-	match String(chum_type_id).strip_edges().to_lower():
-		CHUM_TYPE_NONE, CHUM_TYPE_SQUIRREL, CHUM_TYPE_MUTT, CHUM_TYPE_CAT, CHUM_TYPE_SKUNK, CHUM_TYPE_BALANCED:
-			return String(chum_type_id).strip_edges().to_lower()
-		_:
-			return ""
-
-func _get_chum_unlock_property_name(chum_type_id: String) -> String:
-	match normalize_chum_type_id(chum_type_id):
-		CHUM_TYPE_SQUIRREL:
-			return "squirrel_chum_unlocked"
-		CHUM_TYPE_MUTT:
-			return "mutt_chum_unlocked"
-		CHUM_TYPE_CAT:
-			return "cat_chum_unlocked"
-		CHUM_TYPE_SKUNK:
-			return "skunk_chum_unlocked"
-		CHUM_TYPE_BALANCED:
-			return "balanced_chum_unlocked"
-		_:
-			return ""
-
-func get_chum_type_display_name(chum_type_id: String) -> String:
-	var clean_chum: String = normalize_chum_type_id(chum_type_id)
-	if clean_chum == "":
-		return ""
-	return String(CHUM_TYPE_DISPLAY_NAMES.get(clean_chum, clean_chum.capitalize()))
-
-func get_active_chum_type_id() -> String:
-	# Sanitizes active_chum_type_id at read time so bad debug/save values fall
-	# back to None instead of breaking button text or spawn selection.
-	var clean_chum: String = normalize_chum_type_id(active_chum_type_id)
-	if clean_chum == "":
-		return CHUM_TYPE_NONE
-	return clean_chum
-
-func get_active_chum_type_display_name() -> String:
-	return get_chum_type_display_name(get_active_chum_type_id())
-
-func get_active_chum_button_display_name() -> String:
-	# HUD label helper: add the V2 suffix only when the active chum has its
-	# matching V2 toggle enabled.
-	var display_name: String = get_active_chum_type_display_name()
-	if get_active_chum_v2_species_id() != "":
-		display_name += " V2"
-	return display_name
-
-func is_chum_type_unlocked(chum_type_id: String) -> bool:
-	var clean_chum: String = normalize_chum_type_id(chum_type_id)
-	if clean_chum == CHUM_TYPE_NONE:
-		return true
-	var property_name: String = _get_chum_unlock_property_name(clean_chum)
-	if property_name == "":
-		return false
-	return bool(get(property_name))
-
-func has_any_unlocked_non_none_chum_type() -> bool:
-	for chum_type_id in CHUM_TYPE_IDS:
-		if chum_type_id == CHUM_TYPE_NONE:
-			continue
-		if is_chum_type_unlocked(chum_type_id):
-			return true
-	return false
-
-func are_all_chum_types_unlocked() -> bool:
-	for chum_type_id in CHUM_TYPE_IDS:
-		if not is_chum_type_unlocked(chum_type_id):
-			return false
-	return true
-
-func get_unlocked_chum_type_ids() -> Array[String]:
-	# Preserves the authored cycling order while filtering out locked chum.
-	var out: Array[String] = []
-	for chum_type_id in CHUM_TYPE_IDS:
-		if is_chum_type_unlocked(chum_type_id):
-			out.append(chum_type_id)
-	if out.is_empty():
-		out.append(CHUM_TYPE_NONE)
-	return out
-
-func set_chum_type_unlocked(chum_type_id: String, unlocked: bool) -> bool:
-	# Future upgrade nodes can call this to unlock chum while keeping the UI
-	# reveal, cycle order, and fallback-to-None rules centralized.
-	var clean_chum: String = normalize_chum_type_id(chum_type_id)
-	if clean_chum == "" or clean_chum == CHUM_TYPE_NONE:
-		return false
-
-	var property_name: String = _get_chum_unlock_property_name(clean_chum)
-	if property_name == "":
-		return false
-
-	var new_unlocked := bool(unlocked)
-	if bool(get(property_name)) == new_unlocked:
-		return false
-
-	set(property_name, new_unlocked)
-	if new_unlocked:
-		chum_type_unlocked.emit(clean_chum)
-	elif get_active_chum_type_id() == clean_chum:
-		set_active_chum_type_id(CHUM_TYPE_NONE)
-	return true
-
-func unlock_chum_type(chum_type_id: String) -> bool:
-	return set_chum_type_unlocked(chum_type_id, true)
-
-func unlock_all_chum_types() -> void:
-	# Debug and future bulk-unlock helper; None is always unlocked by definition.
-	for chum_type_id in CHUM_TYPE_IDS:
-		if chum_type_id == CHUM_TYPE_NONE:
-			continue
-		unlock_chum_type(chum_type_id)
-
-func set_active_chum_type_id(chum_type_id: String) -> bool:
-	var clean_chum: String = normalize_chum_type_id(chum_type_id)
-	if clean_chum == "" or not is_chum_type_unlocked(clean_chum):
-		return false
-
-	var old_chum: String = get_active_chum_type_id()
-	if old_chum == clean_chum:
-		return false
-
-	active_chum_type_id = clean_chum
-	active_chum_type_changed.emit(clean_chum, old_chum)
-	return true
-
-func cycle_active_chum_type() -> String:
-	# Advances through currently unlocked Chum types in authored order. None
-	# stays in the cycle because it is the player's "normal spawn table" option.
-	var unlocked_chum_types: Array[String] = get_unlocked_chum_type_ids()
-	var current_chum: String = get_active_chum_type_id()
-	var current_index: int = unlocked_chum_types.find(current_chum)
-	if current_index < 0:
-		current_index = 0
-
-	var next_index: int = (current_index + 1) % unlocked_chum_types.size()
-	var next_chum: String = unlocked_chum_types[next_index]
-	set_active_chum_type_id(next_chum)
-	return get_active_chum_type_id()
-
-func get_active_chum_v2_species_id() -> String:
-	# Resolves the one trad species currently armed by Chum V2. The V2 effect is
-	# species-specific and only runs when the matching chum is the active chum.
-	match get_active_chum_type_id():
-		CHUM_TYPE_SQUIRREL:
-			return CHUM_TYPE_SQUIRREL if squirrel_chum_v2_active else ""
-		CHUM_TYPE_MUTT:
-			return CHUM_TYPE_MUTT if mutt_chum_v2_active else ""
-		CHUM_TYPE_CAT:
-			return CHUM_TYPE_CAT if cat_chum_v2_active else ""
-		CHUM_TYPE_SKUNK:
-			return CHUM_TYPE_SKUNK if skunk_chum_v2_active else ""
-		_:
-			return ""
-
-func get_chum_v2_cooldown_seconds() -> float:
-	return maxf(0.0, chum_v2_cooldown_seconds + get_tuning_float_bonus("chum_v2_cooldown_seconds"))
-
-func get_active_chum_spawn_weight_for_species(species_id: String) -> int:
-	# Returns -1 when None is active so callers can preserve normal spawn_weight
-	# tuning. Non-None chum tables are fixed weights for future trad spawns.
-	var active_chum: String = get_active_chum_type_id()
-	if active_chum == CHUM_TYPE_NONE:
-		return -1
-
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return -1
-
-	var table: Dictionary = CHUM_SPAWN_WEIGHT_TABLES.get(active_chum, {})
-	if table.is_empty() or not table.has(clean_species):
-		return -1
-	return maxi(0, int(table.get(clean_species, 0)))
 
 func get_resource_sell_optimal_benchmark_cents() -> int:
 	# Authored sell benchmark used by the resource tooltip recommendation logic.
@@ -1301,15 +954,11 @@ func _is_universal_trad_animal_variant_override_enabled(variant_id: String, stat
 
 func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
 	# FIRST spawn roll: choose which species appears.
-	# Chum can replace these species weights, but super/mega variant chances do
-	# not participate here. Those are handled by roll_trad_animal_variant_for_species().
+	# Super/mega variant chances do not participate here. Those are handled by
+	# roll_trad_animal_variant_for_species().
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	if clean_species == "":
 		return 0
-
-	var chum_weight: int = get_active_chum_spawn_weight_for_species(clean_species)
-	if chum_weight >= 0:
-		return chum_weight
 
 	var property_name := "%s_spawn_weight" % clean_species
 	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
@@ -1335,16 +984,8 @@ func _get_supported_trad_variant_tuning_float_keys() -> Array[String]:
 
 func get_trad_animal_resource_key_for_species(species_id: String) -> String:
 	match normalize_trad_animal_species_id(species_id):
-		"trash_panda":
-			return RES_SHINY_OBJECTS
-		"squirrel":
-			return RES_NUTS
 		"mutt":
 			return RES_BONES
-		"cat":
-			return RES_CAT_NIP
-		"skunk":
-			return RES_STINK_GLANDS
 		_:
 			return ""
 
@@ -1523,19 +1164,7 @@ func get_trad_animal_drop_min_per_feed_for_variant(species_id: String, variant_i
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
 	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
-		match clean_species:
-			"trash_panda":
-				return get_trash_panda_shiny_objects_min_per_feed()
-			"squirrel":
-				return get_squirrel_nuts_min_per_feed()
-			"mutt":
-				return get_mutt_bones_min_per_feed()
-			"cat":
-				return get_cat_cat_nip_min_per_feed()
-			"skunk":
-				return get_skunk_stink_glands_min_per_feed()
-			_:
-				return 0
+		return 0
 
 	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_min_per_feed")
 	if property_name == "":
@@ -1546,19 +1175,7 @@ func get_trad_animal_drop_max_per_feed_for_variant(species_id: String, variant_i
 	var clean_species: String = normalize_trad_animal_species_id(species_id)
 	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
 	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
-		match clean_species:
-			"trash_panda":
-				return get_trash_panda_shiny_objects_max_per_feed()
-			"squirrel":
-				return get_squirrel_nuts_max_per_feed()
-			"mutt":
-				return get_mutt_bones_max_per_feed()
-			"cat":
-				return get_cat_cat_nip_max_per_feed()
-			"skunk":
-				return get_skunk_stink_glands_max_per_feed()
-			_:
-				return 0
+		return 0
 
 	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_max_per_feed")
 	if property_name == "":
@@ -1589,38 +1206,7 @@ func get_resource_average_drop_rate(resource_key: String) -> float:
 	# payout yields.
 	if [RES_BONES, RES_VISCERA, RES_HIDE, RES_MANE].has(resource_key):
 		return _get_prey_resource_average_drop_rate(resource_key)
-
-	var min_drop: int = 0
-	var max_drop: int = 0
-	var collect_multiplier: int = 1
-
-	match resource_key:
-		RES_CHEESE_CRUMBS:
-			min_drop = get_crumbs_min()
-			max_drop = get_crumbs_max()
-		_:
-			var species_id: String = ""
-			match resource_key:
-				RES_SHINY_OBJECTS:
-					species_id = "trash_panda"
-				RES_NUTS:
-					species_id = "squirrel"
-				RES_BONES:
-					species_id = "mutt"
-				RES_CAT_NIP:
-					species_id = "cat"
-				RES_STINK_GLANDS:
-					species_id = "skunk"
-				_:
-					return 1.0
-
-			var calculation_variant: String = get_highest_spawnable_trad_animal_variant_for_species(species_id)
-			min_drop = get_trad_animal_drop_min_per_feed_for_variant(species_id, calculation_variant)
-			max_drop = get_trad_animal_drop_max_per_feed_for_variant(species_id, calculation_variant)
-			var resource_variant_id: String = get_trad_animal_resource_variant_id_for_variant(species_id, calculation_variant)
-			collect_multiplier = get_resource_variant_collect_amount(resource_variant_id)
-
-	return ((float(min_drop) + float(max_drop)) / 2.0) * float(collect_multiplier)
+	return 1.0
 
 func _get_prey_resource_average_drop_rate(resource_key: String) -> float:
 	var total_weight: int = 0
@@ -1979,12 +1565,6 @@ func get_feeding_area_fudge_cap() -> int:
 		return -1
 	return maxi(0, feeding_area_fudge_cap + get_tuning_int_bonus("feeding_area_fudge_cap"))
 
-func get_crumbs_min() -> int:
-	return maxi(0, crumbs_min + get_tuning_int_bonus("crumbs_min"))
-
-func get_crumbs_max() -> int:
-	return maxi(get_crumbs_min(), crumbs_max + get_tuning_int_bonus("crumbs_max"))
-
 func get_resource_collectible_despawn_seconds() -> float:
 	return maxf(
 		0.0,
@@ -2155,18 +1735,6 @@ func get_trash_panda_eat_time_seconds() -> float:
 func get_trash_panda_fudge_capacity() -> int:
 	return maxi(0, trash_panda_fudge_capacity + get_tuning_int_bonus("trash_panda_fudge_capacity"))
 
-func get_trash_panda_shiny_objects_min_per_feed() -> int:
-	return maxi(
-		0,
-		trash_panda_shiny_objects_min_per_feed + get_tuning_int_bonus("trash_panda_shiny_objects_min_per_feed")
-	)
-
-func get_trash_panda_shiny_objects_max_per_feed() -> int:
-	return maxi(
-		get_trash_panda_shiny_objects_min_per_feed(),
-		trash_panda_shiny_objects_max_per_feed + get_tuning_int_bonus("trash_panda_shiny_objects_max_per_feed")
-	)
-
 func get_trash_panda_spawn_weight() -> int:
 	return get_trad_animal_spawn_weight_for_species("trash_panda")
 
@@ -2181,15 +1749,6 @@ func get_squirrel_eat_time_seconds() -> float:
 
 func get_squirrel_fudge_capacity() -> int:
 	return maxi(0, squirrel_fudge_capacity + get_tuning_int_bonus("squirrel_fudge_capacity"))
-
-func get_squirrel_nuts_min_per_feed() -> int:
-	return maxi(0, squirrel_nuts_min_per_feed + get_tuning_int_bonus("squirrel_nuts_min_per_feed"))
-
-func get_squirrel_nuts_max_per_feed() -> int:
-	return maxi(
-		get_squirrel_nuts_min_per_feed(),
-		squirrel_nuts_max_per_feed + get_tuning_int_bonus("squirrel_nuts_max_per_feed")
-	)
 
 func get_mutt_spawn_weight() -> int:
 	return get_trad_animal_spawn_weight_for_species("mutt")
@@ -2224,15 +1783,6 @@ func get_cat_eat_time_seconds() -> float:
 func get_cat_fudge_capacity() -> int:
 	return maxi(0, cat_fudge_capacity + get_tuning_int_bonus("cat_fudge_capacity"))
 
-func get_cat_cat_nip_min_per_feed() -> int:
-	return maxi(0, cat_cat_nip_min_per_feed + get_tuning_int_bonus("cat_cat_nip_min_per_feed"))
-
-func get_cat_cat_nip_max_per_feed() -> int:
-	return maxi(
-		get_cat_cat_nip_min_per_feed(),
-		cat_cat_nip_max_per_feed + get_tuning_int_bonus("cat_cat_nip_max_per_feed")
-	)
-
 func get_skunk_spawn_weight() -> int:
 	return get_trad_animal_spawn_weight_for_species("skunk")
 
@@ -2244,18 +1794,6 @@ func get_skunk_eat_time_seconds() -> float:
 
 func get_skunk_fudge_capacity() -> int:
 	return maxi(0, skunk_fudge_capacity + get_tuning_int_bonus("skunk_fudge_capacity"))
-
-func get_skunk_stink_glands_min_per_feed() -> int:
-	return maxi(0, skunk_stink_glands_min_per_feed + get_tuning_int_bonus("skunk_stink_glands_min_per_feed"))
-
-func get_skunk_stink_glands_max_per_feed() -> int:
-	return maxi(
-		get_skunk_stink_glands_min_per_feed(),
-		skunk_stink_glands_max_per_feed + get_tuning_int_bonus("skunk_stink_glands_max_per_feed")
-	)
-
-func get_global_pathogen_multiplier() -> float:
-	return maxf(0.0, global_pathogen_multiplier + get_tuning_float_bonus("global_pathogen_multiplier"))
 
 func get_minion_resource_pickup_duration_seconds() -> float:
 	return maxf(
@@ -2746,98 +2284,6 @@ func get_satiety_progress_text() -> String:
 	if not satiety_active:
 		return "CLICK FOR REWARD"
 	return "%d / %d" % [get_satiety_points(), get_satiety_target_points()]
-
-func add_pathogen_points(delta: int) -> void:
-	# Adds pathogen points and emits a signal if the value changed.
-	# Like satiety, this is currently clamped only at 0 on the low end.
-	if delta == 0:
-		return
-	var old := pathogen_points
-	pathogen_points = clampi(
-		pathogen_points + delta,
-		0,
-		get_pathogen_target_points()
-	)
-	if pathogen_points != old:
-		if pathogen_points > old:
-			_has_ever_gained_pathogen = true
-		pathogen_changed.emit(pathogen_points, pathogen_points - old)
-
-func get_pathogen_points() -> int:
-	return pathogen_points
-
-func get_pathogen_target_points() -> int:
-	return maxi(1, pathogen_target_points)
-
-func get_pathogen_progress_text() -> String:
-	return "%d / %d" % [get_pathogen_points(), get_pathogen_target_points()]
-
-func get_pathogen_tooltip_text() -> String:
-	# Returns the authored tooltip copy for the current pathogen band. Empty
-	# means the current pathogen amount does not fall into any authored band.
-	var points := get_pathogen_points()
-	for band_any in pathogen_tooltip_bands:
-		if typeof(band_any) != TYPE_DICTIONARY:
-			continue
-
-		var band: Dictionary = band_any
-		var min_points := maxi(0, int(band.get("min", 0)))
-		var max_points := maxi(min_points, int(band.get("max", min_points)))
-		if points < min_points or points > max_points:
-			continue
-		return String(band.get("text", "")).strip_edges()
-
-	return ""
-
-func _get_pathogen_band_index_for_points(points: int) -> int:
-	# Resolves which authored pathogen band currently contains the supplied
-	# amount. Returns -1 when no authored band matches.
-	for i in range(pathogen_tooltip_bands.size()):
-		var band_any = pathogen_tooltip_bands[i]
-		if typeof(band_any) != TYPE_DICTIONARY:
-			continue
-
-		var band: Dictionary = band_any
-		var min_points := maxi(0, int(band.get("min", 0)))
-		var max_points := maxi(min_points, int(band.get("max", min_points)))
-		if points >= min_points and points <= max_points:
-			return i
-
-	return -1
-
-func get_debug_pathogen_grant_to_next_threshold_amount() -> int:
-	# Returns how much pathogen the dev test button should add to jump to the
-	# next pathogen threshold minimum. Once the player is already inside the
-	# final band, the helper returns the exact remaining amount to the pathogen
-	# cap instead.
-	var current_points := get_pathogen_points()
-	var pathogen_cap := get_pathogen_target_points()
-	if current_points >= pathogen_cap:
-		return 0
-
-	if pathogen_tooltip_bands.is_empty():
-		return maxi(0, pathogen_cap - current_points)
-
-	if current_points <= 0:
-		var first_band: Dictionary = pathogen_tooltip_bands[0]
-		return maxi(0, int(first_band.get("min", 0)) - current_points)
-
-	var current_band_index := _get_pathogen_band_index_for_points(current_points)
-	if current_band_index < 0:
-		return maxi(0, pathogen_cap - current_points)
-
-	var next_band_index := current_band_index + 1
-	if next_band_index >= pathogen_tooltip_bands.size():
-		return maxi(0, pathogen_cap - current_points)
-
-	var next_band: Dictionary = pathogen_tooltip_bands[next_band_index]
-	var next_min := int(next_band.get("min", pathogen_cap))
-	return maxi(0, next_min - current_points)
-
-func has_ever_gained_pathogen() -> bool:
-	# One-time UI unlock helper: stays true after the first positive pathogen
-	# gain so the bar does not disappear if value handling changes later.
-	return _has_ever_gained_pathogen or pathogen_points > 0
 
 func has_any_unlocked_resource() -> bool:
 	# Returns true once any resource has been discovered at least once.

@@ -2,35 +2,19 @@
 
 [ext_resource type="Script" uid="uid://06v2plhyutoy" path="res://scenes/main.gd" id="1_elqb8"]
 [ext_resource type="Theme" uid="uid://dmtygd6o670jv" path="res://themes/ui_text_theme.tres" id="1_wp0k4"]
-[ext_resource type="PackedScene" uid="uid://cn28ss28gotfh" path="res://scenes/CheeseCrumb.tscn" id="4_rarhs"]
 [ext_resource type="PackedScene" uid="uid://07w6yd1mlpc5" path="res://scenes/ResourceRow.tscn" id="5_nxtc6"]
-[ext_resource type="Script" uid="uid://27gf412ugr75" path="res://scripts/FeedingGuides.gd" id="5_vcsgt"]
 [ext_resource type="Script" path="res://scripts/gameplay/crop_field.gd" id="20_cropfield"]
 [ext_resource type="PackedScene" path="res://scenes/GenericSeed.tscn" id="21_seed"]
 [ext_resource type="PackedScene" path="res://scenes/GenericCrop.tscn" id="22_crop"]
 [ext_resource type="Script" path="res://scripts/gameplay/prey_director.gd" id="23_preydirector"]
 [ext_resource type="PackedScene" path="res://scenes/PreyAnimal.tscn" id="24_prey"]
 [ext_resource type="Script" path="res://scripts/gameplay/creature.gd" id="25_creature"]
-[ext_resource type="PackedScene" uid="uid://c1tm5m8mvdloe" path="res://scenes/ShinyObject.tscn" id="6_qmy6f"]
-[ext_resource type="PackedScene" path="res://scenes/SuperShinyObject.tscn" id="6_wxpr4"]
-[ext_resource type="PackedScene" path="res://scenes/MegaShinyObject.tscn" id="6_xs2lc"]
-[ext_resource type="PackedScene" uid="uid://dxjvodmmk5pyp" path="res://scenes/Nut.tscn" id="7_1iba3"]
-[ext_resource type="PackedScene" path="res://scenes/SuperNut.tscn" id="7_8n6gx"]
-[ext_resource type="PackedScene" path="res://scenes/MegaNut.tscn" id="7_fbgd4"]
 [ext_resource type="PackedScene" uid="uid://c2fljtpl2gn4r" path="res://scenes/MinionRat.tscn" id="7_lhr70"]
 [ext_resource type="Script" uid="uid://bq86bybagi2tm" path="res://scripts/upgrades/upgrade_tree_view.gd" id="8_jlsqs"]
-[ext_resource type="PackedScene" path="res://scenes/SuperBone.tscn" id="8_yw3h1"]
 [ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
-[ext_resource type="PackedScene" path="res://scenes/MegaBone.tscn" id="8_z2tv8"]
 [ext_resource type="PackedScene" path="res://scenes/Viscera.tscn" id="11_viscera"]
 [ext_resource type="PackedScene" path="res://scenes/Hide.tscn" id="12_hide"]
 [ext_resource type="PackedScene" path="res://scenes/Mane.tscn" id="13_mane"]
-[ext_resource type="PackedScene" uid="uid://hqhgaxwgbdk0" path="res://scenes/CatNip.tscn" id="9_ebg2g"]
-[ext_resource type="PackedScene" path="res://scenes/SuperCatNip.tscn" id="9_npkcl"]
-[ext_resource type="PackedScene" path="res://scenes/MegaCatNip.tscn" id="9_x8ckw"]
-[ext_resource type="PackedScene" uid="uid://bneojlvqh1lgy" path="res://scenes/StinkGland.tscn" id="10_2ofn6"]
-[ext_resource type="PackedScene" path="res://scenes/SuperStinkGland.tscn" id="10_hcw8n"]
-[ext_resource type="PackedScene" path="res://scenes/MegaStinkGland.tscn" id="10_m2iq5"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_resources_chart"]
 bg_color = Color(0.96, 0.94, 0.84, 1)
@@ -56,25 +40,10 @@ grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("1_wp0k4")
 script = ExtResource("1_elqb8")
-cheese_crumb_scene = ExtResource("4_rarhs")
-shiny_object_scene = ExtResource("6_qmy6f")
-super_shiny_object_scene = ExtResource("6_wxpr4")
-mega_shiny_object_scene = ExtResource("6_xs2lc")
-nut_scene = ExtResource("7_1iba3")
-super_nut_scene = ExtResource("7_8n6gx")
-mega_nut_scene = ExtResource("7_fbgd4")
 bone_scene = ExtResource("8_yxlcp")
-super_bone_scene = ExtResource("8_yw3h1")
-mega_bone_scene = ExtResource("8_z2tv8")
 viscera_scene = ExtResource("11_viscera")
 hide_scene = ExtResource("12_hide")
 mane_scene = ExtResource("13_mane")
-cat_nip_scene = ExtResource("9_ebg2g")
-super_cat_nip_scene = ExtResource("9_npkcl")
-mega_cat_nip_scene = ExtResource("9_x8ckw")
-stink_gland_scene = ExtResource("10_2ofn6")
-super_stink_gland_scene = ExtResource("10_hcw8n")
-mega_stink_gland_scene = ExtResource("10_m2iq5")
 resource_row_scene = ExtResource("5_nxtc6")
 minion_rat_scene = ExtResource("7_lhr70")
 
@@ -295,85 +264,6 @@ mouse_filter = 1
 color = Color(0.5, 0.08, 0.13, 1)
 script = ExtResource("25_creature")
 layout_canvas_path = NodePath("..")
-
-[node name="FeedingGuides" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1497874329]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-script = ExtResource("5_vcsgt")
-layout_canvas_path = NodePath("..")
-phone_block_path = NodePath("../GroupA/PhonePlaceholder")
-resources_block_path = NodePath("../GroupC/ResourcesPlaceholder")
-options_block_path = NodePath("../GroupE/OptionsButton")
-
-[node name="Feed_CenterTop" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=30079067]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-mouse_filter = 2
-color = Color(1, 0.30588236, 1, 0.26666668)
-
-[node name="Feed_CenterTop" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_CenterTop" unique_id=1969698395]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "Feeding Area (Center)"
-horizontal_alignment = 1
-
-[node name="Feed_LeftBottom" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=1960545210]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-mouse_filter = 2
-color = Color(1, 0.30588236, 1, 0.26666668)
-
-[node name="Feed_LeftBottom" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_LeftBottom" unique_id=1799824097]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "Feeding Area (Left)"
-horizontal_alignment = 1
-
-[node name="Feed_RightBottom" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=899786751]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-mouse_filter = 2
-color = Color(1, 0.30588236, 1, 0.26666668)
-
-[node name="Feed_RightBottom" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_RightBottom" unique_id=500326312]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "Feeding Area (Right)"
-horizontal_alignment = 1
-
-[node name="Feed_RightLower" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides" unique_id=182025740]
-unique_name_in_owner = true
-visible = false
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-mouse_filter = 2
-color = Color(1, 0.30588236, 1, 0.26666668)
-
-[node name="Feed_RightLower" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/FeedingGuides/Feed_RightLower" unique_id=396723307]
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 23.0
-text = "Feeding Area (Right-Lower)"
-horizontal_alignment = 1
 
 [node name="GroupE" type="Control" parent="UILayout/SafeMargin/LayoutCanvas" unique_id=1678407498]
 custom_minimum_size = Vector2(36, 36)
