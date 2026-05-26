@@ -5906,7 +5906,7 @@ func _tween_move_passive_feeding_group_to(
 
 func _on_creature_prey_fed(prey_type_id: String, feed_origin_global: Vector2, growth_steps_completed: int) -> void:
 	# Roll the whole feeding payout first so all resource types share one burst
-	# center before normal passive overlap handling spreads occupied drops.
+	# center and one proposal list for overlap-aware initial landing spots.
 	var drop_entries: Array[Dictionary] = []
 	var max_collectible_size := Vector2.ZERO
 
@@ -5936,13 +5936,15 @@ func _on_creature_prey_fed(prey_type_id: String, feed_origin_global: Vector2, gr
 
 	var landing_rect := _get_creature_resource_landing_rect(growth_steps_completed)
 	var batch_center := _pick_creature_resource_batch_center(landing_rect, max_collectible_size)
+	var proposed_landing_rects: Array[Rect2] = _get_feeding_occupant_rects_global()
 	for entry in drop_entries:
 		_spawn_creature_resource_collectibles(
 			String(entry.get("resource_key", "")),
 			int(entry.get("count", 0)),
 			feed_origin_global,
 			landing_rect,
-			batch_center
+			batch_center,
+			proposed_landing_rects
 		)
 
 func _spawn_creature_resource_collectibles(
@@ -5950,7 +5952,8 @@ func _spawn_creature_resource_collectibles(
 	count: int,
 	feed_origin_global: Vector2,
 	landing_rect: Rect2,
-	batch_center: Vector2
+	batch_center: Vector2,
+	proposed_landing_rects: Array[Rect2]
 ) -> void:
 	# Creature-fed prey eject loose resources from the creature center into the
 	# resource area, reusing the shared collectible pickup and passive placement.
@@ -5977,8 +5980,10 @@ func _spawn_creature_resource_collectibles(
 		var target_pos := _pick_creature_resource_batch_landing_top_left(
 			landing_rect,
 			collectible_size,
-			batch_center
+			batch_center,
+			proposed_landing_rects
 		)
+		proposed_landing_rects.append(Rect2(target_pos, collectible_size))
 		_tween_move_passive_feeding_object_to(
 			collectible_ctrl,
 			target_pos,
@@ -6024,13 +6029,13 @@ func _pick_creature_resource_batch_center(landing_rect: Rect2, max_collectible_s
 		_rng.randf_range(min_center.y, maxf(min_center.y, max_center.y))
 	)
 
-func _pick_creature_resource_batch_landing_top_left(
+func _pick_random_top_left_inside_resource_batch_radius(
 	landing_rect: Rect2,
 	collectible_size: Vector2,
 	batch_center: Vector2
 ) -> Vector2:
-	# Samples this collectible's first attempted landing inside the batch radius.
-	# Occupied targets are intentionally left for the shared passive bounce path.
+	# Samples and clamps one initial target inside the authored batch radius.
+	# Overlap policy stays separate so callers can compare multiple proposals.
 	var radius: float = GameState.get_resource_drop_batch_radius_px()
 	var offset := Vector2.ZERO
 	if radius > 0.0:
@@ -6045,6 +6050,69 @@ func _pick_creature_resource_batch_landing_top_left(
 		clampf(desired_center.y, min_center.y, maxf(min_center.y, max_center.y))
 	)
 	return clamped_center - collectible_size * 0.5
+
+func _pick_creature_resource_batch_landing_top_left(
+	landing_rect: Rect2,
+	collectible_size: Vector2,
+	batch_center: Vector2,
+	proposed_landing_rects: Array[Rect2]
+) -> Vector2:
+	# Proposes an in-radius landing that avoids existing passive rects and
+	# earlier proposals from the same batch before the normal bounce path runs.
+	var fallback := _pick_random_top_left_inside_resource_batch_radius(
+		landing_rect,
+		collectible_size,
+		batch_center
+	)
+	if _candidate_ok_against_rects(fallback, collectible_size, proposed_landing_rects):
+		return fallback
+
+	var attempts := 36
+	var best_candidate := fallback
+	var best_overlap_count := _count_rect_overlaps(fallback, collectible_size, proposed_landing_rects)
+	var best_distance_to_center := (fallback + collectible_size * 0.5).distance_to(batch_center)
+	for _i in range(attempts):
+		var candidate := _pick_random_top_left_inside_resource_batch_radius(
+			landing_rect,
+			collectible_size,
+			batch_center
+		)
+		var overlap_count := _count_rect_overlaps(candidate, collectible_size, proposed_landing_rects)
+		if overlap_count <= 0:
+			return candidate
+		var distance_to_center := (candidate + collectible_size * 0.5).distance_to(batch_center)
+		var is_better_candidate := overlap_count < best_overlap_count
+		if not is_better_candidate and overlap_count == best_overlap_count:
+			is_better_candidate = distance_to_center < best_distance_to_center
+		if is_better_candidate:
+			best_candidate = candidate
+			best_overlap_count = overlap_count
+			best_distance_to_center = distance_to_center
+
+	return best_candidate
+
+func _candidate_ok_against_rects(
+	candidate_global_pos: Vector2,
+	candidate_size: Vector2,
+	blocker_rects: Array[Rect2],
+	buffer_px: float = PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX
+) -> bool:
+	# Mirrors the shared passive rect-intersection policy for placement proposals.
+	return _count_rect_overlaps(candidate_global_pos, candidate_size, blocker_rects, buffer_px) <= 0
+
+func _count_rect_overlaps(
+	candidate_global_pos: Vector2,
+	candidate_size: Vector2,
+	blocker_rects: Array[Rect2],
+	buffer_px: float = PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX
+) -> int:
+	# Counts proposed placement collisions without moving or reserving anything.
+	var candidate := Rect2(candidate_global_pos, candidate_size)
+	var overlaps := 0
+	for blocker_rect in blocker_rects:
+		if candidate.intersects(_expanded_rect(blocker_rect, buffer_px)):
+			overlaps += 1
+	return overlaps
 
 func _get_collectible_size_for_resource_variant(resource_key: String, resource_variant_id: String) -> Vector2:
 	if _resource_drop_director == null:
