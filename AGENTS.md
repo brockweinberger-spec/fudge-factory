@@ -14,14 +14,15 @@ Code output
 - Scene (.tscn) changes are allowed unless the user says otherwise.
 
 Workflow
-- For complex tasks, break work into logical steps and ask only for genuinely needed decisions.
+- For complex tasks, break work into logical steps and ask for input as needed.
+  - Also, when in planning mode, before making the plan, ask me any questions you need to about the state of the game, or any small or large aspects of the task we are targeting.
 - When the task is completed, check stale comments, commit, and summarize the diff plus any non-diff actions.
 
 ---
 
 Architecture
 - `scripts/GameState.gd` - shared run-state and tuning source. Owns cash, resources, wallet caps, satiety tiers, seed/crop/prey/creature tuning, upgrade-applied modifiers, and transactional helpers. UI reads via signals/getters and never mutates state directly.
-- `scenes/main.gd` - scene orchestration. Wires HUD/options/upgrades/resources, creature resource drops, passive-object placement/avoidance, and dormant minion bookkeeping.
+- `scenes/main.gd` - scene orchestration. Wires HUD/options/upgrades/resources, creature resource drops, passive-object placement/avoidance, and minion bookkeeping.
 - `scripts/gameplay/creature.gd` - visible creature, creature area, prey drop target, satiety tooltip, growth claim/reward bar.
 - `scripts/gameplay/crop_field.gd` - seed button output, loose seed placement, crop plots, crop growth, crop capacity, crop tooltips, and prey crop reservations.
 - `scripts/gameplay/prey_director.gd` / `prey_animal.gd` - prey spawning, staging wander, crop assignment, eating, fattened exit, drag-feed handoff, and cleanup.
@@ -29,13 +30,13 @@ Architecture
 - Focused subsystem scripts handle larger features; do not grow `main.gd` when a feature has a clear owner.
 
 Upgrade tree
-The upgrade tree lives under `scripts/upgrades/`: `upgrade_defs.gd` declares authored node/effect data, `upgrade_registry.gd` normalizes and exposes it, `upgrade_service.gd` validates costs/prereqs and applies ranks through `GameState`, and `upgrade_tree_view.gd` / `upgrade_tree_node_widget.gd` render the overlay.
-Upgrade costs are currently cash-only unless the user asks otherwise. Do not add effects for removed systems.
+- The upgrade tree lives under `scripts/upgrades/`: `upgrade_defs.gd` declares authored node/effect data, `upgrade_registry.gd` normalizes and exposes it, `upgrade_service.gd` validates costs/prereqs and applies ranks through `GameState`, and `upgrade_tree_view.gd` / `upgrade_tree_node_widget.gd` render the overlay.
+- Visible nodes, connector lines, outlines, and faces relay ownership, prerequisite path state, affordability, and tracking with white/grey/red/green/purple styling
 
 Core loop
 - Seeds: the seed button alternates seed type and emits draggable seeds.
 - Crops: seeds dropped on empty crop plots grow into crops with capacity; prey reserve and consume matching crop capacity.
-- Prey: prey spawn from the left into the staging area, wander with pauses, feed from matching crops, become fattened, then exit right unless dragged to the creature.
+- Prey: prey spawn from the left into the staging area, wander, feed from matching crops, become fattened, then exit right unless dragged to the creature.
 - Creature: accepts only fattened prey. Feeding grants satiety until the current tier threshold is met; claiming growth applies the tier reward and grows the creature.
 - Resources: feeding prey to the creature emits bones, viscera, and prey-specific drops into the Resource Area. Resources can be clicked, stored up to wallet caps, sold, or auto-sold.
 
@@ -47,12 +48,12 @@ Areas
 - Exit Area: right lower play area where fattened prey leave and despawn.
 
 Passive object placement
-Loose passive objects use shared avoidance/landing rules where applicable: seeds, creature-dropped resources, and future passive drops. Default clearance is 0px: objects may touch edges but should not overlap unless no valid landing can be found. Landing searches use 40/80/200/400px radii, 12 tries per radius, and in-flight reservations.
+Loose passive objects use shared/generic avoidance/landing rules where applicable: seeds, creature-dropped resources, and future passive drops.
 
 Bone servants / dormant minions
 Minion rats are dormant with cap 0. Their retained legacy code is only a future bone-servant starting point, mainly for loose resource pickup assignment/cleanup. Do not revive old fudge, container, or eat/transport jobs.
 
-Removed systems
+Removed legacy systems
 Door, fudge production, containers, pathogen, chum, wild-rat behavior, trad-animal behavior, cheese crumbs, resource feeding, and auto-feed are removed from the live game. New work should not reference them except to safely delete or quarantine dormant legacy code.
 
 ---
