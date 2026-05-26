@@ -285,6 +285,9 @@ func roll_prey_type_id() -> String:
 # Passive object drift timing for seeds, creature-dropped resources, and future
 # passive objects that use the shared avoidance tweening path.
 var resource_drop_drift_seconds: float = 0.5
+# Creature-fed resource bursts pick their first landing points within this
+# shared radius before normal passive overlap bounce can spread them out.
+var resource_drop_batch_radius_px: float = 40.0
 
 var rat_eat_time_seconds: float = 2.0
 var rat_move_speed_px_per_second: float = 325.0
@@ -944,7 +947,10 @@ func get_resource_collectible_despawn_seconds() -> float:
 
 func get_resource_drop_drift_seconds() -> float:
 	return maxf(0.0, resource_drop_drift_seconds + get_tuning_float_bonus("resource_drop_drift_seconds"))
- 
+
+func get_resource_drop_batch_radius_px() -> float:
+	return maxf(0.0, resource_drop_batch_radius_px + get_tuning_float_bonus("resource_drop_batch_radius_px"))
+
 func get_rat_eat_time_seconds() -> float:
 	return maxf(0.0, rat_eat_time_seconds + get_tuning_float_bonus("rat_eat_time_seconds"))
 

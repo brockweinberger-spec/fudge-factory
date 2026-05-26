@@ -5621,21 +5621,6 @@ func _candidate_ok_against_blockers(
 			return false
 	return true
 
-func _candidate_ok_against_blocker_rects(
-	candidate_global_pos: Vector2,
-	candidate_size: Vector2,
-	blocker_rects: Array[Rect2],
-	buffer_px: float = PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX
-) -> bool:
-	# Rect-only version of the uniform passive avoidance gate. Used when a
-	# subsystem needs custom bounds, such as creature resources landing inside
-	# the Resource Area instead of the broader feeding-area guides.
-	var candidate := Rect2(candidate_global_pos, candidate_size)
-	for blocker_rect in blocker_rects:
-		if candidate.intersects(_expanded_rect(blocker_rect, buffer_px)):
-			return false
-	return true
-
 func _find_bounce_target_global_pos(
 		ctrl: Control,
 		blockers: Array[Control],
@@ -5741,12 +5726,6 @@ func _get_feeding_occupant_rects_global(except_ctrl: Control = null) -> Array[Re
 	for k in _landing_reservations.keys():
 		rects.append(_landing_reservations[k])
 	return rects
-
-func _get_passive_resource_blocker_rects_global(except_ctrl: Control = null) -> Array[Rect2]:
-	# Resource-area placement uses the same passive avoidance data as the
-	# shared passive-object bounce system: already landed passive objects plus in-flight
-	# landing reservations from current or earlier dumps.
-	return _get_feeding_occupant_rects_global(except_ctrl)
 
 # --- Landing reservations ---
 func _reserve_landing_rect_for(ctrl: Control, landing_top_left_global: Vector2) -> void:
@@ -5926,24 +5905,52 @@ func _tween_move_passive_feeding_group_to(
 	)
 
 func _on_creature_prey_fed(prey_type_id: String, feed_origin_global: Vector2, growth_steps_completed: int) -> void:
+	# Roll the whole feeding payout first so all resource types share one burst
+	# center before normal passive overlap handling spreads occupied drops.
+	var drop_entries: Array[Dictionary] = []
+	var max_collectible_size := Vector2.ZERO
+
 	for resource_key in GameState.get_prey_resource_drop_keys(prey_type_id):
 		var min_drop: int = GameState.get_prey_resource_drop_min(prey_type_id, resource_key)
 		var max_drop: int = GameState.get_prey_resource_drop_max(prey_type_id, resource_key)
 		if max_drop <= 0:
 			continue
 		var count: int = _rng.randi_range(min_drop, max_drop)
-		_spawn_creature_resource_collectibles(
+		if count <= 0:
+			continue
+		var collectible_size: Vector2 = _get_collectible_size_for_resource_variant(
 			resource_key,
-			count,
+			GameState.RESOURCE_VARIANT_BASE
+		)
+		max_collectible_size = Vector2(
+			maxf(max_collectible_size.x, collectible_size.x),
+			maxf(max_collectible_size.y, collectible_size.y)
+		)
+		drop_entries.append({
+			"resource_key": resource_key,
+			"count": count,
+		})
+
+	if drop_entries.is_empty():
+		return
+
+	var landing_rect := _get_creature_resource_landing_rect(growth_steps_completed)
+	var batch_center := _pick_creature_resource_batch_center(landing_rect, max_collectible_size)
+	for entry in drop_entries:
+		_spawn_creature_resource_collectibles(
+			String(entry.get("resource_key", "")),
+			int(entry.get("count", 0)),
 			feed_origin_global,
-			growth_steps_completed
+			landing_rect,
+			batch_center
 		)
 
 func _spawn_creature_resource_collectibles(
 	resource_key: String,
 	count: int,
 	feed_origin_global: Vector2,
-	growth_steps_completed: int
+	landing_rect: Rect2,
+	batch_center: Vector2
 ) -> void:
 	# Creature-fed prey eject loose resources from the creature center into the
 	# resource area, reusing the shared collectible pickup and passive placement.
@@ -5956,7 +5963,6 @@ func _spawn_creature_resource_collectibles(
 		push_error("Main: no collectible scene is registered for creature resource '%s'." % resource_key)
 		return
 
-	var landing_rect := _get_creature_resource_landing_rect(growth_steps_completed)
 	for _i in range(count):
 		var collectible_ctrl: Control = _resource_drop_director.instantiate_collectible(resource_key, GameState.RESOURCE_VARIANT_BASE)
 		if collectible_ctrl == null:
@@ -5968,7 +5974,11 @@ func _spawn_creature_resource_collectibles(
 
 		var collectible_size := _get_collectible_control_size(collectible_ctrl)
 		collectible_ctrl.global_position = feed_origin_global - collectible_size * 0.5
-		var target_pos := _pick_creature_resource_landing_top_left(landing_rect, collectible_size)
+		var target_pos := _pick_creature_resource_batch_landing_top_left(
+			landing_rect,
+			collectible_size,
+			batch_center
+		)
 		_tween_move_passive_feeding_object_to(
 			collectible_ctrl,
 			target_pos,
@@ -6004,52 +6014,42 @@ func _get_resource_area_rect() -> Rect2:
 		Vector2(canvas_rect.size.x * 0.40, canvas_rect.size.y * 0.16)
 	)
 
-func _pick_creature_resource_landing_top_left(landing_rect: Rect2, collectible_size: Vector2) -> Vector2:
-	# Creature resource drops use the same passive avoidance policy as other
-	# passive objects, but clamp the search to the Resource Area landing rect.
-	# Blockers include landed resources and in-flight landing reservations, so
-	# later dumps and later items in the same dump avoid earlier landings.
-	var blocker_rects := _get_passive_resource_blocker_rects_global()
-	var preferred := _pick_random_top_left_inside_rect(landing_rect, collectible_size)
-	if _candidate_ok_against_blocker_rects(preferred, collectible_size, blocker_rects):
-		return preferred
-
-	var radii := [40.0, 80.0, 200.0, 400.0]
-	var attempts_per_radius := 12
-	for radius in radii:
-		var best_valid_candidate: Variant = null
-		var best_valid_distance: float = INF
-		for _i in range(attempts_per_radius):
-			var angle: float = _rng.randf_range(0.0, TAU)
-			var distance: float = _rng.randf_range(0.0, radius)
-			var raw_candidate: Vector2 = preferred + Vector2(cos(angle), sin(angle)) * distance
-			var candidate := _nearest_valid_top_left_inside_rect(collectible_size, raw_candidate, landing_rect)
-			if _candidate_ok_against_blocker_rects(candidate, collectible_size, blocker_rects):
-				var candidate_distance: float = candidate.distance_to(preferred)
-				if candidate_distance < best_valid_distance:
-					best_valid_distance = candidate_distance
-					best_valid_candidate = candidate
-		if best_valid_candidate != null:
-			return best_valid_candidate
-
-	return preferred
-
-func _pick_random_top_left_inside_rect(bounds_rect: Rect2, collectible_size: Vector2) -> Vector2:
-	var min_center := bounds_rect.position + collectible_size * 0.5
-	var max_center := bounds_rect.position + bounds_rect.size - collectible_size * 0.5
-	var center := Vector2(
+func _pick_creature_resource_batch_center(landing_rect: Rect2, max_collectible_size: Vector2) -> Vector2:
+	# Picks one shared legal center for a creature-fed resource burst so each
+	# collectible starts clustered before the normal passive bounce resolves overlap.
+	var min_center := landing_rect.position + max_collectible_size * 0.5
+	var max_center := landing_rect.position + landing_rect.size - max_collectible_size * 0.5
+	return Vector2(
 		_rng.randf_range(min_center.x, maxf(min_center.x, max_center.x)),
 		_rng.randf_range(min_center.y, maxf(min_center.y, max_center.y))
 	)
-	return center - collectible_size * 0.5
 
-func _nearest_valid_top_left_inside_rect(candidate_size: Vector2, desired_top_left: Vector2, bounds_rect: Rect2) -> Vector2:
-	var max_x: float = bounds_rect.position.x + maxf(0.0, bounds_rect.size.x - candidate_size.x)
-	var max_y: float = bounds_rect.position.y + maxf(0.0, bounds_rect.size.y - candidate_size.y)
-	return Vector2(
-		clampf(desired_top_left.x, bounds_rect.position.x, max_x),
-		clampf(desired_top_left.y, bounds_rect.position.y, max_y)
+func _pick_creature_resource_batch_landing_top_left(
+	landing_rect: Rect2,
+	collectible_size: Vector2,
+	batch_center: Vector2
+) -> Vector2:
+	# Samples this collectible's first attempted landing inside the batch radius.
+	# Occupied targets are intentionally left for the shared passive bounce path.
+	var radius: float = GameState.get_resource_drop_batch_radius_px()
+	var offset := Vector2.ZERO
+	if radius > 0.0:
+		var angle: float = _rng.randf_range(0.0, TAU)
+		var distance: float = _rng.randf_range(0.0, radius)
+		offset = Vector2(cos(angle), sin(angle)) * distance
+	var desired_center := batch_center + offset
+	var min_center := landing_rect.position + collectible_size * 0.5
+	var max_center := landing_rect.position + landing_rect.size - collectible_size * 0.5
+	var clamped_center := Vector2(
+		clampf(desired_center.x, min_center.x, maxf(min_center.x, max_center.x)),
+		clampf(desired_center.y, min_center.y, maxf(min_center.y, max_center.y))
 	)
+	return clamped_center - collectible_size * 0.5
+
+func _get_collectible_size_for_resource_variant(resource_key: String, resource_variant_id: String) -> Vector2:
+	if _resource_drop_director == null:
+		return Vector2(18.0, 18.0)
+	return _resource_drop_director.get_collectible_size(resource_key, resource_variant_id)
 
 func _get_collectible_control_size(collectible_ctrl: Control) -> Vector2:
 	var collectible_size := Vector2(18.0, 18.0)
