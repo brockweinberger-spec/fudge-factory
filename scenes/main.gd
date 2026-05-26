@@ -66,7 +66,6 @@ var feeding_guides = null
 @onready var creature: Control = get_node_or_null("%Creature") as Control
 @onready var prey_director: Node = get_node_or_null("PreyDirector")
 
-@onready var phone_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder")
 @onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
 @onready var resources_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder")
 @onready var resources_chart: Control = %ResourcesChart
@@ -156,7 +155,6 @@ const PATHOGEN_BAR_FILL_COLOR: Color = Color(0.48, 0.20, 0.72, 1.0)
 const PATHOGEN_BAR_TEXT_COLOR: Color = Color(1, 1, 1, 1)
 const PATHOGEN_BAR_SIDE_PADDING: float = 2.0
 const PATHOGEN_BAR_VERTICAL_PADDING: float = 2.0
-const METERS_STACK_PHONE_VISIBLE_LEFT: float = 380.0
 const METERS_STACK_LEFT_GUTTER: float = 0.0
 const METERS_STACK_RIGHT_EDGE: float = 668.0
 const BIG_METER_BAR_WIDTH_THRESHOLD: float = 334.0
@@ -444,25 +442,13 @@ func _play_standard_increase_pulse(target_control: Control) -> void:
 	helper.play()
 
 func _setup_top_left_meter_layout() -> void:
-	# Keeps the meter stack paired with the phone placeholder: when the phone is
-	# hidden, the bars expand into that fixed slot without changing their right edge.
-	if phone_placeholder == null or not is_instance_valid(phone_placeholder):
-		return
-	if not phone_placeholder.visibility_changed.is_connected(_sync_top_left_meter_layout):
-		phone_placeholder.visibility_changed.connect(_sync_top_left_meter_layout)
 	_sync_top_left_meter_layout()
 
 func _sync_top_left_meter_layout() -> void:
-	if phone_placeholder == null or not is_instance_valid(phone_placeholder):
-		return
 	if meters_stack == null or not is_instance_valid(meters_stack):
 		return
 
-	var left_edge := METERS_STACK_PHONE_VISIBLE_LEFT
-	if not phone_placeholder.visible:
-		left_edge = METERS_STACK_LEFT_GUTTER
-
-	meters_stack.offset_left = left_edge
+	meters_stack.offset_left = METERS_STACK_LEFT_GUTTER
 	meters_stack.offset_right = METERS_STACK_RIGHT_EDGE
 	_layout_pathogen_bar()
 	_layout_satiety_bar()

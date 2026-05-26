@@ -145,22 +145,9 @@ offset_right = 668.0
 offset_bottom = 432.0
 mouse_filter = 2
 
-[node name="PhonePlaceholder" type="PanelContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupA" unique_id=396541480]
-visible = false
-custom_minimum_size = Vector2(365, 432)
-layout_mode = 0
-offset_right = 40.0
-offset_bottom = 40.0
-
-[node name="Label" type="Label" parent="UILayout/SafeMargin/LayoutCanvas/GroupA/PhonePlaceholder" unique_id=1237202271]
-layout_mode = 2
-text = "PHONE"
-horizontal_alignment = 1
-
 [node name="MetersStack" type="VBoxContainer" parent="UILayout/SafeMargin/LayoutCanvas/GroupA" unique_id=1483238220]
 layout_mode = 0
-offset_left = 380.0
-offset_right = 420.0
+offset_right = 668.0
 offset_bottom = 40.0
 theme_override_constants/separation = 15
 
