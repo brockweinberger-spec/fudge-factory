@@ -19,27 +19,9 @@ const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 @export var resource_row_scene: PackedScene
 @export var minion_rat_scene: PackedScene
 
-var door_scene: PackedScene = null
-var fudge_scene: PackedScene = null
-var super_fudge_scene: PackedScene = null
-var mega_fudge_scene: PackedScene = null
-var wild_rat_scene: PackedScene = null
-var trash_panda_scene: PackedScene = null
-var squirrel_scene: PackedScene = null
-var mutt_scene: PackedScene = null
-var cat_scene: PackedScene = null
-var skunk_scene: PackedScene = null
-
-# Emitted when the set of overlaps between *landed* Feeding Area occupants changes.
-# - pairs: indices into _feeding_occupants (Vector2i(a, b) where a < b)
-# - occupants: the current occupants array so listeners can map indices -> instances
-# NOTE: indices are only stable for a given moment (they can shift if occupants are removed).
-signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control])
-
 @onready var readout: Label = get_node_or_null("%Readout") as Label
 @onready var test_button: Button = get_node_or_null("%TestButton") as Button
 @onready var upgrades_button: Button = get_node_or_null("%UpgradesButton") as Button
-@onready var chum_button: Button = get_node_or_null("%ChumButton") as Button
 @onready var options_button: Button = get_node_or_null("%OptionsButton") as Button
 @onready var upgrades_overlay: Control = get_node_or_null("%UpgradesOverlay") as Control
 @onready var options_overlay: Control = get_node_or_null("%OptionsOverlay") as Control
@@ -56,12 +38,10 @@ signal feeding_overlap_changed(pairs: Array[Vector2i], occupants: Array[Control]
 @onready var options_return_button: Button = get_node_or_null("OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox/ReturnButton") as Button
 @onready var options_exit_game_button: Button = get_node_or_null("OptionsOverlay/OverlayCenter/OverlayPanel/OverlayInnerMargin/OverlayVBox/ExitGameButton") as Button
 @onready var upgrades_tree_content: UpgradeTreeView = get_node_or_null("%UpgradesTreeContent") as UpgradeTreeView
-@onready var door_row: HBoxContainer = get_node_or_null("%DoorRow") as HBoxContainer
 @onready var spawn_layer: Control = %SpawnLayer
 @onready var animal_layer: Control = %AnimalLayer
 @onready var carry_layer: Control = %CarryLayer
 @onready var drag_layer: Control = %DragLayer
-var feeding_guides = null
 @onready var active_container = get_node_or_null("%ActiveContainer")
 @onready var creature: Control = get_node_or_null("%Creature") as Control
 @onready var prey_director: Node = get_node_or_null("PreyDirector")
@@ -72,29 +52,17 @@ var feeding_guides = null
 @onready var resources_list: VBoxContainer = resources_chart.get_node("ResourcesMargin/ResourcesVBox/List") as VBoxContainer
 @onready var cash_panel: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/CashPlaceholder")
 @onready var cash_label: Label = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/CashUpgradesStack/CashPlaceholder/Label")
-@onready var pathogen_bar_root: Control = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder") as Control
-@onready var pathogen_bar_frame: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFrame") as ColorRect
-@onready var pathogen_bar_fill: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/PathogenBarFill") as ColorRect
-@onready var pathogen_label: Label = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/PathogenPlaceholder/Label") as Label
 @onready var satiety_bar_root: Control = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder") as Control
 @onready var satiety_bar_frame: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/SatietyBarFrame") as ColorRect
 @onready var satiety_bar_fill: ColorRect = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/SatietyBarFill") as ColorRect
 @onready var satiety_label: Label = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack/SatietyPlaceholder/Label") as Label
 
-# Keep references so we can locate a door by its id for spawning.
-var _doors: Array[Control] = []
-var _last_effective_knocks_per_fudge: int = -1
-var _displayed_pathogen_fraction: float = 0.0
-var _pathogen_fill_tween: Tween = null
-var _pathogen_tooltip_popup: Control = null
-# Satiety bar animation state -- same pattern as the pathogen bar.
 var _displayed_satiety_fraction: float = 0.0
 var _satiety_fill_tween: Tween = null
 # Floating tooltip popup shown while the satiety bar is hovered. Created on
 # mouse enter, repositioned on mouse motion, destroyed on mouse exit. Kept
 # null while hidden so visibility checks are simple `!= null` tests.
 var _satiety_tooltip_popup: Control = null
-var _chum_tooltip_popup: Control = null
 var _resource_tooltip_popup: Control = null
 var _resource_tooltip_resource_key: String = ""
 var _resource_tooltip_target_kind: String = ""
@@ -104,13 +72,10 @@ var _resource_tooltip_target_kind: String = ""
 # the reveal-jiggle only fires once per session.
 var _has_jiggled_satiety_reveal: bool = false
 var _has_jiggled_upgrades_reveal: bool = false
-var _has_jiggled_chum_reveal: bool = false
 var _has_jiggled_first_sell_button: bool = false
 var _first_sell_jiggle_button: Control = null
 var _first_sell_jiggle_resource_key: String = ""
-var _last_pathogen_band_index: int = -1
 
-const CRUMB_GAP_X: float = 6.0
 const MINION_RAT_STATE_IDLE: int = 0
 const MINION_RAT_STATE_ENTERING: int = 1
 const MINION_RAT_STATE_WANDERING: int = 2
@@ -128,37 +93,12 @@ const DEBUG_TYPED_MINION_RAT_TRACE: bool = true
 const MINION_RAT_STANDARD_SIZE: Vector2 = Vector2(72.0, 36.0)
 const MINION_RAT_MUTANT_SIZE: Vector2 = Vector2(86.4, 43.2)
 const MINION_RAT_KING_SIZE: Vector2 = Vector2(93.6, 93.6)
-const TRAD_ANIMAL_STATE_IDLE: int = 0
-const TRAD_ANIMAL_STATE_ENTERING: int = 1
-const TRAD_ANIMAL_STATE_WANDERING: int = 2
-const TRAD_ANIMAL_STATE_PURSUING: int = 3
-const TRAD_ANIMAL_STATE_EATING: int = 4
-const TRAD_ANIMAL_STATE_EXITING: int = 5
-const TRAD_ANIMAL_VARIANT_STANDARD: String = "standard"
-const TRAD_ANIMAL_VARIANT_SUPER: String = "super"
-const TRAD_ANIMAL_VARIANT_MEGA: String = "mega"
-const WILD_RAT_STATE_IDLE: int = 0
-const WILD_RAT_STATE_ENTERING: int = 1
-const WILD_RAT_STATE_WANDERING: int = 2
-const WILD_RAT_STATE_PURSUING: int = 3
-const WILD_RAT_STATE_EATING: int = 4
-const WILD_RAT_STATE_EXITING: int = 5
-const TRAD_HOME_SIDE_LEFT: String = "left"
-const TRAD_HOME_SIDE_RIGHT: String = "right"
-const CONTAINER_FEED_SIDE_LEFT: String = "left"
-const CONTAINER_FEED_SIDE_RIGHT: String = "right"
+const MINION_RAT_PURSUIT_REPATH_DISTANCE_PX: float = 1.0
 const ANIMAL_EDGE_OUTSIDE_PX: float = 24.0
 const ANIMAL_ROUTE_REACHED_EPSILON: float = 1.0
-const WILD_RAT_PURSUIT_REPATH_DISTANCE_PX: float = 1.0
-const PATHOGEN_BAR_FRAME_COLOR: Color = Color(0.12, 0.10, 0.09, 0.85)
-const PATHOGEN_BAR_FILL_COLOR: Color = Color(0.48, 0.20, 0.72, 1.0)
-const PATHOGEN_BAR_TEXT_COLOR: Color = Color(1, 1, 1, 1)
-const PATHOGEN_BAR_SIDE_PADDING: float = 2.0
-const PATHOGEN_BAR_VERTICAL_PADDING: float = 2.0
 const METERS_STACK_LEFT_GUTTER: float = 0.0
 const METERS_STACK_RIGHT_EDGE: float = 668.0
 const BIG_METER_BAR_WIDTH_THRESHOLD: float = 334.0
-# Satiety bar visual constants -- mirrors the pathogen bar shell.
 # Fill color is green while a tier is filling, and switches to gold when
 # the bar is either full-and-claimable or all tiers are complete.
 const SATIETY_BAR_FRAME_COLOR: Color = Color(0.12, 0.10, 0.09, 0.85)
@@ -192,34 +132,8 @@ const ANIMAL_WANDER_PAUSE_MAX_SECONDS: float = 0.85
 
 var _rng := RandomNumberGenerator.new()
 var _active_collectibles: int = 0
-var _contained_fudges: Array[Control] = []
-var _carried_fudges: Array[Control] = []
 
-# Auto-knocker real-time accumulator.
-# Reset to zero whenever the target door is NOT currently in a "can receive
-# knocks" state (producing, waiting for production start, or feeding-area
-# fudge cap hit). This is what gives the user-spec cadence of
-# "door-ready -> wait one full interval -> knock -> ... -> production ->
-# (timer dormant) -> production done -> wait one full interval -> knock"
-# rather than banking time during production and instant-firing on reopen.
-var _auto_knocker_elapsed: float = 0.0
 var _minion_rat_population_sync_elapsed_seconds: float = 0.0
-
-# Wild-rat runtime registries.
-# Main owns the world-level relationships so wild-rat behavior can stay
-# orchestrated in one place instead of being scattered across fudge/rat scenes.
-# - _wild_rats: all currently live wild-rat instances
-# - _fudge_to_wild_rat / _wild_rat_to_fudge: one-to-one assignment ownership
-# - _unattended_fudge_elapsed_seconds: sparse real-time timers for fudges that
-#   are currently accumulating unattended time toward wild-rat spawning
-var _wild_rats: Array[Control] = []
-var _fudge_to_wild_rat: Dictionary = {}
-var _wild_rat_to_fudge: Dictionary = {}
-var _unattended_fudge_elapsed_seconds: Dictionary = {}
-var _wild_rat_last_pursuit_target_pos: Dictionary = {}
-# Remembers which side of the current assigned fudge a wild rat is committed to
-# approaching, so the solver does not thrash between left/right every frame.
-var _wild_rat_fudge_face_left: Dictionary = {}
 
 # Minion-rat runtime registries.
 # Main owns the world-level minion lifecycle and one-to-one fudge ownership here
@@ -250,55 +164,17 @@ var _minion_rat_overwatch_refresh_requested: bool = true
 # short real-time sweep so nearby drops are cleaned before job priority resets.
 var _minion_rat_resource_cleanup_center: Dictionary = {}
 var _minion_rat_resource_cleanup_elapsed_seconds: Dictionary = {}
+# Dormant legacy minion placeholders. Minion rats are intentionally left for a
+# later bone-servant pass; these keep their old code inert without restoring the
+# removed old-zone scene wiring.
+var feeding_guides: Node = null
+var _contained_fudges: Array[Control] = []
+var _carried_fudges: Array[Control] = []
 
-# Trad-animal runtime registries.
-# Main owns the world-level passive-population bookkeeping here:
-# - _trad_animals: all currently live trad-animal instances
-# - _trad_animals_by_home_side: grouped live references by authored/current home side
-#   IMPORTANT:
-#   - legal HOME sides are left and right only
-#   - center is NOT a legal home side
-#   - animals may still wander into the center region temporarily, but that does
-#     not make center their home side
-#   - we keep a "center" bucket available defensively for now so future code can
-#     inspect/clean unexpected values without hard-failing, but gameplay logic
-#     should not author or rely on center as a home side
-# - _fudge_to_trad_animal: per-fudge ownership (each fudge assigned to at most one trad animal)
-# - _trad_animal_to_fudges: per-animal reservation queue (one trad animal may reserve many fudges)
-# - _trad_animal_remaining_consumption_capacity: per-animal remaining "fudges left"
-# - _trad_animal_species_id: per-animal authored species id string
-# - _trad_animal_home_side: per-animal current home side (left/right only in intended gameplay)
-# - _trad_animal_assigned_feed_side: per-animal currently assigned container feed side
-# - _trad_animal_container_feed_slot: per-animal current reserved container-edge slot payload
-# - _trad_animal_center_waypoints_remaining: per-animal remaining temporary center
-#   wander targets before the animal returns to normal home-side wandering
-# - _trad_animal_spawn_timer_active: single shared passive spawn-timer ownership flag
-var _trad_animals: Array[Control] = []
-var _trad_animals_by_home_side: Dictionary = {
-	"left": [],
-	"right": [],
-	"center": [],
-}
-var _fudge_to_trad_animal: Dictionary = {}
-var _trad_animal_to_fudges: Dictionary = {}
-var _trad_animal_remaining_consumption_capacity: Dictionary = {}
-var _trad_animal_species_id: Dictionary = {}
-var _trad_animal_variant_id: Dictionary = {}
-var _trad_animal_consumed_fudge_count: Dictionary = {}
-var _trad_animal_home_side: Dictionary = {}
-var _trad_animal_assigned_feed_side: Dictionary = {}
-var _trad_animal_container_feed_slot: Dictionary = {}
-var _trad_animal_center_waypoints_remaining: Dictionary = {}
-var _trad_animal_spawn_timer_active: bool = false
-var _trad_animal_spawn_timer_generation: int = 0
-var _chum_v2_cooldown_remaining_seconds: float = 0.0
-var _chum_v2_marked_trad_animal: Control = null
-var _chum_v2_pending_forced_species_id: String = ""
-
-# Feeding-area occupancy + landing reservations
+# Passive resource placement + landing reservations
 #
 # Motion guard:
-# Some feeding objects can be tween-moved (for example drift-back or bounce).
+# Loose resources can be tween-moved during creature drops or avoidance nudges.
 # While in motion they should be:
 # - temporarily non-interactable
 # - not counted as "landed" occupants
@@ -309,22 +185,6 @@ var _feeding_in_motion: Dictionary = {}
 # in its current placement chain. Once it reaches 3, we accept overlap.
 var _bounce_chain_depth_by_ctrl: Dictionary = {}
 #
-# _feeding_occupants is the single source of truth for "things that exist in the Feeding Area"
-# for spatial logic (overlaps, landing validation, etc.). 
-#
-# IMPORTANT GOTCHA (Godot Control reparent):
-# Dragging moves a Control between SpawnLayer <-> DragLayer via remove_child/add_child.
-# This is a *tree exit + re-enter* moment, so any cleanup connected to tree_exiting can
-# accidentally unregister occupants during drag. Our drag flow should explicitly manage
-# occupant membership: remove while dragging, re-add once landed back in SpawnLayer.
-#
-# Overlap policy:
-# - We only consider *landed* occupants (parent == SpawnLayer).
-# - Overlap checks are currently event-driven (spawn/despawn/drop).
-# - When animals move constantly, we may add a broadphase (spatial hash/grid)
-#   rather than doing a full O(n^2) pair check every frame.
-#   but will do so only after analysing the runtime cost of full O(n^2) pair check
-#   and finding it too great to bear on low-end systems. 
 var _feeding_occupants: Array[Control] = []
 # Rect2 reservations in GLOBAL coords held while an object is drifting to a landing spot.
 # Keyed by instance_id so we can release cleanly.
@@ -450,7 +310,6 @@ func _sync_top_left_meter_layout() -> void:
 
 	meters_stack.offset_left = METERS_STACK_LEFT_GUTTER
 	meters_stack.offset_right = METERS_STACK_RIGHT_EDGE
-	_layout_pathogen_bar()
 	_layout_satiety_bar()
 	_sync_meter_bar_animation_profiles()
 
@@ -466,14 +325,11 @@ func _sync_unlock_gated_ui_visibility() -> void:
 	# These conditions live in GameState so the UI stays revealed after first
 	# gain even if the current visible amount later returns to zero.
 	var has_cash := GameState.has_ever_gained_money()
-	var has_satiety := GameState.has_ever_gained_satiety()
 
 	_set_ui_unlock_visible(cash_panel, has_cash)
 	_set_ui_unlock_visible(upgrades_button, has_cash)
 	_set_ui_unlock_visible(resources_placeholder, GameState.has_any_unlocked_resource())
 	_set_ui_unlock_visible(satiety_bar_root, false)
-	_set_ui_unlock_visible(pathogen_bar_root, false)
-	_set_ui_unlock_visible(chum_button, false)
 
 	# First-reveal breadcrumb jiggles. Each flag is latched on first fire so
 	# the reveal animation only plays the first time its element becomes
@@ -481,8 +337,7 @@ func _sync_unlock_gated_ui_visibility() -> void:
 	if has_cash and not _has_jiggled_upgrades_reveal:
 		_has_jiggled_upgrades_reveal = true
 		_start_ui_jiggle(upgrades_button, "upgrades_click")
-	if has_satiety and not _has_jiggled_satiety_reveal:
-		_has_jiggled_satiety_reveal = true
+	_has_jiggled_satiety_reveal = GameState.has_ever_gained_satiety() or _has_jiggled_satiety_reveal
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Esc closes the currently open modal overlay if there is one.
@@ -608,7 +463,7 @@ func _ensure_standard_jiggle(
 	return helper
 
 func _get_meter_bar_tilt_profile(target_control: Control) -> StringName:
-	# Pathogen and satiety use the gentler big-control animation profile only
+	# Satiety uses the gentler big-control animation profile only
 	# when their actual laid-out width crosses the big meter threshold.
 	if target_control != null and is_instance_valid(target_control):
 		if target_control.size.x > BIG_METER_BAR_WIDTH_THRESHOLD:
@@ -616,7 +471,6 @@ func _get_meter_bar_tilt_profile(target_control: Control) -> StringName:
 	return GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
 
 func _sync_meter_bar_animation_profiles() -> void:
-	_sync_meter_bar_animation_profile(pathogen_bar_root)
 	_sync_meter_bar_animation_profile(satiety_bar_root)
 
 func _sync_meter_bar_animation_profile(target_control: Control) -> void:
@@ -776,65 +630,12 @@ func _on_upgrades_button_pressed() -> void:
 func _on_options_button_pressed() -> void:
 	_open_options_overlay()
 
-func _refresh_chum_button() -> void:
-	if chum_button == null or not is_instance_valid(chum_button):
-		return
-
-	chum_button.text = "CHUM: %s" % GameState.get_active_chum_button_display_name().to_upper()
-
-func _reveal_chum_button() -> void:
-	# Centralizes the Chum unlock reveal so debug triggers and the future upgrade
-	# node both get the same one-shot breadcrumb jiggle behavior.
-	if chum_button == null or not is_instance_valid(chum_button):
-		return
-
-	var was_visible := chum_button.visible
-	chum_button.visible = true
-
-	if not was_visible and not _has_jiggled_chum_reveal:
-		_has_jiggled_chum_reveal = true
-		_start_ui_jiggle(chum_button, "chum_click")
-
-func _on_chum_button_pressed() -> void:
-	# Clicking clears the Chum reveal breadcrumb and advances to the next
-	# unlocked chum table in GameState's authored cycle order.
-	_stop_ui_jiggle(chum_button, "chum_click")
-	GameState.cycle_active_chum_type()
-	_refresh_chum_button()
-
-func _on_chum_button_gui_input(event: InputEvent) -> void:
-	# Mouse motion keeps the Chum spawn-table tooltip pinned beside the cursor.
-	if event is InputEventMouseMotion:
-		_update_chum_tooltip_position()
-
-func _on_chum_button_mouse_entered() -> void:
-	_show_chum_tooltip()
-
-func _on_chum_button_mouse_exited() -> void:
-	_hide_chum_tooltip()
-
-func _on_chum_type_unlocked(_chum_type_id: String) -> void:
-	_refresh_chum_button()
-	_sync_unlock_gated_ui_visibility()
-
-func _on_active_chum_type_changed(_new_chum_type_id: String, _old_chum_type_id: String) -> void:
-	_refresh_chum_button()
-	_refresh_chum_tooltip_if_visible()
-	_refresh_chum_v2_runtime_state()
-	_try_apply_chum_v2_effect()
-
 func _deferred_initial_minion_rat_population_sync() -> void:
 	# Startup sync must wait until after _ready() has finished and Control
 	# layout/guide geometry has had a frame to settle, otherwise animals can
 	# spawn against stale top-left/default positions.
 	await get_tree().process_frame
 	_sync_minion_rat_population_to_cap()
-
-func _deferred_initial_trad_animal_population_check() -> void:
-	# Mirrors the minion-rat startup delay so passive trad-animal timer decisions
-	# happen only after layout/guide geometry has had a frame to settle.
-	await get_tree().process_frame
-	_ensure_trad_animal_spawn_timer_running_if_needed()
 
 func _on_minion_rat_cap_changed(new_cap: int, old_cap: int) -> void:
 	# Any effective minion-cap change can require both exits and later spawns now
@@ -848,11 +649,6 @@ func _on_minion_rat_population_config_changed() -> void:
 	# replacement spawns, so always run the full composition sync.
 	_sync_minion_rat_population_to_cap()
 	_request_minion_rat_overwatch_refresh()
-
-func _on_trad_animal_cap_changed(_new_cap: int, _old_cap: int) -> void:
-	# Runtime cap changes may open new trad-animal slots through upgrades. The
-	# spawn-timer guard is inert if the current population is still at/above cap.
-	_ensure_trad_animal_spawn_timer_running_if_needed()
 
 func _request_minion_rat_overwatch_refresh() -> void:
 	# Event-driven assignment requests coalesce here and are serviced once in
@@ -955,214 +751,6 @@ func _refresh_single_minion_rat_overwatch_assignment(minion_rat_ctrl: Control) -
 
 	_assign_best_available_target_to_minion_rat(minion_rat_ctrl)
 
-func _should_passively_spawn_trad_animal() -> bool:
-	_prune_invalid_trad_animal_runtime_state()
-	return _trad_animals.size() < GameState.get_trad_animal_cap()
-
-func _ensure_trad_animal_spawn_timer_running_if_needed() -> void:
-	# Owns the single shared passive trad-animal spawn timer.
-	# If a timer is already running, this function must pass inertly.
-	if _trad_animal_spawn_timer_active:
-		return
-	if not _should_passively_spawn_trad_animal():
-		return
-
-	var delay_seconds: float = _rng.randf_range(
-		GameState.get_trad_animal_spawn_min_seconds(),
-		GameState.get_trad_animal_spawn_max_seconds()
-	)
-	_trad_animal_spawn_timer_generation += 1
-	var timer_generation: int = _trad_animal_spawn_timer_generation
-	_trad_animal_spawn_timer_active = true
-	_run_trad_animal_spawn_timer(delay_seconds, timer_generation)
-
-func _run_trad_animal_spawn_timer(delay_seconds: float, timer_generation: int) -> void:
-	if delay_seconds > 0.0:
-		await get_tree().create_timer(delay_seconds).timeout
-
-	# If a newer spawn timer generation was armed while this one was waiting,
-	# this older wake-up must do nothing.
-	if timer_generation != _trad_animal_spawn_timer_generation:
-		return
-
-	_trad_animal_spawn_timer_active = false
-
-	if not is_inside_tree():
-		return
-	if not _should_passively_spawn_trad_animal():
-		return
-
-	if _spawn_one_passive_trad_animal():
-		# If a real spawn happened and the cap is still not met, immediately arm the
-		# next single shared timer so passive population continues at the authored rate.
-		_ensure_trad_animal_spawn_timer_running_if_needed()
-
-func _trad_animal_count_line() -> String:
-	_prune_invalid_trad_animal_runtime_state()
-	return "Trad_Animals = %d" % _trad_animals.size()
-
-func _get_trad_animal_spawn_specs() -> Array[Dictionary]:
-	var specs: Array[Dictionary] = [
-		{
-			"species_id": "trash_panda",
-			"scene": trash_panda_scene,
-			"weight": GameState.get_trash_panda_spawn_weight(),
-		},
-		{
-			"species_id": "squirrel",
-			"scene": squirrel_scene,
-			"weight": GameState.get_squirrel_spawn_weight(),
-		},
-		{
-			"species_id": "mutt",
-			"scene": mutt_scene,
-			"weight": GameState.get_mutt_spawn_weight(),
-		},
-		{
-			"species_id": "cat",
-			"scene": cat_scene,
-			"weight": GameState.get_cat_spawn_weight(),
-		},
-		{
-			"species_id": "skunk",
-			"scene": skunk_scene,
-			"weight": GameState.get_skunk_spawn_weight(),
-		},
-	]
-	return specs
-
-func _get_trad_animal_spawn_spec_for_species(species_id: String) -> Dictionary:
-	var clean_species: String = GameState.normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return {}
-
-	for spec in _get_trad_animal_spawn_specs():
-		if String(spec.get("species_id", "")) != clean_species:
-			continue
-		var scene: PackedScene = spec.get("scene", null) as PackedScene
-		if scene == null:
-			return {}
-		return spec
-
-	return {}
-
-func _choose_weighted_trad_animal_spawn_spec() -> Dictionary:
-	# Chooses WHICH trad species should spawn for an already-authorized passive
-	# trad spawn event.
-	#
-	# This function does NOT decide whether a spawn event happens at all.
-	# It only converts the authored GameState weights into one species choice.
-	# Species with a missing scene or a non-positive weight are skipped.
-	var valid_specs: Array[Dictionary] = []
-	var total_weight: int = 0
-
-	for spec in _get_trad_animal_spawn_specs():
-		var scene: PackedScene = spec.get("scene", null) as PackedScene
-		var weight: int = int(spec.get("weight", 0))
-		if scene == null:
-			continue
-		if weight <= 0:
-			continue
-		valid_specs.append(spec)
-		total_weight += weight
-
-	if total_weight <= 0:
-		return {}
-
-	var roll: int = _rng.randi_range(1, total_weight)
-	var running_total: int = 0
-	for spec in valid_specs:
-		running_total += int(spec.get("weight", 0))
-		if roll <= running_total:
-			return spec
-
-	return {}
-
-func _spawn_one_passive_trad_animal() -> bool:
-	# The home-side model is generic:
-	# - choose a legal home side (left/right only)
-	# - spawn from that feeding edge
-	# - keep that side as the animal's authored home side for later wandering/exit rules
-	var forced_species_id: String = _get_valid_chum_v2_pending_forced_species_id()
-	var spawn_spec: Dictionary = {}
-	if forced_species_id != "":
-		# Chum V2 can force only the species for the next natural spawn. Variant
-		# selection below still uses the normal super/mega roll for that species.
-		spawn_spec = _get_trad_animal_spawn_spec_for_species(forced_species_id)
-		if spawn_spec.is_empty():
-			_clear_chum_v2_pending_forced_species()
-			forced_species_id = ""
-
-	if spawn_spec.is_empty():
-		spawn_spec = _choose_weighted_trad_animal_spawn_spec()
-	if spawn_spec.is_empty():
-		return false
-
-	var home_side: String = _get_random_trad_animal_home_side()
-	var scene_to_spawn: PackedScene = spawn_spec.get("scene", null) as PackedScene
-	if scene_to_spawn == null:
-		return false
-
-	var species_id: String = String(spawn_spec.get("species_id", "")).strip_edges()
-	if species_id == "":
-		return false
-
-	var variant_id: String = GameState.roll_trad_animal_variant_for_species(species_id)
-	var initial_capacity: int = _get_initial_trad_animal_fudge_capacity_for_species_id(species_id, variant_id)
-	var trad_animal_ctrl := scene_to_spawn.instantiate() as Control
-	if trad_animal_ctrl == null:
-		return false
-
-	animal_layer.add_child(trad_animal_ctrl)
-	_set_trad_animal_species_id(trad_animal_ctrl, species_id)
-	_set_trad_animal_variant_id(trad_animal_ctrl, variant_id)
-	_register_trad_animal(trad_animal_ctrl)
-	_set_trad_animal_home_side(trad_animal_ctrl, home_side)
-	_set_trad_animal_remaining_consumption_capacity(
-		trad_animal_ctrl,
-		initial_capacity
-	)
-	if forced_species_id != "":
-		# The forced animal becomes the V2 priority target once normal feeding
-		# assignment sees it as eligible inside the Feeding Area.
-		_clear_chum_v2_pending_forced_species()
-		_set_chum_v2_marked_trad_animal(trad_animal_ctrl)
-	_begin_trad_animal_home_side_entry(trad_animal_ctrl, home_side)
-	return true
-
-func _get_random_trad_animal_home_side() -> String:
-	# Legal trad-animal home sides are left/right only.
-	# Center may later be visited temporarily via wander rules, but it is not a home side.
-	#
-	# Home-side selection rule:
-	# - default behavior is random left/right
-	# - exception: if one side currently has at least 50% more trad animals than
-	#   the other side (using the rounded-down threshold), force the NEXT spawn to
-	#   the side with fewer trad animals
-	# - after that forced balancing spawn, selection naturally returns to random
-	#   unless the imbalance condition still exists again
-	var left_count: int = 0
-	var right_count: int = 0
-
-	if _trad_animals_by_home_side.has(TRAD_HOME_SIDE_LEFT):
-		left_count = (_trad_animals_by_home_side[TRAD_HOME_SIDE_LEFT] as Array).size()
-	if _trad_animals_by_home_side.has(TRAD_HOME_SIDE_RIGHT):
-		right_count = (_trad_animals_by_home_side[TRAD_HOME_SIDE_RIGHT] as Array).size()
-
-	if left_count > right_count:
-		# Balancing only engages once the larger side has at least 2 animals.
-		# Then we force the next spawn to the smaller side only if the smaller side
-		# is less than or equal to half of the larger side, rounded down.
-		var allowed_smaller_side: int = int(floor(float(left_count) * 0.5))
-		if left_count >= 2 and right_count <= allowed_smaller_side:
-			return TRAD_HOME_SIDE_RIGHT
-	elif right_count > left_count:
-		var allowed_smaller_side: int = int(floor(float(right_count) * 0.5))
-		if right_count >= 2 and left_count <= allowed_smaller_side:
-			return TRAD_HOME_SIDE_LEFT
-
-	return TRAD_HOME_SIDE_LEFT if _rng.randi_range(0, 1) == 0 else TRAD_HOME_SIDE_RIGHT
-
 func _on_upgrades_overlay_close_button_pressed() -> void:
 	_close_upgrades_overlay()
 
@@ -1225,115 +813,6 @@ func _process(delta: float) -> void:
 	_prune_invalid_minion_rat_runtime_state()
 	if DEBUG_READOUT_ENABLED:
 		_update_readout()
-
-func _tick_chum_v2_runtime(delta: float) -> void:
-	# Advances the shared Chum V2 cooldown and starts one pending priority effect
-	# when the active chum has its matching V2 toggle enabled.
-	if delta > 0.0:
-		_chum_v2_cooldown_remaining_seconds = maxf(0.0, _chum_v2_cooldown_remaining_seconds - delta)
-
-	_refresh_chum_v2_runtime_state()
-	_try_apply_chum_v2_effect()
-
-func _refresh_chum_v2_runtime_state() -> void:
-	var active_species_id: String = GameState.get_active_chum_v2_species_id()
-
-	if _chum_v2_pending_forced_species_id != "":
-		if active_species_id == "" or _chum_v2_pending_forced_species_id != active_species_id:
-			_clear_chum_v2_pending_forced_species()
-
-	if _chum_v2_marked_trad_animal != null:
-		if active_species_id == "":
-			_clear_chum_v2_marked_trad_animal()
-		elif not _is_chum_v2_mark_candidate(_chum_v2_marked_trad_animal, active_species_id, false):
-			_clear_chum_v2_marked_trad_animal()
-
-func _try_apply_chum_v2_effect() -> void:
-	if _chum_v2_cooldown_remaining_seconds > 0.0:
-		return
-
-	var active_species_id: String = GameState.get_active_chum_v2_species_id()
-	if active_species_id == "":
-		return
-	if _chum_v2_marked_trad_animal != null or _chum_v2_pending_forced_species_id != "":
-		return
-
-	var target_trad_animal := _find_best_chum_v2_mark_candidate(active_species_id)
-	if target_trad_animal != null:
-		_set_chum_v2_marked_trad_animal(target_trad_animal)
-		_start_chum_v2_cooldown()
-		return
-
-	if not _get_trad_animal_spawn_spec_for_species(active_species_id).is_empty():
-		_chum_v2_pending_forced_species_id = active_species_id
-		_start_chum_v2_cooldown()
-
-func _start_chum_v2_cooldown() -> void:
-	_chum_v2_cooldown_remaining_seconds = GameState.get_chum_v2_cooldown_seconds()
-
-func _set_chum_v2_marked_trad_animal(trad_animal_ctrl: Control) -> void:
-	_chum_v2_marked_trad_animal = trad_animal_ctrl
-
-func _clear_chum_v2_marked_trad_animal() -> void:
-	_chum_v2_marked_trad_animal = null
-
-func _clear_chum_v2_pending_forced_species() -> void:
-	_chum_v2_pending_forced_species_id = ""
-
-func _get_valid_chum_v2_pending_forced_species_id() -> String:
-	_refresh_chum_v2_runtime_state()
-	if _chum_v2_pending_forced_species_id == "":
-		return ""
-	return _chum_v2_pending_forced_species_id
-
-func _get_chum_v2_marked_trad_animal_for_assignment() -> Control:
-	var active_species_id: String = GameState.get_active_chum_v2_species_id()
-	if active_species_id == "":
-		return null
-	if _chum_v2_marked_trad_animal == null:
-		return null
-	if not _is_chum_v2_mark_candidate(_chum_v2_marked_trad_animal, active_species_id, false):
-		_clear_chum_v2_marked_trad_animal()
-		return null
-	if not _is_trad_animal_inside_feeding_area(_chum_v2_marked_trad_animal):
-		return null
-	return _chum_v2_marked_trad_animal
-
-func _find_best_chum_v2_mark_candidate(species_id: String) -> Control:
-	# Chooses the highest present variant for the armed species. Ties preserve
-	# live trad-animal order so the existing population bookkeeping remains the
-	# stable fallback.
-	var variant_order: Array[String] = [
-		TRAD_ANIMAL_VARIANT_MEGA,
-		TRAD_ANIMAL_VARIANT_SUPER,
-		TRAD_ANIMAL_VARIANT_STANDARD,
-	]
-	for variant_id in variant_order:
-		for trad_animal_ctrl in _trad_animals:
-			if not _is_chum_v2_mark_candidate(trad_animal_ctrl, species_id, true):
-				continue
-			if _get_trad_animal_variant_id(trad_animal_ctrl) == variant_id:
-				return trad_animal_ctrl
-	return null
-
-func _is_chum_v2_mark_candidate(
-	trad_animal_ctrl: Control,
-	species_id: String,
-	require_inside_feeding_area: bool
-) -> bool:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	if not _trad_animals.has(trad_animal_ctrl):
-		return false
-	if _get_trad_animal_species_id(trad_animal_ctrl) != GameState.normalize_trad_animal_species_id(species_id):
-		return false
-	if not _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl):
-		return false
-	if _get_trad_animal_consumed_fudge_count(trad_animal_ctrl) != 0:
-		return false
-	if require_inside_feeding_area and not _is_trad_animal_inside_feeding_area(trad_animal_ctrl):
-		return false
-	return true
 
 func _update_tracked_upgrade_jiggle_runtime(delta: float) -> void:
 	# Drives the tracked-upgrade reminder state. Affordability changes can start
@@ -1955,72 +1434,6 @@ func _refresh_currency_and_satiety_ui() -> void:
 		var wallet_size_text := GameState.format_money_from_cents(GameState.get_cash_wallet_capacity_cents())
 		cash_label.text = "%s / %s" % [current_money_text, wallet_size_text]
 
-func _setup_pathogen_bar() -> void:
-	if pathogen_bar_root == null or not is_instance_valid(pathogen_bar_root):
-		return
-
-	pathogen_bar_root.clip_contents = true
-	pathogen_bar_root.mouse_filter = Control.MOUSE_FILTER_STOP
-
-	if pathogen_bar_frame != null and is_instance_valid(pathogen_bar_frame):
-		pathogen_bar_frame.offset_left = 0.0
-		pathogen_bar_frame.offset_top = 0.0
-		pathogen_bar_frame.offset_right = 0.0
-		pathogen_bar_frame.offset_bottom = 0.0
-		pathogen_bar_frame.color = PATHOGEN_BAR_FRAME_COLOR
-		pathogen_bar_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	if pathogen_bar_fill != null and is_instance_valid(pathogen_bar_fill):
-		pathogen_bar_fill.color = PATHOGEN_BAR_FILL_COLOR
-		pathogen_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	if pathogen_label != null and is_instance_valid(pathogen_label):
-		pathogen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pathogen_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		pathogen_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pathogen_label.add_theme_color_override("font_color", PATHOGEN_BAR_TEXT_COLOR)
-
-	_layout_pathogen_bar()
-	_apply_pathogen_fill_fraction()
-
-	if not pathogen_bar_root.resized.is_connected(_on_pathogen_bar_resized):
-		pathogen_bar_root.resized.connect(_on_pathogen_bar_resized)
-	if not pathogen_bar_root.gui_input.is_connected(_on_pathogen_bar_gui_input):
-		pathogen_bar_root.gui_input.connect(_on_pathogen_bar_gui_input)
-	if not pathogen_bar_root.mouse_entered.is_connected(_on_pathogen_bar_mouse_entered):
-		pathogen_bar_root.mouse_entered.connect(_on_pathogen_bar_mouse_entered)
-	if not pathogen_bar_root.mouse_exited.is_connected(_on_pathogen_bar_mouse_exited):
-		pathogen_bar_root.mouse_exited.connect(_on_pathogen_bar_mouse_exited)
-
-	pathogen_bar_root.mouse_default_cursor_shape = Control.CURSOR_ARROW
-
-	# Attach the breadcrumb jiggle helper so start/stop calls from the
-	# reveal and threshold-crossing paths can drive it without re-creating
-	# the helper every trigger. Seed the band tracker from whatever the
-	# current pathogen value is so a threshold that was already crossed
-	# before _ready finishes (e.g. from loaded state) does not re-fire.
-	_ensure_standard_jiggle(pathogen_bar_root, _get_meter_bar_tilt_profile(pathogen_bar_root))
-	_last_pathogen_band_index = GameState._get_pathogen_band_index_for_points(GameState.get_pathogen_points())
-
-func _sync_pathogen_label() -> void:
-	# Pathogen UI mirrors the door knock-bar style:
-	# - same frame/fill/text shell
-	# - but this meter fills LEFT-TO-RIGHT toward the pathogen cap
-	if pathogen_bar_root == null or not is_instance_valid(pathogen_bar_root):
-		return
-	if pathogen_label == null or not is_instance_valid(pathogen_label):
-		return
-
-	pathogen_label.text = "PATHOGEN\n%s" % GameState.get_pathogen_progress_text()
-
-	var target_points: int = GameState.get_pathogen_target_points()
-	var current_points: int = GameState.get_pathogen_points()
-	var target_fraction: float = 0.0
-	if target_points > 0:
-		target_fraction = clampf(float(current_points) / float(target_points), 0.0, 1.0)
-
-	_tween_pathogen_bar_fraction(target_fraction, 0.18)
-
 func _on_money_changed(_new_amount_cents: int, _delta_cents: int) -> void:
 	_refresh_currency_and_satiety_ui()
 	_refresh_all_registered_resource_rows()
@@ -2028,111 +1441,6 @@ func _on_money_changed(_new_amount_cents: int, _delta_cents: int) -> void:
 	_update_tracked_upgrade_jiggle_runtime(0.0)
 	if _delta_cents > 0:
 		_play_standard_increase_pulse(cash_label)
-
-func _on_pathogen_changed(new_amount: int, _delta: int) -> void:
-	_sync_pathogen_label()
-	_refresh_pathogen_tooltip_if_visible()
-	_sync_unlock_gated_ui_visibility()
-
-	# Threshold-crossing jiggle: if the pathogen amount just moved us into a
-	# higher authored band than we were in before, fire the breadcrumb. Uses
-	# the same "pathogen_mouseover" stopper as the reveal trigger so the two
-	# coalesce when they fire at the same time (e.g. first pathogen gain).
-	var new_band_index: int = GameState._get_pathogen_band_index_for_points(new_amount)
-	if new_band_index > _last_pathogen_band_index and new_band_index >= 0:
-		_start_ui_jiggle(pathogen_bar_root, "pathogen_mouseover")
-	_last_pathogen_band_index = new_band_index
-
-func _layout_pathogen_bar() -> void:
-	if pathogen_bar_root == null or not is_instance_valid(pathogen_bar_root):
-		return
-
-	if pathogen_bar_frame != null and is_instance_valid(pathogen_bar_frame):
-		pathogen_bar_frame.offset_left = 0.0
-		pathogen_bar_frame.offset_top = 0.0
-		pathogen_bar_frame.offset_right = 0.0
-		pathogen_bar_frame.offset_bottom = 0.0
-
-	if pathogen_label != null and is_instance_valid(pathogen_label):
-		pathogen_label.offset_left = 0.0
-		pathogen_label.offset_top = 0.0
-		pathogen_label.offset_right = 0.0
-		pathogen_label.offset_bottom = 0.0
-
-	_apply_pathogen_fill_fraction()
-
-func _apply_pathogen_fill_fraction() -> void:
-	if pathogen_bar_root == null or not is_instance_valid(pathogen_bar_root):
-		return
-	if pathogen_bar_fill == null or not is_instance_valid(pathogen_bar_fill):
-		return
-
-	var fill_width: float = maxf(pathogen_bar_root.size.x - (PATHOGEN_BAR_SIDE_PADDING * 2.0), 0.0)
-	var applied_width: float = fill_width * _displayed_pathogen_fraction
-
-	pathogen_bar_fill.offset_left = PATHOGEN_BAR_SIDE_PADDING
-	pathogen_bar_fill.offset_top = PATHOGEN_BAR_VERTICAL_PADDING
-	pathogen_bar_fill.offset_right = PATHOGEN_BAR_SIDE_PADDING + applied_width
-	pathogen_bar_fill.offset_bottom = -PATHOGEN_BAR_VERTICAL_PADDING
-
-func _set_displayed_pathogen_fraction_for_tween(value: float) -> void:
-	_displayed_pathogen_fraction = clampf(value, 0.0, 1.0)
-	_apply_pathogen_fill_fraction()
-
-func _tween_pathogen_bar_fraction(target_fraction: float, duration_seconds: float) -> void:
-	var clamped_target: float = clampf(target_fraction, 0.0, 1.0)
-	var safe_duration: float = maxf(0.0, duration_seconds)
-
-	if _pathogen_fill_tween != null and is_instance_valid(_pathogen_fill_tween):
-		_pathogen_fill_tween.kill()
-		_pathogen_fill_tween = null
-
-	if is_zero_approx(safe_duration):
-		_displayed_pathogen_fraction = clamped_target
-		_apply_pathogen_fill_fraction()
-		return
-
-	_pathogen_fill_tween = create_tween()
-	_pathogen_fill_tween.set_trans(Tween.TRANS_SINE)
-	_pathogen_fill_tween.set_ease(Tween.EASE_OUT)
-	_pathogen_fill_tween.tween_method(
-		_set_displayed_pathogen_fraction_for_tween,
-		_displayed_pathogen_fraction,
-		clamped_target,
-		safe_duration
-	)
-	_pathogen_fill_tween.finished.connect(_on_pathogen_fill_tween_finished)
-
-func _on_pathogen_fill_tween_finished() -> void:
-	_pathogen_fill_tween = null
-
-func _on_pathogen_bar_resized() -> void:
-	_layout_pathogen_bar()
-	_sync_meter_bar_animation_profile(pathogen_bar_root)
-
-func _on_pathogen_bar_gui_input(event: InputEvent) -> void:
-	# Mouse motion keeps the pathogen tooltip pinned beside the cursor while the
-	# player hovers the bar. Other input does not affect this tooltip.
-	if event is InputEventMouseMotion:
-		_update_pathogen_tooltip_position()
-
-func _on_pathogen_bar_mouse_entered() -> void:
-	# Show the current pathogen-band tooltip on hover if the authored band copy
-	# resolves to a non-empty string for the current pathogen amount.
-	_show_pathogen_tooltip()
-	# Mouse-over is the stopper for every pathogen breadcrumb trigger.
-	_stop_ui_jiggle(pathogen_bar_root, "pathogen_mouseover")
-
-func _on_pathogen_bar_mouse_exited() -> void:
-	_hide_pathogen_tooltip()
-
-# -----------------------------------------------------------------------------
-# Satiety bar (mirrors the pathogen bar pattern)
-# -----------------------------------------------------------------------------
-# The satiety bar fills left-to-right toward the current tier target. When the
-# tier is full it turns gold and becomes clickable (Step 5). These functions
-# own all of the visual state: colors, fill width, tween animation, and the
-# label text that shows "SATIETY\nX / Y" (or CLICK FOR REWARD / COMPLETE).
 
 func _setup_satiety_bar() -> void:
 	# Initializes the satiety bar's visual properties and wires the resize
@@ -2230,7 +1538,7 @@ func _set_displayed_satiety_fraction_for_tween(value: float) -> void:
 
 func _tween_satiety_bar_fraction(target_fraction: float, duration_seconds: float) -> void:
 	# Smoothly animates the satiety fill bar to a new fraction.
-	# Uses the same TRANS_SINE + EASE_OUT curve as the pathogen bar.
+	# Uses the same TRANS_SINE + EASE_OUT curve as the old meter bars.
 	var clamped_target: float = clampf(target_fraction, 0.0, 1.0)
 	var safe_duration: float = maxf(0.0, duration_seconds)
 
@@ -2373,7 +1681,7 @@ func _make_standard_tooltip_panel_style() -> StyleBoxFlat:
 
 func _make_fixed_width_tooltip_body_label(body_text: String) -> Label:
 	# Shared wrapping label for fixed-width tooltip layouts. The explicit inner
-	# width keeps long satiety/pathogen text wrapping downward instead of
+	# width keeps long satiety/reward text wrapping downward instead of
 	# expanding the tooltip wider.
 	var body := Label.new()
 	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2401,43 +1709,6 @@ func _update_tooltip_popup_position(popup: Control) -> void:
 	target_pos.x = clampf(target_pos.x, UpgradeTreeNodeWidget.TOOLTIP_SCREEN_MARGIN, max_x)
 	target_pos.y = clampf(target_pos.y, UpgradeTreeNodeWidget.TOOLTIP_SCREEN_MARGIN, max_y)
 	popup.global_position = target_pos
-
-func _show_pathogen_tooltip() -> void:
-	# Builds and parents the pathogen tooltip for the current authored band.
-	# Empty band text means there is nothing useful to show yet.
-	var band_text: String = GameState.get_pathogen_tooltip_text()
-	if band_text.strip_edges() == "":
-		return
-	if _pathogen_tooltip_popup != null and is_instance_valid(_pathogen_tooltip_popup):
-		_pathogen_tooltip_popup.queue_free()
-	_pathogen_tooltip_popup = _build_pathogen_tooltip_popup(band_text)
-	_get_tooltip_host().add_child(_pathogen_tooltip_popup)
-	_update_pathogen_tooltip_position()
-
-func _hide_pathogen_tooltip() -> void:
-	if _pathogen_tooltip_popup != null and is_instance_valid(_pathogen_tooltip_popup):
-		_pathogen_tooltip_popup.queue_free()
-	_pathogen_tooltip_popup = null
-
-func _refresh_pathogen_tooltip_if_visible() -> void:
-	# Rebuilds the tooltip when the pathogen amount changes so threshold-band
-	# copy updates immediately while the player is still hovering the bar.
-	if _pathogen_tooltip_popup == null or not is_instance_valid(_pathogen_tooltip_popup):
-		return
-	_hide_pathogen_tooltip()
-	_show_pathogen_tooltip()
-
-func _update_pathogen_tooltip_position() -> void:
-	# Pathogen shares the same cursor-follow placement helper as other tooltips.
-	_update_tooltip_popup_position(_pathogen_tooltip_popup)
-
-func _build_pathogen_tooltip_popup(band_text: String) -> Control:
-	# Pathogen tooltips are fixed-width and text-wrapping by design so longer
-	# authored copy grows downward instead of widening the tooltip surface.
-	var root := _make_floating_tooltip_root(BAR_TOOLTIP_FIXED_WIDTH)
-	var margin := _make_standard_tooltip_margin_panel(root)
-	margin.add_child(_make_fixed_width_tooltip_body_label(band_text))
-	return root
 
 func _show_satiety_tooltip() -> void:
 	# Builds and parents a fresh tooltip popup. Skipped when all tiers are
@@ -2509,69 +1780,6 @@ func _build_titled_fixed_width_tooltip_popup(title_text: String, body_text: Stri
 	vbox.add_child(_make_fixed_width_tooltip_body_label(body_text))
 
 	return root
-
-func _show_chum_tooltip() -> void:
-	# Builds the current spawn-table tooltip from live effective spawn weights
-	# so it doubles as a debug view for whatever table is actually active.
-	if chum_button == null or not is_instance_valid(chum_button) or not chum_button.visible:
-		return
-	var body_text: String = _build_chum_spawn_table_tooltip_text()
-	if body_text.strip_edges() == "":
-		return
-	if _chum_tooltip_popup != null and is_instance_valid(_chum_tooltip_popup):
-		_chum_tooltip_popup.queue_free()
-	_chum_tooltip_popup = _build_titled_fixed_width_tooltip_popup("Spawn Table", body_text)
-	_get_tooltip_host().add_child(_chum_tooltip_popup)
-	_update_chum_tooltip_position()
-
-func _hide_chum_tooltip() -> void:
-	if _chum_tooltip_popup != null and is_instance_valid(_chum_tooltip_popup):
-		_chum_tooltip_popup.queue_free()
-	_chum_tooltip_popup = null
-
-func _refresh_chum_tooltip_if_visible() -> void:
-	if _chum_tooltip_popup == null or not is_instance_valid(_chum_tooltip_popup):
-		return
-	_hide_chum_tooltip()
-	_show_chum_tooltip()
-
-func _update_chum_tooltip_position() -> void:
-	_update_tooltip_popup_position(_chum_tooltip_popup)
-
-func _build_chum_spawn_table_tooltip_text() -> String:
-	# Reads the same live GameState spawn-weight getters that passive spawning
-	# uses, then normalizes them to percentages for the debug tooltip.
-	var rows: Array[Dictionary] = [
-		{ "species_id": "trash_panda", "label": "Trash Pandas" },
-		{ "species_id": "squirrel", "label": "Squirrels" },
-		{ "species_id": "mutt", "label": "Mutts" },
-		{ "species_id": "cat", "label": "Cats" },
-		{ "species_id": "skunk", "label": "Skunks" },
-	]
-
-	var total_weight: int = 0
-	for row_any in rows:
-		var row: Dictionary = row_any
-		total_weight += GameState.get_trad_animal_spawn_weight_for_species(String(row.get("species_id", "")))
-
-	var lines: Array[String] = []
-	for row_any in rows:
-		var row: Dictionary = row_any
-		var species_id := String(row.get("species_id", ""))
-		var label := String(row.get("label", species_id))
-		var weight: int = GameState.get_trad_animal_spawn_weight_for_species(species_id)
-		var percent: float = 0.0
-		if total_weight > 0:
-			percent = (float(weight) / float(total_weight)) * 100.0
-		lines.append("%s: %s" % [label, _format_spawn_table_percent(percent)])
-
-	return "\n".join(lines)
-
-func _format_spawn_table_percent(percent: float) -> String:
-	var rounded_percent: int = int(floor(percent + 0.5))
-	if is_equal_approx(percent, float(rounded_percent)):
-		return "%d%s" % [rounded_percent, "%"]
-	return "%.1f%s" % [percent, "%"]
 
 func _update_resource_tooltip_hover() -> void:
 	# Resolves which resource-row hotspot is under the cursor each frame so the
@@ -2910,77 +2118,6 @@ func _perform_resource_hold_repeat_tick(action_kind: String, resource_key: Strin
 		return sold
 	return false
 	
-func _refresh_active_container_from_state() -> void:
-	# Re-sync the live active container from GameState after the active
-	# container index changes.
-	#
-	# responsibilities:
-	# - re-read the active container definition
-	# - update live size/color/capacity visuals
-	# - re-sync the held-count label
-	# - reflow any currently contained fudge into the new footprint
-	#
-	# Overflow handling:
-	# If the new container is smaller than the current contained-fudge value,
-	# spill the rejected value back out into the feeding area as loose chunks.
-	#
-	# Overwatch refresh:
-	# Changing the active container is itself an assignment-relevant event,
-	# because the container's capacity/footprint can immediately change whether
-	# transport jobs are eligible even before overflow release and reflow finish.
-	if active_container == null or not is_instance_valid(active_container):
-		return
-
-	_request_minion_rat_overwatch_refresh()
-	active_container.refresh_from_state()
-	var overflow_value: int = _pop_container_overflow_fudge_value_for_active_capacity()
-	_sync_container_held_count()
-	call_deferred("_deferred_finish_active_container_refresh", overflow_value)
-
-func _deferred_finish_active_container_refresh(overflow_value: int) -> void:
-	# After the active container changes size, let the UI layout system settle
-	# before we sort contained fudges into slots. If we sort too early, we can
-	# use an in-between container rect and place fudges incorrectly.
-	await get_tree().process_frame
-	await get_tree().process_frame
-
-	_reflow_all_contained_fudges_clean_layout()
-	_release_overflow_fudges_from_container(overflow_value)
-	_request_minion_rat_overwatch_refresh()
-
-func _register_wild_rat(wild_rat_ctrl: Control) -> void:
-	# Registers a live wild-rat instance with Main's central world registries.
-	# We also register it as a feeding occupant so overlap/blocker logic can
-	# treat animals as active feeding-area objects.cts.
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	if _wild_rats.has(wild_rat_ctrl):
-		return
-
-	_wild_rats.append(wild_rat_ctrl)
-	_register_feeding_occupant(wild_rat_ctrl)
-
-	wild_rat_ctrl.tree_exiting.connect(func():
-		# Reparenting is not used for wild rats right now, but keep the same
-		# queued-for-deletion guard as the fudge occupant cleanup path.
-		if wild_rat_ctrl != null and is_instance_valid(wild_rat_ctrl) and wild_rat_ctrl.is_queued_for_deletion():
-			_unregister_wild_rat(wild_rat_ctrl)
-	)
-
-func _unregister_wild_rat(wild_rat_ctrl: Control) -> void:
-	# Removes a wild rat from the live registry and clears any assignment it held.
-	if wild_rat_ctrl == null:
-		return
-
-	_clear_wild_rat_assignment_for_rat(wild_rat_ctrl)
-	_wild_rat_last_pursuit_target_pos.erase(wild_rat_ctrl)
-
-	var idx := _wild_rats.find(wild_rat_ctrl)
-	if idx != -1:
-		_wild_rats.remove_at(idx)
-
-	_unregister_feeding_occupant(wild_rat_ctrl)
-	
 func _register_minion_rat(minion_rat_ctrl: Control) -> void:
 	# Registers a live minion-rat instance with Main's central world registry.
 	# We also register it as a feeding occupant so future overlap/blocker logic
@@ -3252,663 +2389,6 @@ func _get_live_minion_rat_counts_by_subtype(include_exiting: bool = false) -> Di
 		counts[subtype_id] = int(counts.get(subtype_id, 0)) + 1
 	return counts
 
-func _normalize_trad_animal_variant_id(variant_id: String) -> String:
-	return GameState.normalize_trad_animal_variant_id(variant_id)
-
-func _get_trad_animal_display_title_for_variant(species_id: String, variant_id: String) -> String:
-	var clean_species: String = GameState.normalize_trad_animal_species_id(species_id)
-	var base_title: String = ""
-	match clean_species:
-		"trash_panda":
-			base_title = "TRASH PANDA"
-		"squirrel":
-			base_title = "SQUIRREL"
-		"mutt":
-			base_title = "MUTT"
-		"cat":
-			base_title = "CAT"
-		"skunk":
-			base_title = "SKUNK"
-		_:
-			base_title = "TRAD ANIMAL"
-
-	match _normalize_trad_animal_variant_id(variant_id):
-		TRAD_ANIMAL_VARIANT_SUPER:
-			return "SUPER %s" % base_title
-		TRAD_ANIMAL_VARIANT_MEGA:
-			return "MEGA %s" % base_title
-		_:
-			return base_title
-
-func _get_trad_animal_name_token_for_species(species_id: String) -> String:
-	match GameState.normalize_trad_animal_species_id(species_id):
-		"trash_panda":
-			return "TrashPanda"
-		"squirrel":
-			return "Squirrel"
-		"mutt":
-			return "Mutt"
-		"cat":
-			return "Cat"
-		"skunk":
-			return "Skunk"
-		_:
-			return "TradAnimal"
-
-func _apply_trad_animal_variant_presentation(trad_animal_ctrl: Control) -> void:
-	# Keeps one reused trad-animal scene visually/routingly aligned with the
-	# spawned species + variant identity without needing variant-specific scenes.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	var species_id: String = _get_trad_animal_species_id(trad_animal_ctrl)
-	if species_id == "":
-		return
-	var variant_id: String = _get_trad_animal_variant_id(trad_animal_ctrl)
-	var trad_size: Vector2 = GameState.get_trad_animal_size_for_variant(species_id, variant_id)
-	if trad_size != Vector2.ZERO:
-		trad_animal_ctrl.custom_minimum_size = trad_size
-		trad_animal_ctrl.size = trad_size
-
-	var name_prefix: String = _get_trad_animal_name_token_for_species(species_id)
-	match variant_id:
-		TRAD_ANIMAL_VARIANT_SUPER:
-			trad_animal_ctrl.name = "Super%s_%d" % [name_prefix, trad_animal_ctrl.get_instance_id()]
-		TRAD_ANIMAL_VARIANT_MEGA:
-			trad_animal_ctrl.name = "Mega%s_%d" % [name_prefix, trad_animal_ctrl.get_instance_id()]
-		_:
-			trad_animal_ctrl.name = "%s_%d" % [name_prefix, trad_animal_ctrl.get_instance_id()]
-
-	if trad_animal_ctrl.has_method("set_display_title"):
-		trad_animal_ctrl.call("set_display_title", _get_trad_animal_display_title_for_variant(species_id, variant_id))
-
-func _register_trad_animal(trad_animal_ctrl: Control) -> void:
-	# Registers a live trad animal with Main's central world registry.
-	# We also register it as a feeding occupant so overlap/blocker logic can
-	# treat animals consistently across species.
-	#
-	# initial species-specific consumption capacity is authored/set by the spawn
-	# path, not hardcoded here.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	if _trad_animals.has(trad_animal_ctrl):
-		return
-
-	_trad_animals.append(trad_animal_ctrl)
-	if not _trad_animal_variant_id.has(trad_animal_ctrl):
-		_set_trad_animal_variant_id(trad_animal_ctrl, TRAD_ANIMAL_VARIANT_STANDARD)
-	_register_feeding_occupant(trad_animal_ctrl)
-	_trad_animal_consumed_fudge_count[trad_animal_ctrl] = 0
-	_set_trad_animal_center_waypoints_remaining(trad_animal_ctrl, 0)
-	_set_trad_animal_assigned_feed_side(trad_animal_ctrl, "")
-	_set_trad_animal_container_feed_slot(trad_animal_ctrl, {})
-
-	trad_animal_ctrl.tree_exiting.connect(func():
-		if trad_animal_ctrl != null and is_instance_valid(trad_animal_ctrl) and trad_animal_ctrl.is_queued_for_deletion():
-			_unregister_trad_animal(trad_animal_ctrl)
-	)
-
-func _unregister_trad_animal(trad_animal_ctrl: Control) -> void:
-	# Removes a trad animal from the live registry and clears any bookkeeping it held.
-	if trad_animal_ctrl == null:
-		return
-
-	_clear_trad_animal_assignment_for_rat(trad_animal_ctrl)
-	_set_trad_animal_home_side(trad_animal_ctrl, "")
-	_release_trad_animal_container_feed_slot(trad_animal_ctrl)
-	_trad_animal_remaining_consumption_capacity.erase(trad_animal_ctrl)
-	_trad_animal_species_id.erase(trad_animal_ctrl)
-	_trad_animal_variant_id.erase(trad_animal_ctrl)
-	_trad_animal_consumed_fudge_count.erase(trad_animal_ctrl)
-	_trad_animal_center_waypoints_remaining.erase(trad_animal_ctrl)
-	if _chum_v2_marked_trad_animal == trad_animal_ctrl:
-		_clear_chum_v2_marked_trad_animal()
-
-	var idx := _trad_animals.find(trad_animal_ctrl)
-	if idx != -1:
-		_trad_animals.remove_at(idx)
-
-	_unregister_feeding_occupant(trad_animal_ctrl)
-	_sync_trad_animal_container_fudge_assignments()
-
-func _set_trad_animal_remaining_consumption_capacity(trad_animal_ctrl: Control, remaining: int) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	_trad_animal_remaining_consumption_capacity[trad_animal_ctrl] = maxi(0, remaining)
-
-func _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl: Control) -> int:
-	if trad_animal_ctrl == null:
-		return 0
-	return int(_trad_animal_remaining_consumption_capacity.get(trad_animal_ctrl, 0))
-
-func _set_trad_animal_species_id(trad_animal_ctrl: Control, species_id: String) -> void:
-	# Species id is the central runtime identity seam for trad animals.
-	# Later per-species helpers (size, speed, eat time, rewards, capacity) branch
-	# from this rather than inferring species from scene structure everywhere.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	_trad_animal_species_id[trad_animal_ctrl] = GameState.normalize_trad_animal_species_id(species_id)
-	_apply_trad_animal_variant_presentation(trad_animal_ctrl)
-
-func _set_trad_animal_variant_id(trad_animal_ctrl: Control, variant_id: String) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	_trad_animal_variant_id[trad_animal_ctrl] = _normalize_trad_animal_variant_id(variant_id)
-	_apply_trad_animal_variant_presentation(trad_animal_ctrl)
-
-func _get_trad_animal_species_id(trad_animal_ctrl: Control) -> String:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return ""
-
-	var stored: String = GameState.normalize_trad_animal_species_id(String(_trad_animal_species_id.get(trad_animal_ctrl, "")))
-	if stored != "":
-		return stored
-
-	# Fallback for robustness if a live trad animal exists before this registry
-	# was populated. The registry path above is the primary path.
-	var lowered_name: String = String(trad_animal_ctrl.name).to_lower()
-	if lowered_name.find("trashpanda") != -1 or lowered_name.find("trash_panda") != -1:
-		return "trash_panda"
-	if lowered_name.find("squirrel") != -1:
-		return "squirrel"
-	if lowered_name.find("mutt") != -1:
-		return "mutt"
-	if lowered_name.find("cat") != -1:
-		return "cat"
-	if lowered_name.find("skunk") != -1:
-		return "skunk"
-	return ""
-
-func _get_trad_animal_variant_id(trad_animal_ctrl: Control) -> String:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return ""
-
-	var stored: String = String(_trad_animal_variant_id.get(trad_animal_ctrl, "")).strip_edges().to_lower()
-	if stored != "":
-		return _normalize_trad_animal_variant_id(stored)
-
-	var lowered_name: String = String(trad_animal_ctrl.name).to_lower()
-	if lowered_name.find("mega") != -1:
-		return TRAD_ANIMAL_VARIANT_MEGA
-	if lowered_name.find("super") != -1:
-		return TRAD_ANIMAL_VARIANT_SUPER
-	return TRAD_ANIMAL_VARIANT_STANDARD
-
-func _get_initial_trad_animal_fudge_capacity_for_species_id(
-	species_id: String,
-	variant_id: String = TRAD_ANIMAL_VARIANT_STANDARD
-) -> int:
-	return GameState.get_trad_animal_fudge_capacity_for_variant(species_id, variant_id)
-
-func _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl: Control) -> int:
-	return _get_initial_trad_animal_fudge_capacity_for_species_id(
-		_get_trad_animal_species_id(trad_animal_ctrl),
-		_get_trad_animal_variant_id(trad_animal_ctrl)
-	)
-
-func _get_trad_animal_eat_time_seconds(trad_animal_ctrl: Control) -> float:
-	return GameState.get_trad_animal_eat_time_seconds_for_variant(
-		_get_trad_animal_species_id(trad_animal_ctrl),
-		_get_trad_animal_variant_id(trad_animal_ctrl)
-	)
-
-func _get_trad_animal_bite_value_in_fudges(trad_animal_ctrl: Control) -> int:
-	# Bite size is variant-driven so super/mega trad animals eat more per chew
-	# without needing a faster timer cadence.
-	return GameState.get_trad_animal_bite_value_in_fudges_for_variant(
-		_get_trad_animal_species_id(trad_animal_ctrl),
-		_get_trad_animal_variant_id(trad_animal_ctrl)
-	)
-
-func _get_trad_animal_consumed_fudge_count(trad_animal_ctrl: Control) -> int:
-	if trad_animal_ctrl == null:
-		return 0
-	return int(_trad_animal_consumed_fudge_count.get(trad_animal_ctrl, 0))
-
-func _add_trad_animal_consumed_fudge_count(trad_animal_ctrl: Control, delta: int) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	if delta == 0:
-		return
-	var old_amount: int = _get_trad_animal_consumed_fudge_count(trad_animal_ctrl)
-	_trad_animal_consumed_fudge_count[trad_animal_ctrl] = maxi(0, old_amount + delta)
-
-func _set_trad_animal_center_waypoints_remaining(trad_animal_ctrl: Control, remaining: int) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	_trad_animal_center_waypoints_remaining[trad_animal_ctrl] = maxi(0, remaining)
-
-func _get_trad_animal_center_waypoints_remaining(trad_animal_ctrl: Control) -> int:
-	if trad_animal_ctrl == null:
-		return 0
-	return int(_trad_animal_center_waypoints_remaining.get(trad_animal_ctrl, 0))
-
-func _set_trad_animal_home_side(trad_animal_ctrl: Control, home_side: String) -> void:
-	if trad_animal_ctrl == null:
-		return
-
-	var previous_side: String = String(_trad_animal_home_side.get(trad_animal_ctrl, ""))
-	if previous_side != "" and _trad_animals_by_home_side.has(previous_side):
-		var prev_bucket: Array = _trad_animals_by_home_side[previous_side]
-		prev_bucket.erase(trad_animal_ctrl)
-
-	var clean_side: String = String(home_side).strip_edges()
-	if clean_side == "":
-		_trad_animal_home_side.erase(trad_animal_ctrl)
-		return
-
-	# Intended design:
-	# - trad-animal home side should be left or right only
-	# - center is not a legal home side
-	# We are not hard-rejecting unexpected values here yet because this helper is
-	# still being used as flexible bookkeeping during the feature build-out.
-	_trad_animal_home_side[trad_animal_ctrl] = clean_side
-	if not _trad_animals_by_home_side.has(clean_side):
-		_trad_animals_by_home_side[clean_side] = []
-	var bucket: Array = _trad_animals_by_home_side[clean_side]
-	if not bucket.has(trad_animal_ctrl):
-		bucket.append(trad_animal_ctrl)
-
-func _get_trad_animal_home_side(trad_animal_ctrl: Control) -> String:
-	if trad_animal_ctrl == null:
-		return ""
-	return String(_trad_animal_home_side.get(trad_animal_ctrl, ""))
-
-func _set_trad_animal_assigned_feed_side(trad_animal_ctrl: Control, feed_side: String) -> void:
-	if trad_animal_ctrl == null:
-		return
-	var clean_side: String = String(feed_side).strip_edges()
-	if clean_side == "":
-		_trad_animal_assigned_feed_side.erase(trad_animal_ctrl)
-		return
-	_trad_animal_assigned_feed_side[trad_animal_ctrl] = clean_side
-
-func _get_trad_animal_assigned_feed_side(trad_animal_ctrl: Control) -> String:
-	if trad_animal_ctrl == null:
-		return ""
-	return String(_trad_animal_assigned_feed_side.get(trad_animal_ctrl, ""))
-
-func _set_trad_animal_container_feed_slot(trad_animal_ctrl: Control, slot_info: Variant) -> void:
-	if trad_animal_ctrl == null:
-		return
-	if slot_info is Dictionary and Dictionary(slot_info).is_empty():
-		_trad_animal_container_feed_slot.erase(trad_animal_ctrl)
-		return
-	_trad_animal_container_feed_slot[trad_animal_ctrl] = slot_info
-
-func _get_trad_animal_container_feed_slot(trad_animal_ctrl: Control) -> Variant:
-	if trad_animal_ctrl == null:
-		return {}
-	return _trad_animal_container_feed_slot.get(trad_animal_ctrl, {})
-
-func _reserve_trad_animal_container_feed_slot(trad_animal_ctrl: Control, slot_info: Dictionary) -> void:
-	# Marks a trad animal as currently reserving/using a container-edge feed slot.
-	# The slot payload is generic on purpose so future species can stash any extra
-	# per-slot metadata they need without changing the reservation API.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	var clean_slot: Dictionary = slot_info.duplicate(true)
-	var side: String = String(clean_slot.get("side", "")).strip_edges()
-	_set_trad_animal_assigned_feed_side(trad_animal_ctrl, side)
-	_set_trad_animal_container_feed_slot(trad_animal_ctrl, clean_slot)
-
-func _release_trad_animal_container_feed_slot(trad_animal_ctrl: Control) -> void:
-	if trad_animal_ctrl == null:
-		return
-	_set_trad_animal_assigned_feed_side(trad_animal_ctrl, "")
-	_set_trad_animal_container_feed_slot(trad_animal_ctrl, {})
-
-func _get_reserved_trad_animal_feed_slot_rects_on_side(side: String, exclude_trad_animal: Control = null) -> Array[Rect2]:
-	var reserved_rects: Array[Rect2] = []
-	var clean_side: String = String(side).strip_edges()
-	for trad_animal_ctrl in _trad_animal_container_feed_slot.keys():
-		if trad_animal_ctrl == exclude_trad_animal:
-			continue
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			continue
-
-		var slot_info: Variant = _get_trad_animal_container_feed_slot(trad_animal_ctrl)
-		if not (slot_info is Dictionary):
-			continue
-		var slot_dict: Dictionary = slot_info
-		if String(slot_dict.get("side", "")).strip_edges() != clean_side:
-			continue
-		if not slot_dict.has("rect"):
-			continue
-		if slot_dict["rect"] is Rect2:
-			reserved_rects.append(slot_dict["rect"])
-	return reserved_rects
-
-func _get_active_container_rect_global() -> Rect2:
-	if active_container == null or not is_instance_valid(active_container):
-		return Rect2()
-	return active_container.get_global_rect()
-
-func _get_container_feed_candidate_sides_for_actor(_actor_rect: Rect2, preferred_side: String = "") -> Array[String]:
-	# Trad animals may only feed from ONE legal side of the active container:
-	# the side matching their home side.
-	#
-	# So this helper should normally be called with a preferred/home side and, in
-	# that case, it returns only that one side. We do not fall back to any other
-	# side for trad animals.
-	var clean_preferred: String = String(preferred_side).strip_edges()
-	if clean_preferred == CONTAINER_FEED_SIDE_LEFT or clean_preferred == CONTAINER_FEED_SIDE_RIGHT:
-		return [clean_preferred]
-	return []
-
-func _get_container_feed_candidate_positions_for_side(
-	container_rect: Rect2,
-	actor_size: Vector2,
-	side: String,
-	candidate_count: int = 7
-) -> Array[Vector2]:
-	# Produces candidate top-left positions that align the requested actor edge
-	# flush with the LEFT or RIGHT side of the container.
-	#
-	# Trad animals do not feed from the top or bottom.
-	var out: Array[Vector2] = []
-	if container_rect.size == Vector2.ZERO:
-		return out
-
-	var clean_side: String = String(side).strip_edges()
-	var count: int = maxi(1, candidate_count)
-
-	match clean_side:
-		CONTAINER_FEED_SIDE_LEFT, CONTAINER_FEED_SIDE_RIGHT:
-			var x: float = container_rect.position.x - actor_size.x if clean_side == CONTAINER_FEED_SIDE_LEFT else container_rect.position.x + container_rect.size.x
-			var start_y: float = container_rect.position.y
-			var end_y: float = container_rect.position.y + container_rect.size.y - actor_size.y
-			if end_y < start_y:
-				end_y = start_y
-			if count == 1 or is_equal_approx(start_y, end_y):
-				out.append(Vector2(x, start_y))
-			else:
-				for i in range(count):
-					var t: float = float(i) / float(count - 1)
-					out.append(Vector2(x, lerpf(start_y, end_y, t)))
-		_:
-			pass
-
-	return out
-
-func _get_container_feed_slot_overlap_area(candidate_rect: Rect2, side: String, exclude_trad_animal: Control = null) -> float:
-	# Scores a candidate against already-reserved trad-animal slots on the same side.
-	# Lower is better; 0 means no overlap at all with current reservations on that side.
-	var total_overlap_area: float = 0.0
-	var reserved_rects: Array[Rect2] = _get_reserved_trad_animal_feed_slot_rects_on_side(side, exclude_trad_animal)
-	for reserved_rect in reserved_rects:
-		var overlap_rect: Rect2 = candidate_rect.intersection(reserved_rect)
-		if overlap_rect.size.x > 0.0 and overlap_rect.size.y > 0.0:
-			total_overlap_area += overlap_rect.size.x * overlap_rect.size.y
-	return total_overlap_area
-
-func _get_assigned_fudges_for_trad_animal(trad_animal_ctrl: Control) -> Array[Control]:
-	if trad_animal_ctrl == null:
-		return []
-
-	var out: Array[Control] = []
-	var raw_queue: Variant = _trad_animal_to_fudges.get(trad_animal_ctrl, [])
-	if not (raw_queue is Array):
-		return out
-
-	for item in raw_queue:
-		var fudge_ctrl := item as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-		if _fudge_to_trad_animal.get(fudge_ctrl, null) != trad_animal_ctrl:
-			continue
-		out.append(fudge_ctrl)
-	return out
-
-func _get_assigned_fudge_for_trad_animal(trad_animal_ctrl: Control) -> Control:
-	var queue: Array[Control] = _get_assigned_fudges_for_trad_animal(trad_animal_ctrl)
-	if queue.is_empty():
-		return null
-	return queue[0]
-
-func _get_trad_animal_reserved_fudge_count(trad_animal_ctrl: Control) -> int:
-	return _get_assigned_fudges_for_trad_animal(trad_animal_ctrl).size()
-
-func _can_trad_animal_reserve_more_fudges(trad_animal_ctrl: Control) -> bool:
-	# Container chunks can now represent many regular-fudge units, so a trad
-	# animal only keeps one live contained target at a time and reacquires after
-	# each bite if more food remains.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
-		return false
-	return _get_trad_animal_reserved_fudge_count(trad_animal_ctrl) == 0
-
-func _sync_trad_animal_active_target_from_queue(trad_animal_ctrl: Control) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	var active_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-	if active_fudge != null:
-		if trad_animal_ctrl.has_method("assign_target"):
-			trad_animal_ctrl.call("assign_target", active_fudge)
-	else:
-		if trad_animal_ctrl.has_method("clear_assigned_target"):
-			trad_animal_ctrl.call("clear_assigned_target")
-
-func _is_trad_animal_currently_center_excursing(trad_animal_ctrl: Control) -> bool:
-	# Center is NOT a legal home side.
-	# This flag only means the trad animal is temporarily spending some wander
-	# waypoints in the center band before returning to normal home-side wandering.
-	#
-	# Assignment policy uses this to deprioritize center-excursing trad animals:
-	# they should only be chosen for container work if no eligible non-center
-	# trad animals are available first.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	return _get_trad_animal_center_waypoints_remaining(trad_animal_ctrl) > 0
-
-func _is_trad_animal_currently_feeding(trad_animal_ctrl: Control) -> bool:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	return _get_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_IDLE) == TRAD_ANIMAL_STATE_EATING
-
-func _is_trad_animal_partially_fed(trad_animal_ctrl: Control) -> bool:
-	# Partially fed trad animals keep their progress after the container runs dry,
-	# so assignment gives them a dedicated retry tier before fresh non-center
-	# candidates regardless of which feeding-area rect they wandered into.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	var consumed_fudges: int = _get_trad_animal_consumed_fudge_count(trad_animal_ctrl)
-	if consumed_fudges <= 0:
-		return false
-	var full_capacity: int = _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl)
-	if full_capacity <= 0:
-		return false
-	return consumed_fudges < full_capacity
-
-func _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl: Control) -> bool:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	if not _trad_animals.has(trad_animal_ctrl):
-		return false
-	if not _can_trad_animal_reserve_more_fudges(trad_animal_ctrl):
-		return false
-
-	var home_side: String = _get_trad_animal_home_side(trad_animal_ctrl)
-	if home_side != TRAD_HOME_SIDE_LEFT and home_side != TRAD_HOME_SIDE_RIGHT:
-		return false
-
-	var state: int = _get_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_IDLE)
-	if state == TRAD_ANIMAL_STATE_EXITING:
-		return false
-
-	return true
-
-func _get_unassigned_contained_fudges_for_trad_animals() -> Array[Control]:
-	var out: Array[Control] = []
-	_prune_invalid_contained_fudges()
-	# The contained-fudge array is ordered bottom -> top, so assignment walks it
-	# in reverse to target the current topmost available chunk first.
-	for i in range(_contained_fudges.size() - 1, -1, -1):
-		var fudge_ctrl := _contained_fudges[i] as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-		if not _is_fudge_in_container(fudge_ctrl):
-			continue
-		if _has_trad_animal_assignment_for_fudge(fudge_ctrl):
-			continue
-		out.append(fudge_ctrl)
-	return out
-
-func _get_trad_animals_in_assignment_priority_order() -> Array[Control]:
-	# Container-fudge assignment priority:
-	# 1) currently feeding animals get first dibs on newly added contained fudge
-	# 2) then partially fed trad animals, regardless of their current feeding-area rect
-	# 3) then the Chum V2 marked fresh animal, if it is ready inside the Feeding Area
-	# 4) then any other eligible non-center-excursing trad animals
-	# 5) only if none of the above exist, center-excursing animals become eligible
-	var feeding_animals: Array[Control] = []
-	var partially_fed_animals: Array[Control] = []
-	var chum_v2_animals: Array[Control] = []
-	var non_center_animals: Array[Control] = []
-	var center_excursion_animals: Array[Control] = []
-	var chum_v2_marked_animal := _get_chum_v2_marked_trad_animal_for_assignment()
-
-	for trad_animal_ctrl in _trad_animals:
-		if not _is_trad_animal_eligible_for_container_assignment(trad_animal_ctrl):
-			continue
-
-		if _is_trad_animal_currently_feeding(trad_animal_ctrl):
-			feeding_animals.append(trad_animal_ctrl)
-			continue
-
-		if _is_trad_animal_partially_fed(trad_animal_ctrl):
-			partially_fed_animals.append(trad_animal_ctrl)
-			continue
-
-		if trad_animal_ctrl == chum_v2_marked_animal:
-			chum_v2_animals.append(trad_animal_ctrl)
-			continue
-
-		if trad_animal_ctrl == _chum_v2_marked_trad_animal:
-			# Keep an unready mark from falling through into ordinary fresh-animal
-			# priority. It will join the V2 tier once it enters the Feeding Area.
-			continue
-
-		if _is_trad_animal_currently_center_excursing(trad_animal_ctrl):
-			center_excursion_animals.append(trad_animal_ctrl)
-			continue
-
-		non_center_animals.append(trad_animal_ctrl)
-
-	var ordered: Array[Control] = []
-	for trad_animal_ctrl in feeding_animals:
-		ordered.append(trad_animal_ctrl)
-	for trad_animal_ctrl in partially_fed_animals:
-		ordered.append(trad_animal_ctrl)
-	for trad_animal_ctrl in chum_v2_animals:
-		ordered.append(trad_animal_ctrl)
-	for trad_animal_ctrl in non_center_animals:
-		ordered.append(trad_animal_ctrl)
-
-	if ordered.is_empty():
-		for trad_animal_ctrl in center_excursion_animals:
-			ordered.append(trad_animal_ctrl)
-
-	return ordered
-
-func _sync_trad_animal_container_fudge_assignments() -> void:
-	# Generic step-7 assignment pass.
-	# Scope:
-	# - only contained fudge matters
-	# - no spawn-on-demand
-	# - assign only to existing eligible trad animals
-	# - a trad animal keeps one live contained target at a time
-	# - each individual fudge belongs to at most one trad animal
-	# - currently feeding trad animals get first dibs on newly added contained fudge
-	# - partially fed trad animals retry before fresh non-center candidates
-	_prune_invalid_trad_animal_runtime_state()
-	_prune_invalid_contained_fudges()
-
-	var ordered_animals: Array[Control] = _get_trad_animals_in_assignment_priority_order()
-	if ordered_animals.is_empty():
-		return
-
-	var unassigned_fudges: Array[Control] = _get_unassigned_contained_fudges_for_trad_animals()
-	if unassigned_fudges.is_empty():
-		return
-
-	for trad_animal_ctrl in ordered_animals:
-		while _can_trad_animal_reserve_more_fudges(trad_animal_ctrl) and not unassigned_fudges.is_empty():
-			var fudge_ctrl: Control = unassigned_fudges.pop_front()
-			_assign_fudge_to_trad_animal(fudge_ctrl, trad_animal_ctrl)
-
-func _choose_container_feed_slot_for_actor(
-	actor_ctrl: Control,
-	actor_size: Vector2,
-	preferred_side: String = "",
-	candidate_sides: Array[String] = []
-) -> Dictionary:
-	# Generic container-edge feeding-slot selection seam.
-	# Responsibilities:
-	# - use the actor's one legal container feed side only
-	# - choose a point along that side
-	# - prefer the candidate with least overlap against already-feeding trad animals
-	#   on that same side
-	# - align using the actor edge that belongs on that side
-	#
-	# For trad animals, this means:
-	# - left-home animals feed from the left side only
-	# - right-home animals feed from the right side only
-	# - no fallback to any other side
-	var container_rect: Rect2 = _get_active_container_rect_global()
-	if container_rect.size == Vector2.ZERO:
-		return {}
-
-	var actor_rect: Rect2 = Rect2(
-		actor_ctrl.global_position if actor_ctrl != null and is_instance_valid(actor_ctrl) else Vector2.ZERO,
-		actor_size
-	)
-
-	var sides_to_try: Array[String] = []
-	if candidate_sides.is_empty():
-		sides_to_try = _get_container_feed_candidate_sides_for_actor(actor_rect, preferred_side)
-	else:
-		sides_to_try = candidate_sides.duplicate()
-
-	if sides_to_try.is_empty():
-		return {}
-
-	var best_slot: Dictionary = {}
-	var best_overlap_area: float = INF
-	var best_distance_to_current: float = INF
-
-	for side in sides_to_try:
-		var candidate_positions: Array[Vector2] = _get_container_feed_candidate_positions_for_side(container_rect, actor_size, side)
-		for target_pos in candidate_positions:
-			var candidate_rect := Rect2(target_pos, actor_size)
-			var overlap_area: float = _get_container_feed_slot_overlap_area(candidate_rect, side, actor_ctrl)
-			var distance_to_current: float = actor_rect.position.distance_to(target_pos)
-
-			if overlap_area < best_overlap_area or (
-				is_equal_approx(overlap_area, best_overlap_area) and distance_to_current < best_distance_to_current
-			):
-				best_overlap_area = overlap_area
-				best_distance_to_current = distance_to_current
-				best_slot = {
-					"side": side,
-					"target_pos": target_pos,
-					"rect": candidate_rect,
-					"overlap_area": overlap_area,
-				}
-
-	return best_slot
-
-func _is_trad_animal_inside_feeding_area(trad_animal_ctrl: Control) -> bool:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	if feeding_guides == null or not is_instance_valid(feeding_guides):
-		return false
-	if feeding_guides.has_method("is_control_fully_inside_feeding_area"):
-		return bool(feeding_guides.call("is_control_fully_inside_feeding_area", trad_animal_ctrl))
-	return false
-
 func _actor_route_ends_near(actor_ctrl: Control, target_pos: Vector2, epsilon: float = 1.0) -> bool:
 	if actor_ctrl == null or not is_instance_valid(actor_ctrl):
 		return false
@@ -3950,349 +2430,6 @@ func _move_actor_directly_toward_target(
 	actor_ctrl.global_position += to_target.normalized() * step
 	return false
 
-func _get_trad_animal_feed_staging_target_global(trad_animal_ctrl: Control, slot_info: Dictionary) -> Vector2:
-	# Returns the inside-feeding-area staging point used immediately before the
-	# animal performs its special direct movement out to the container edge.
-	#
-	# Requirements:
-	# - staging stays fully inside the feeding area
-	# - staging uses the SAME y band as the final outside slot as closely as possible
-	# - staging uses the x position closest to the container from that home side
-	#   (right-most legal x on the left side, left-most legal x on the right side)
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return Vector2.ZERO
-
-	var actor_size: Vector2 = _get_trad_animal_size(trad_animal_ctrl)
-	var fallback_pos: Vector2 = trad_animal_ctrl.global_position
-	var slot_target: Vector2 = Vector2(slot_info.get("target_pos", fallback_pos))
-	var side: String = String(slot_info.get("side", "")).strip_edges()
-
-	if feeding_guides != null and is_instance_valid(feeding_guides):
-		if feeding_guides.has_method("get_edge_feeding_rects_global"):
-			var side_rects: Array = feeding_guides.call("get_edge_feeding_rects_global", side)
-			var best_target: Vector2 = fallback_pos
-			var best_score: float = INF
-
-			for rect_any in side_rects:
-				if not (rect_any is Rect2):
-					continue
-
-				var rect: Rect2 = rect_any
-				var allowed_width: float = rect.size.x - actor_size.x
-				var allowed_height: float = rect.size.y - actor_size.y
-				if allowed_width < 0.0 or allowed_height < 0.0:
-					continue
-
-				var candidate_x: float = rect.position.x
-				if side == CONTAINER_FEED_SIDE_LEFT:
-					candidate_x = rect.position.x + allowed_width
-				elif side == CONTAINER_FEED_SIDE_RIGHT:
-					candidate_x = rect.position.x
-
-				var candidate_y: float = clampf(
-					slot_target.y,
-					rect.position.y,
-					rect.position.y + allowed_height
-				)
-				var candidate: Vector2 = Vector2(candidate_x, candidate_y)
-
-				# Prioritize y alignment with the final feed slot. Use travel distance
-				# only as a light tie-break so we keep the approach visually clean.
-				var score: float = absf(candidate_y - slot_target.y) * 10000.0
-				score += trad_animal_ctrl.global_position.distance_to(candidate)
-				if score < best_score:
-					best_score = score
-					best_target = candidate
-
-			if best_score < INF:
-				return best_target
-
-		if feeding_guides.has_method("nearest_valid_pos_for_size_global"):
-			return feeding_guides.call(
-				"nearest_valid_pos_for_size_global",
-				slot_target,
-				actor_size
-			)
-
-	return fallback_pos
-
-func _is_trad_animal_touching_container_feed_slot(trad_animal_ctrl: Control, slot_info: Dictionary) -> bool:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	if slot_info.is_empty():
-		return false
-	if not slot_info.has("target_pos"):
-		return false
-	if not (slot_info["target_pos"] is Vector2):
-		return false
-
-	var slot_target: Vector2 = slot_info["target_pos"]
-	return trad_animal_ctrl.global_position.distance_to(slot_target) <= ANIMAL_ROUTE_REACHED_EPSILON
-
-func _ensure_trad_animal_reserved_feed_slot_for_current_target(trad_animal_ctrl: Control) -> Dictionary:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return {}
-
-	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-	if assigned_fudge == null or not is_instance_valid(assigned_fudge):
-		return {}
-	if not _is_fudge_in_container(assigned_fudge):
-		return {}
-
-	var home_side: String = _get_trad_animal_home_side(trad_animal_ctrl)
-	if home_side != CONTAINER_FEED_SIDE_LEFT and home_side != CONTAINER_FEED_SIDE_RIGHT:
-		return {}
-
-	var existing_slot: Variant = _get_trad_animal_container_feed_slot(trad_animal_ctrl)
-	if existing_slot is Dictionary:
-		var existing_slot_dict: Dictionary = existing_slot
-		if String(existing_slot_dict.get("side", "")).strip_edges() == home_side and existing_slot_dict.has("target_pos"):
-			return existing_slot_dict
-
-	var chosen_slot: Dictionary = _choose_container_feed_slot_for_actor(
-		trad_animal_ctrl,
-		_get_trad_animal_size(trad_animal_ctrl),
-		home_side
-	)
-	if chosen_slot.is_empty():
-		return {}
-
-	_reserve_trad_animal_container_feed_slot(trad_animal_ctrl, chosen_slot)
-	return chosen_slot
-
-func _reset_trad_animal_eating_progress(trad_animal_ctrl: Control) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	if trad_animal_ctrl.has_method("reset_eat_elapsed_seconds"):
-		trad_animal_ctrl.call("reset_eat_elapsed_seconds")
-
-func _start_trad_animal_eating(trad_animal_ctrl: Control) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	_reset_trad_animal_eating_progress(trad_animal_ctrl)
-	_set_actor_route_waypoints(trad_animal_ctrl, [])
-	_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_EATING)
-
-func _grant_trad_animal_completed_feed_rewards(trad_animal_ctrl: Control) -> void:
-	# Rolls one species-specific resource payout when a trad animal finishes a
-	# full meal. The authored min/max now describe one completed feed event, not
-	# one bite or one consumed fudge unit.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	var species_id: String = _get_trad_animal_species_id(trad_animal_ctrl)
-	var variant_id: String = _get_trad_animal_variant_id(trad_animal_ctrl)
-	var resource_key: String = GameState.get_trad_animal_resource_key_for_species(species_id)
-	if resource_key == "":
-		return
-	var resource_variant_id: String = GameState.get_trad_animal_resource_variant_id_for_variant(species_id, variant_id)
-	var min_count: int = GameState.get_trad_animal_drop_min_per_feed_for_variant(species_id, variant_id)
-	var max_count: int = GameState.get_trad_animal_drop_max_per_feed_for_variant(species_id, variant_id)
-	if max_count < min_count:
-		max_count = min_count
-
-	var drop_count: int = _rng.randi_range(min_count, max_count)
-	if drop_count <= 0:
-		return
-
-	_spawn_resource_collectible_group_above_actor(
-		resource_key,
-		drop_count,
-		trad_animal_ctrl.get_global_rect(),
-		resource_variant_id
-	)
-
-func _should_grant_pathogen_for_trad_animal_exit(trad_animal_ctrl: Control) -> bool:
-	# Pathogen should only be granted when a trad animal finishes exiting AND
-	# has eaten to its full capacity.
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-
-	var species_id: String = _get_trad_animal_species_id(trad_animal_ctrl)
-	if species_id == "":
-		return false
-
-	var required_fudge_count: int = _get_initial_trad_animal_fudge_capacity_for_trad_animal(trad_animal_ctrl)
-	if required_fudge_count <= 0:
-		return false
-
-	var consumed_fudge_count: int = _get_trad_animal_consumed_fudge_count(trad_animal_ctrl)
-	return consumed_fudge_count >= required_fudge_count
-
-func _grant_trad_animal_on_exit_effects(trad_animal_ctrl: Control) -> void:
-	# Narrow exit-effect seam:
-	# - exit-time generic effects live here
-	# - current rule: 1 pathogen only if the animal ate to its capacity before
-	#   finishing its exit
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	if not _should_grant_pathogen_for_trad_animal_exit(trad_animal_ctrl):
-		return
-
-	GameState.add_pathogen_points(1)
-
-func _consume_current_container_fudge_with_trad_animal(trad_animal_ctrl: Control, fudge_ctrl: Control) -> void:
-	# Finalize one trad-animal container consumption.
-	#
-	# Responsibilities:
-	# - remove one bite's worth of contained value from the active container
-	# - decrement this animal's remaining capacity in regular-fudge units
-	# - increment its consumed-fudge bookkeeping by that same value
-	# - preserve the single-active-target model
-	# - trigger one deferred resource payout once the animal fills its capacity
-	#
-	# Important rule:
-	# - pathogen is NOT awarded here
-	# - pathogen is awarded on trad-animal exit
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		_reset_trad_animal_eating_progress(trad_animal_ctrl)
-		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-		return
-	if not _is_fudge_in_container(fudge_ctrl):
-		_reset_trad_animal_eating_progress(trad_animal_ctrl)
-		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-		return
-
-	var contained_total_value: int = _get_contained_fudge_total_value_in_fudges()
-	var remaining_capacity: int = _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl)
-	var bite_value: int = mini(
-		mini(contained_total_value, remaining_capacity),
-		_get_trad_animal_bite_value_in_fudges(trad_animal_ctrl)
-	)
-	if bite_value <= 0:
-		_reset_trad_animal_eating_progress(trad_animal_ctrl)
-		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-		return
-
-	var new_remaining_capacity: int = maxi(0, remaining_capacity - bite_value)
-	_set_trad_animal_remaining_consumption_capacity(trad_animal_ctrl, new_remaining_capacity)
-	_add_trad_animal_consumed_fudge_count(trad_animal_ctrl, bite_value)
-	_rebuild_contained_fudges_to_total_value(
-		maxi(0, contained_total_value - bite_value),
-		fudge_ctrl.global_position
-	)
-	_sync_trad_animal_container_fudge_assignments()
-	_request_minion_rat_overwatch_refresh()
-
-	if new_remaining_capacity <= 0:
-		_grant_trad_animal_completed_feed_rewards(trad_animal_ctrl)
-	_reset_trad_animal_eating_progress(trad_animal_ctrl)
-
-	var next_target := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-	var slot_info: Dictionary = _get_trad_animal_container_feed_slot(trad_animal_ctrl)
-	if next_target != null and is_instance_valid(next_target) and _is_fudge_in_container(next_target) and _is_trad_animal_touching_container_feed_slot(trad_animal_ctrl, slot_info):
-		_start_trad_animal_eating(trad_animal_ctrl)
-	else:
-		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-
-func _finish_trad_animal_after_return_from_container(trad_animal_ctrl: Control) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	_release_trad_animal_container_feed_slot(trad_animal_ctrl)
-
-	# Full trad animals should leave immediately, even if a stale contained-fudge
-	# assignment survived for a frame during stack reconciliation.
-	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
-		_begin_trad_animal_home_side_exit(trad_animal_ctrl)
-		return
-
-	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-	if assigned_fudge != null and is_instance_valid(assigned_fudge) and _is_fudge_in_container(assigned_fudge):
-		_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-		return
-
-	_choose_new_trad_animal_home_side_wander_route(trad_animal_ctrl)
-
-func _should_trad_animal_leave_shared_wander_for_species_logic(trad_animal_ctrl: Control) -> bool:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return false
-	if _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) <= 0:
-		return false
-
-	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-	if assigned_fudge != null and is_instance_valid(assigned_fudge) and _is_fudge_in_container(assigned_fudge):
-		return true
-	return false
-
-func _update_trad_animal_pursuit_runtime(trad_animal_ctrl: Control, delta: float) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-	var has_actionable_target: bool = (
-		assigned_fudge != null
-		and is_instance_valid(assigned_fudge)
-		and _is_fudge_in_container(assigned_fudge)
-		and _get_trad_animal_remaining_consumption_capacity(trad_animal_ctrl) > 0
-	)
-
-	var slot_info: Dictionary = {}
-	if has_actionable_target:
-		slot_info = _ensure_trad_animal_reserved_feed_slot_for_current_target(trad_animal_ctrl)
-	else:
-		slot_info = _get_trad_animal_container_feed_slot(trad_animal_ctrl)
-
-	var move_speed: float = _get_trad_animal_move_speed_px_per_second(trad_animal_ctrl)
-	var inside_feeding_area: bool = _is_trad_animal_inside_feeding_area(trad_animal_ctrl)
-
-	if not has_actionable_target:
-		if not inside_feeding_area and not slot_info.is_empty():
-			var return_staging_target: Vector2 = _get_trad_animal_feed_staging_target_global(trad_animal_ctrl, slot_info)
-			_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-			_set_actor_route_waypoints(trad_animal_ctrl, [])
-			if _move_actor_directly_toward_target(trad_animal_ctrl, return_staging_target, delta, move_speed, ANIMAL_ROUTE_REACHED_EPSILON):
-				_finish_trad_animal_after_return_from_container(trad_animal_ctrl)
-			return
-
-		_finish_trad_animal_after_return_from_container(trad_animal_ctrl)
-		return
-
-	if slot_info.is_empty():
-		_choose_new_trad_animal_home_side_wander_route(trad_animal_ctrl)
-		return
-
-	var staging_target: Vector2 = _get_trad_animal_feed_staging_target_global(trad_animal_ctrl, slot_info)
-	var slot_target: Vector2 = Vector2(slot_info.get("target_pos", staging_target))
-
-	_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-
-	if inside_feeding_area:
-		if trad_animal_ctrl.global_position.distance_to(staging_target) > ANIMAL_ROUTE_REACHED_EPSILON:
-			if not _actor_route_ends_near(trad_animal_ctrl, staging_target, ANIMAL_ROUTE_REACHED_EPSILON):
-				var trad_size: Vector2 = _get_trad_animal_size(trad_animal_ctrl)
-				_set_actor_route_waypoints(
-					trad_animal_ctrl,
-					_build_actor_route_to_pos(trad_animal_ctrl, staging_target, trad_size)
-				)
-			_advance_actor_along_route(
-				trad_animal_ctrl,
-				delta,
-				move_speed,
-				ANIMAL_ROUTE_REACHED_EPSILON
-			)
-			return
-
-		# Once at the staging point, the animal leaves the feeding area using
-		# special direct movement so it reaches the reserved outside feed slot
-		# flush with the container edge on its home side.
-		_set_actor_route_waypoints(trad_animal_ctrl, [])
-		if _move_actor_directly_toward_target(trad_animal_ctrl, slot_target, delta, move_speed, ANIMAL_ROUTE_REACHED_EPSILON):
-			if has_actionable_target:
-				_start_trad_animal_eating(trad_animal_ctrl)
-		return
-
-	# Already outside the feeding area on the container side.
-	if _is_trad_animal_touching_container_feed_slot(trad_animal_ctrl, slot_info):
-		_start_trad_animal_eating(trad_animal_ctrl)
-		return
-
-	_set_actor_route_waypoints(trad_animal_ctrl, [])
-	_move_actor_directly_toward_target(trad_animal_ctrl, slot_target, delta, move_speed, ANIMAL_ROUTE_REACHED_EPSILON)
-
 func _track_fudge_for_animal_runtime(fudge_ctrl: Control) -> void:
 	# Attaches cleanup bookkeeping to a newly spawned fudge so animal runtime
 	# registries cannot retain stale references after the fudge is freed.
@@ -4305,52 +2442,8 @@ func _track_fudge_for_animal_runtime(fudge_ctrl: Control) -> void:
 		if fudge_ctrl != null and is_instance_valid(fudge_ctrl) and fudge_ctrl.is_queued_for_deletion():
 			_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
 			_clear_minion_rat_tracking_for_fudge(fudge_ctrl)
-			_clear_trad_animal_tracking_for_fudge(fudge_ctrl)
+			_clear_removed_animal_tracking_for_fudge(fudge_ctrl)
 	)
-
-func _connect_fudge_drag_signals(fudge_ctrl: Control, source_door_id: int = -1) -> void:
-	# Centralizes drag signal wiring so all fudge instances, including special
-	# door spawns and regular-fudge conversion outputs, share one drag contract.
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return
-	if fudge_ctrl.has_signal("drag_started"):
-		fudge_ctrl.drag_started.connect(_on_fudge_drag_started.bind(source_door_id, fudge_ctrl))
-	if fudge_ctrl.has_signal("drag_released"):
-		fudge_ctrl.drag_released.connect(_on_fudge_drag_released.bind(source_door_id, fudge_ctrl))
-
-func _get_fudge_scene_for_type_id(fudge_type_id: String) -> PackedScene:
-	# Resolves the authored scene used for one produced/overflow fudge node.
-	# Unknown ids fall back to Regular so debug mistakes degrade safely.
-	var clean_type_id := String(fudge_type_id).strip_edges().to_lower()
-	match clean_type_id:
-		GameState.FUDGE_TYPE_SUPER:
-			if super_fudge_scene != null:
-				return super_fudge_scene
-		GameState.FUDGE_TYPE_MEGA:
-			if mega_fudge_scene != null:
-				return mega_fudge_scene
-	return fudge_scene
-
-func _instantiate_fudge_control_for_type_id(fudge_type_id: String, source_door_id: int = -1) -> Control:
-	# Spawns one authored fudge variant and immediately attaches the shared
-	# runtime bookkeeping that loose/containered fudge depends on later.
-	var scene_to_instantiate := _get_fudge_scene_for_type_id(fudge_type_id)
-	if scene_to_instantiate == null:
-		push_error("Main: no fudge scene is configured for fudge type '%s'." % fudge_type_id)
-		return null
-
-	var fudge_ctrl := scene_to_instantiate.instantiate() as Control
-	if fudge_ctrl == null:
-		push_error("Main: fudge scene for type '%s' did not instance as a Control." % fudge_type_id)
-		return null
-
-	_track_fudge_for_animal_runtime(fudge_ctrl)
-	_connect_fudge_drag_signals(fudge_ctrl, source_door_id)
-
-	if fudge_ctrl.size == Vector2.ZERO and fudge_ctrl.custom_minimum_size != Vector2.ZERO:
-		fudge_ctrl.size = fudge_ctrl.custom_minimum_size
-
-	return fudge_ctrl
 
 func _get_fudge_size_with_fallback(fudge_ctrl: Control) -> Vector2:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
@@ -4739,236 +2832,37 @@ func _get_minion_rat_job_display_name(minion_rat_ctrl: Control) -> String:
 		_:
 			return ""
 
-func _assign_fudge_to_trad_animal(fudge_ctrl: Control, trad_animal_ctrl: Control) -> void:
-	# Queue-aware trad reservation binding:
-	# - one fudge belongs to at most one trad animal
-	# - one trad animal keeps only one live contained target at a time
-	# - the actor script still receives a single active target: the queue head
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-	if not _is_fudge_in_container(fudge_ctrl):
-		return
-	if not _can_trad_animal_reserve_more_fudges(trad_animal_ctrl):
-		return
+func _clear_removed_animal_tracking_for_fudge(_fudge_ctrl: Control) -> void:
+	# Old container-feeding reservations are gone; dormant minion code can still
+	# call this cleanup seam without reviving removed animal bookkeeping.
+	return
 
-	var existing_trad_animal := _get_assigned_trad_animal_for_fudge(fudge_ctrl)
-	if existing_trad_animal == trad_animal_ctrl:
-		return
+func _clear_wild_rat_tracking_for_fudge(_fudge_ctrl: Control) -> void:
+	# Wild-rat fudge behavior is disconnected for the refactor baseline.
+	return
 
-	if existing_trad_animal != null and existing_trad_animal != trad_animal_ctrl:
-		return
+func _clear_wild_rat_assignment_for_fudge(_fudge_ctrl: Control) -> void:
+	return
 
-	_fudge_to_trad_animal[fudge_ctrl] = trad_animal_ctrl
-	var queue: Array[Control] = _get_assigned_fudges_for_trad_animal(trad_animal_ctrl)
-	if not queue.has(fudge_ctrl):
-		queue.append(fudge_ctrl)
-	_trad_animal_to_fudges[trad_animal_ctrl] = queue
-	_sync_trad_animal_active_target_from_queue(trad_animal_ctrl)
-	if _chum_v2_marked_trad_animal == trad_animal_ctrl:
-		_clear_chum_v2_marked_trad_animal()
+func _clear_unattended_wild_rat_timer_for_fudge(_fudge_ctrl: Control) -> void:
+	return
 
-func _clear_trad_animal_assignment_for_fudge(fudge_ctrl: Control) -> void:
-	if fudge_ctrl == null:
-		return
-	if not _fudge_to_trad_animal.has(fudge_ctrl):
-		return
+func _prune_invalid_contained_fudges() -> void:
+	_contained_fudges.clear()
 
-	var trad_animal_ctrl := _fudge_to_trad_animal.get(fudge_ctrl, null) as Control
-	_fudge_to_trad_animal.erase(fudge_ctrl)
+func _get_contained_fudge_total_value_in_fudges() -> int:
+	return 0
 
-	if trad_animal_ctrl != null and is_instance_valid(trad_animal_ctrl):
-		var queue: Array[Control] = _get_assigned_fudges_for_trad_animal(trad_animal_ctrl)
-		var idx := queue.find(fudge_ctrl)
-		if idx != -1:
-			queue.remove_at(idx)
-		if queue.is_empty():
-			_trad_animal_to_fudges.erase(trad_animal_ctrl)
-		else:
-			_trad_animal_to_fudges[trad_animal_ctrl] = queue
-		_sync_trad_animal_active_target_from_queue(trad_animal_ctrl)
+func _can_accept_fudge_into_active_container(_fudge_ctrl: Control) -> bool:
+	return false
 
-func _clear_trad_animal_assignment_for_rat(trad_animal_ctrl: Control) -> void:
-	if trad_animal_ctrl == null:
-		return
-	if not _trad_animal_to_fudges.has(trad_animal_ctrl):
-		return
+func _accept_fudge_into_active_container(_fudge_ctrl: Control) -> void:
+	return
 
-	var queue: Array[Control] = _get_assigned_fudges_for_trad_animal(trad_animal_ctrl)
-	_trad_animal_to_fudges.erase(trad_animal_ctrl)
-	for fudge_ctrl in queue:
-		if fudge_ctrl != null and _fudge_to_trad_animal.get(fudge_ctrl, null) == trad_animal_ctrl:
-			_fudge_to_trad_animal.erase(fudge_ctrl)
-	_sync_trad_animal_active_target_from_queue(trad_animal_ctrl)
-
-func _get_assigned_trad_animal_for_fudge(fudge_ctrl: Control) -> Control:
-	if fudge_ctrl == null:
-		return null
-	var trad_animal_ctrl := _fudge_to_trad_animal.get(fudge_ctrl, null) as Control
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return null
-	return trad_animal_ctrl
-
-func _has_trad_animal_assignment_for_fudge(fudge_ctrl: Control) -> bool:
-	return _get_assigned_trad_animal_for_fudge(fudge_ctrl) != null
-
-func _clear_trad_animal_tracking_for_fudge(fudge_ctrl: Control) -> void:
-	_clear_trad_animal_assignment_for_fudge(fudge_ctrl)
-	_sync_trad_animal_container_fudge_assignments()
-
-func _assign_fudge_to_wild_rat(fudge_ctrl: Control, wild_rat_ctrl: Control) -> void:
-	# Enforces one-to-one assignment ownership between a fudge and a wild rat.
-	# Rebinding either side first clears any previous relationship.
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	if _has_minion_rat_assignment_for_fudge(fudge_ctrl):
-		return
-	if _is_fudge_claimable_by_available_minion_now(fudge_ctrl):
-		return
-
-	var existing_wild_rat := _get_assigned_wild_rat_for_fudge(fudge_ctrl)
-	var existing_fudge := _get_assigned_fudge_for_wild_rat(wild_rat_ctrl)
-	if existing_wild_rat == wild_rat_ctrl and existing_fudge == fudge_ctrl:
-		return
-
-	_clear_wild_rat_assignment_for_fudge(fudge_ctrl)
-	_clear_wild_rat_assignment_for_rat(wild_rat_ctrl)
-
-	_fudge_to_wild_rat[fudge_ctrl] = wild_rat_ctrl
-	_wild_rat_to_fudge[wild_rat_ctrl] = fudge_ctrl
-
-	if wild_rat_ctrl.has_method("assign_fudge"):
-		wild_rat_ctrl.call("assign_fudge", fudge_ctrl)
-
-func _clear_wild_rat_assignment_for_fudge(fudge_ctrl: Control) -> void:
-	# Clears whichever wild rat currently owns this fudge, if any.
-	if fudge_ctrl == null:
-		return
-	if not _fudge_to_wild_rat.has(fudge_ctrl):
-		return
-
-	var wild_rat_ctrl := _fudge_to_wild_rat.get(fudge_ctrl, null) as Control
-	_fudge_to_wild_rat.erase(fudge_ctrl)
-
-	if wild_rat_ctrl != null and _wild_rat_to_fudge.get(wild_rat_ctrl, null) == fudge_ctrl:
-		_wild_rat_to_fudge.erase(wild_rat_ctrl)
-		_clear_remembered_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl)
-
-	if wild_rat_ctrl != null and is_instance_valid(wild_rat_ctrl) and wild_rat_ctrl.has_method("clear_assigned_fudge"):
-		wild_rat_ctrl.call("clear_assigned_fudge")
-
-func _clear_wild_rat_assignment_for_rat(wild_rat_ctrl: Control) -> void:
-	# Clears whichever fudge this wild rat currently owns, if any.
-	if wild_rat_ctrl == null:
-		return
-	if not _wild_rat_to_fudge.has(wild_rat_ctrl):
-		return
-
-	var fudge_ctrl := _wild_rat_to_fudge.get(wild_rat_ctrl, null) as Control
-	_wild_rat_to_fudge.erase(wild_rat_ctrl)
-	_clear_remembered_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl)
-
-	if fudge_ctrl != null and _fudge_to_wild_rat.get(fudge_ctrl, null) == wild_rat_ctrl:
-		_fudge_to_wild_rat.erase(fudge_ctrl)
-
-	if wild_rat_ctrl != null and is_instance_valid(wild_rat_ctrl) and wild_rat_ctrl.has_method("clear_assigned_fudge"):
-		wild_rat_ctrl.call("clear_assigned_fudge")
-
-func _get_assigned_wild_rat_for_fudge(fudge_ctrl: Control) -> Control:
-	if fudge_ctrl == null:
-		return null
-	var wild_rat_ctrl := _fudge_to_wild_rat.get(fudge_ctrl, null) as Control
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return null
-	return wild_rat_ctrl
-
-func _get_assigned_fudge_for_wild_rat(wild_rat_ctrl: Control) -> Control:
-	if wild_rat_ctrl == null:
-		return null
-	var fudge_ctrl := _wild_rat_to_fudge.get(wild_rat_ctrl, null) as Control
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return null
-	return fudge_ctrl
-
-func _has_wild_rat_assignment_for_fudge(fudge_ctrl: Control) -> bool:
-	return _get_assigned_wild_rat_for_fudge(fudge_ctrl) != null
-
-func _get_unattended_wild_rat_seconds_for_fudge(fudge_ctrl: Control) -> float:
-	if fudge_ctrl == null:
-		return 0.0
-	return float(_unattended_fudge_elapsed_seconds.get(fudge_ctrl, 0.0))
-
-func _set_unattended_wild_rat_seconds_for_fudge(fudge_ctrl: Control, seconds: float) -> void:
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return
-	_unattended_fudge_elapsed_seconds[fudge_ctrl] = maxf(0.0, seconds)
-
-func _add_unattended_wild_rat_seconds_for_fudge(fudge_ctrl: Control, delta: float) -> float:
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return 0.0
-	var next_seconds: float = _get_unattended_wild_rat_seconds_for_fudge(fudge_ctrl) + maxf(0.0, delta)
-	_unattended_fudge_elapsed_seconds[fudge_ctrl] = next_seconds
-	return next_seconds
-
-func _clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl: Control) -> void:
-	if fudge_ctrl == null:
-		return
-	_unattended_fudge_elapsed_seconds.erase(fudge_ctrl)
-
-func _clear_wild_rat_tracking_for_fudge(fudge_ctrl: Control) -> void:
-	# Full cleanup path for a fudge that should no longer participate in wild-rat
-	# selection/tracking (eaten, containered, deleted, etc.).
-	_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
-	_clear_wild_rat_assignment_for_fudge(fudge_ctrl)
-
-func _prune_invalid_wild_rat_runtime_state() -> void:
-	# Defensive cleanup so central registries cannot retain dead refs if objects
-	# are freed through alternate code paths.
-	for i in range(_wild_rats.size() - 1, -1, -1):
-		var wild_rat_ctrl := _wild_rats[i] as Control
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			_wild_rats.remove_at(i)
-
-	var stale_fudge_keys: Array = []
-	for fudge_ctrl in _fudge_to_wild_rat.keys():
-		var wild_rat_ctrl := _fudge_to_wild_rat.get(fudge_ctrl, null) as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			stale_fudge_keys.append(fudge_ctrl)
-			continue
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			stale_fudge_keys.append(fudge_ctrl)
-			continue
-		if _wild_rat_to_fudge.get(wild_rat_ctrl, null) != fudge_ctrl:
-			stale_fudge_keys.append(fudge_ctrl)
-	for fudge_ctrl in stale_fudge_keys:
-		_fudge_to_wild_rat.erase(fudge_ctrl)
-
-	var stale_wild_rat_keys: Array = []
-	for wild_rat_ctrl in _wild_rat_to_fudge.keys():
-		var fudge_ctrl := _wild_rat_to_fudge.get(wild_rat_ctrl, null) as Control
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			stale_wild_rat_keys.append(wild_rat_ctrl)
-			continue
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			stale_wild_rat_keys.append(wild_rat_ctrl)
-			continue
-		if _fudge_to_wild_rat.get(fudge_ctrl, null) != wild_rat_ctrl:
-			stale_wild_rat_keys.append(wild_rat_ctrl)
-	for wild_rat_ctrl in stale_wild_rat_keys:
-		_wild_rat_to_fudge.erase(wild_rat_ctrl)
-
-	var stale_timer_keys: Array = []
-	for fudge_ctrl in _unattended_fudge_elapsed_seconds.keys():
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			stale_timer_keys.append(fudge_ctrl)
-			continue
-		if _is_fudge_in_container(fudge_ctrl):
-			stale_timer_keys.append(fudge_ctrl)
-	for fudge_ctrl in stale_timer_keys:
-		_unattended_fudge_elapsed_seconds.erase(fudge_ctrl)
+func _settle_fudge_into_feeding_area(_fudge_ctrl: Control) -> void:
+	# Door/fudge landing is removed; dormant minion carry code can still safely
+	# fall through this seam until the bone-servant pass deletes it.
+	return
 
 func _prune_invalid_minion_rat_runtime_state() -> void:
 	# Defensive cleanup so minion-rat runtime registries cannot retain dead refs
@@ -5083,169 +2977,6 @@ func _prune_invalid_minion_rat_runtime_state() -> void:
 	for minion_rat_ctrl in stale_cleanup_keys:
 		_clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl)
 
-func _prune_invalid_trad_animal_runtime_state() -> void:
-	# Defensive cleanup so trad-animal runtime registries cannot retain dead refs
-	# if objects are freed through alternate code paths.
-	for i in range(_trad_animals.size() - 1, -1, -1):
-		var trad_animal_ctrl := _trad_animals[i] as Control
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			_trad_animals.remove_at(i)
-
-	var stale_fudge_keys: Array = []
-	for fudge_ctrl in _fudge_to_trad_animal.keys():
-		var trad_animal_ctrl := _fudge_to_trad_animal.get(fudge_ctrl, null) as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			stale_fudge_keys.append(fudge_ctrl)
-			continue
-		if not _is_fudge_in_container(fudge_ctrl):
-			stale_fudge_keys.append(fudge_ctrl)
-			continue
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_fudge_keys.append(fudge_ctrl)
-			continue
-		var queue: Array[Control] = _get_assigned_fudges_for_trad_animal(trad_animal_ctrl)
-		if not queue.has(fudge_ctrl):
-			stale_fudge_keys.append(fudge_ctrl)
-	for fudge_ctrl in stale_fudge_keys:
-		_fudge_to_trad_animal.erase(fudge_ctrl)
-
-	var stale_trad_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_to_fudges.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_trad_keys.append(trad_animal_ctrl)
-			continue
-		var clean_queue: Array[Control] = []
-		var raw_queue: Variant = _trad_animal_to_fudges.get(trad_animal_ctrl, [])
-		if raw_queue is Array:
-			for item in raw_queue:
-				var fudge_ctrl := item as Control
-				if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-					continue
-				if not _is_fudge_in_container(fudge_ctrl):
-					continue
-				if _fudge_to_trad_animal.get(fudge_ctrl, null) != trad_animal_ctrl:
-					continue
-				if clean_queue.has(fudge_ctrl):
-					continue
-				clean_queue.append(fudge_ctrl)
-		if clean_queue.is_empty():
-			stale_trad_keys.append(trad_animal_ctrl)
-		else:
-			_trad_animal_to_fudges[trad_animal_ctrl] = clean_queue
-	for trad_animal_ctrl in stale_trad_keys:
-		_trad_animal_to_fudges.erase(trad_animal_ctrl)
-
-	var stale_capacity_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_remaining_consumption_capacity.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_capacity_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_capacity_keys:
-		_trad_animal_remaining_consumption_capacity.erase(trad_animal_ctrl)
-
-	var stale_species_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_species_id.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_species_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_species_keys:
-		_trad_animal_species_id.erase(trad_animal_ctrl)
-
-	var stale_variant_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_variant_id.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_variant_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_variant_keys:
-		_trad_animal_variant_id.erase(trad_animal_ctrl)
-
-	var stale_home_side_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_home_side.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_home_side_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_home_side_keys:
-		_trad_animal_home_side.erase(trad_animal_ctrl)
-
-	var stale_feed_side_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_assigned_feed_side.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_feed_side_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_feed_side_keys:
-		_trad_animal_assigned_feed_side.erase(trad_animal_ctrl)
-
-	var stale_slot_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_container_feed_slot.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_slot_keys.append(trad_animal_ctrl)
-			continue
-
-		var slot_info_v: Variant = _trad_animal_container_feed_slot.get(trad_animal_ctrl, {})
-		if not (slot_info_v is Dictionary):
-			stale_slot_keys.append(trad_animal_ctrl)
-			continue
-
-		var slot_info: Dictionary = slot_info_v
-		var slot_side: String = String(slot_info.get("side", "")).strip_edges()
-		var home_side: String = _get_trad_animal_home_side(trad_animal_ctrl)
-		var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-		var state: int = _get_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_IDLE)
-
-		if slot_side == "":
-			stale_slot_keys.append(trad_animal_ctrl)
-			continue
-		if slot_side != home_side:
-			stale_slot_keys.append(trad_animal_ctrl)
-			continue
-		if not slot_info.has("target_pos") or not slot_info.has("rect"):
-			stale_slot_keys.append(trad_animal_ctrl)
-			continue
-		if assigned_fudge == null or not is_instance_valid(assigned_fudge) or not _is_fudge_in_container(assigned_fudge):
-			stale_slot_keys.append(trad_animal_ctrl)
-			continue
-		if state != TRAD_ANIMAL_STATE_PURSUING and state != TRAD_ANIMAL_STATE_EATING:
-			stale_slot_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_slot_keys:
-		_trad_animal_container_feed_slot.erase(trad_animal_ctrl)
-		_trad_animal_assigned_feed_side.erase(trad_animal_ctrl)
-
-	var stale_center_waypoint_keys: Array = []
-	for trad_animal_ctrl in _trad_animal_center_waypoints_remaining.keys():
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			stale_center_waypoint_keys.append(trad_animal_ctrl)
-	for trad_animal_ctrl in stale_center_waypoint_keys:
-		_trad_animal_center_waypoints_remaining.erase(trad_animal_ctrl)
-
-	_trad_animals_by_home_side = {
-		"left": [],
-		"right": [],
-		"center": [],
-	}
-	# Defensive rebuild note:
-	# center is not a legal authored home side for trad animals.
-	# The center bucket remains here only as a tolerant cleanup/debug bucket while
-	# the trad-animal system is still being assembled in stages.
-	for trad_animal_ctrl in _trad_animals:
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			continue
-		var home_side: String = String(_trad_animal_home_side.get(trad_animal_ctrl, ""))
-		if home_side == "":
-			continue
-		if not _trad_animals_by_home_side.has(home_side):
-			_trad_animals_by_home_side[home_side] = []
-		var bucket: Array = _trad_animals_by_home_side[home_side]
-		if not bucket.has(trad_animal_ctrl):
-			bucket.append(trad_animal_ctrl)
-
-func _wild_rats_line() -> String:
-	if _wild_rats.is_empty():
-		return "Wild_Rats = (none)"
-
-	var parts: Array[String] = []
-	for wild_rat_ctrl in _wild_rats:
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			continue
-		parts.append(wild_rat_ctrl.name)
-	if parts.is_empty():
-		return "Wild_Rats = (none)"
-	return "Wild_Rats = " + ", ".join(parts)
-
 func _minion_rats_line() -> String:
 	if _minion_rats.is_empty():
 		return "Minion_Rats = (none)"
@@ -5275,49 +3006,6 @@ func _minion_rat_states_line() -> String:
 		return "Minion_Rat_States = (none)"
 	return "Minion_Rat_States = " + ", ".join(parts)
 
-func _wild_rat_assignments_line() -> String:
-	if _wild_rat_to_fudge.is_empty():
-		return "Wild_Rat_Assignments = (none)"
-
-	var parts: Array[String] = []
-	for wild_rat_ctrl in _wild_rat_to_fudge.keys():
-		var fudge_ctrl := _wild_rat_to_fudge.get(wild_rat_ctrl, null) as Control
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			continue
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-		parts.append("%s->%s" % [wild_rat_ctrl.name, fudge_ctrl.name])
-	if parts.is_empty():
-		return "Wild_Rat_Assignments = (none)"
-	return "Wild_Rat_Assignments = " + ", ".join(parts)
-
-func _trad_animal_assignments_line() -> String:
-	if _trad_animals.is_empty():
-		return "Trad_Assignments = (none)"
-
-	var parts: Array[String] = []
-	for trad_animal_ctrl in _trad_animals:
-		if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-			continue
-		var queue: Array[Control] = _get_assigned_fudges_for_trad_animal(trad_animal_ctrl)
-		if queue.is_empty():
-			continue
-		var fudge_names: Array[String] = []
-		for fudge_ctrl in queue:
-			if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-				continue
-			fudge_names.append(fudge_ctrl.name)
-		if fudge_names.is_empty():
-			continue
-		parts.append("%s->[%s]" % [trad_animal_ctrl.name, ", ".join(fudge_names)])
-	if parts.is_empty():
-		return "Trad_Assignments = (none)"
-	return "Trad_Assignments = " + ", ".join(parts)
- 
-
-func _wild_rat_unattended_timer_count_line() -> String:
-	return "Wild_Rat_Unattended_Tracked = %d" % _unattended_fudge_elapsed_seconds.size()
-
 func _is_loose_fudge_ctrl_for_animal_runtime(ctrl: Control) -> bool:
 	# Conservative "is this a normal loose fudge piece?" test.
 	# Keep this narrow so crumbs / other passive objects do not accidentally
@@ -5345,13 +3033,6 @@ func _get_fudge_value_in_fudges(fudge_ctrl: Control) -> int:
 	if fudge_ctrl.has_method("get_fudge_value_in_fudges"):
 		return maxi(1, int(fudge_ctrl.call("get_fudge_value_in_fudges")))
 	return 1
-
-func _can_wild_rat_target_fudge(fudge_ctrl: Control) -> bool:
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return false
-	if fudge_ctrl.has_method("can_wild_rat_target"):
-		return bool(fudge_ctrl.call("can_wild_rat_target"))
-	return true
 
 func _can_minion_transport_fudge_authored(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
@@ -5391,121 +3072,6 @@ func _can_minion_eat_fudge(fudge_ctrl: Control) -> bool:
 
 func _is_multi_value_fudge(fudge_ctrl: Control) -> bool:
 	return _get_fudge_value_in_fudges(fudge_ctrl) > 1
-
-func _is_fudge_eligible_for_wild_rat_spawn(fudge_ctrl: Control) -> bool:
-	# Wild-rat spawn eligibility:
-	# - real loose fudge in the feeding area
-	# - landed in SpawnLayer
-	# - not containered
-	# - not being tween-moved
-	# - not already reserved for minion-rat priority
-	# - not already assigned to a wild rat
-	if not _is_loose_fudge_ctrl_for_animal_runtime(fudge_ctrl):
-		return false
-	if not _can_wild_rat_target_fudge(fudge_ctrl):
-		return false
-	if _is_fudge_in_container(fudge_ctrl):
-		return false
-	if fudge_ctrl.get_parent() != spawn_layer:
-		return false
-	if _feeding_in_motion.has(fudge_ctrl) and bool(_feeding_in_motion[fudge_ctrl]) == true:
-		return false
-	if not _is_control_fully_inside_feeding_area(fudge_ctrl):
-		return false
-	if _has_minion_rat_assignment_for_fudge(fudge_ctrl):
-		return false
-	if _is_fudge_claimable_by_available_minion_now(fudge_ctrl):
-		return false
-	if _has_wild_rat_assignment_for_fudge(fudge_ctrl):
-		return false
-	return true
-
-func _get_wild_rat_spawn_candidate_fudges() -> Array[Control]:
-	# Returns all currently eligible loose fudges that should be accumulating
-	# unattended time toward wild-rat spawning.
-	var fudges: Array[Control] = []
-	for ctrl in _feeding_occupants:
-		var fudge_ctrl := ctrl as Control
-		if not _is_fudge_eligible_for_wild_rat_spawn(fudge_ctrl):
-			continue
-		fudges.append(fudge_ctrl)
-	return fudges
-
-func _update_unattended_wild_rat_fudge_runtime(delta: float) -> void:
-	# Real-time unattended-fudge accumulation.
-	# This decides when an eligible loose fudge should spawn and receive a wild rat.
-	if delta <= 0.0:
-		return
-
-	var threshold_seconds: float = GameState.get_wild_rat_fudge_spawn_seconds()
-	var eligible_fudges := _get_wild_rat_spawn_candidate_fudges()
-	var eligible_lookup: Dictionary = {}
-
-	for fudge_ctrl in eligible_fudges:
-		eligible_lookup[fudge_ctrl] = true
-
-		# If the fudge already has a rat, it should not keep accumulating time.
-		if _has_wild_rat_assignment_for_fudge(fudge_ctrl):
-			_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
-			continue
-
-		var unattended_seconds := _add_unattended_wild_rat_seconds_for_fudge(fudge_ctrl, delta)
-		if unattended_seconds < threshold_seconds:
-			continue
-
-		if _spawn_and_assign_wild_rat_for_fudge(fudge_ctrl):
-			_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
-
-	# Any tracked fudge that is no longer eligible should immediately stop
-	# accumulating unattended time.
-	var stale_timer_keys: Array = []
-	for tracked_fudge in _unattended_fudge_elapsed_seconds.keys():
-		if tracked_fudge == null or not is_instance_valid(tracked_fudge):
-			stale_timer_keys.append(tracked_fudge)
-			continue
-		if not eligible_lookup.has(tracked_fudge):
-			stale_timer_keys.append(tracked_fudge)
-			continue
-		if _has_wild_rat_assignment_for_fudge(tracked_fudge):
-			stale_timer_keys.append(tracked_fudge)
-	for tracked_fudge in stale_timer_keys:
-		_unattended_fudge_elapsed_seconds.erase(tracked_fudge)
-
-func _spawn_and_assign_wild_rat_for_fudge(fudge_ctrl: Control) -> bool:
-	# Creates one wild-rat instance, registers it, and binds it to the provided fudge.
-	if not _is_fudge_eligible_for_wild_rat_spawn(fudge_ctrl):
-		return false
-	if wild_rat_scene == null:
-		push_warning("Main: wild_rat_scene is not set on the Main node.")
-		return false
-	if animal_layer == null or not is_instance_valid(animal_layer):
-		push_warning("Main: AnimalLayer is missing; cannot spawn wild rats.")
-		return false
-	if _has_minion_rat_assignment_for_fudge(fudge_ctrl):
-		return false
-	if _is_fudge_claimable_by_available_minion_now(fudge_ctrl):
-		return false
-	if _has_wild_rat_assignment_for_fudge(fudge_ctrl):
-		return false
-
-	var wild_rat := wild_rat_scene.instantiate()
-	var wild_rat_ctrl := wild_rat as Control
-	if wild_rat_ctrl == null:
-		push_error("Main: wild_rat_scene did not instance as a Control.")
-		return false
-
-	animal_layer.add_child(wild_rat_ctrl)
-	wild_rat_ctrl.name = "WildRat_%d" % wild_rat_ctrl.get_instance_id()
-	_begin_actor_edge_entry(
-		wild_rat_ctrl,
-		WILD_RAT_STATE_ENTERING,
-		ANIMAL_EDGE_OUTSIDE_PX,
-		Vector2(72.0, 36.0)
-	)
-
-	_register_wild_rat(wild_rat_ctrl)
-	_assign_fudge_to_wild_rat(fudge_ctrl, wild_rat_ctrl)
-	return true
 
 func _spawn_one_minion_rat(subtype_id: String = MINION_RAT_SUBTYPE_STANDARD) -> bool:
 	# Creates one minion-rat instance, applies its runtime subtype presentation,
@@ -5638,9 +3204,6 @@ func _sync_minion_rat_population_to_cap() -> void:
 			current_count += 1
 			current_counts[subtype_id] = current_count
 
-func _wild_rat_eligible_fudges_line() -> String:
-	return "Wild_Rat_Eligible_Fudges = %d" % _get_wild_rat_spawn_candidate_fudges().size()
-
 func _get_actor_size(actor_ctrl: Control, fallback_size: Vector2 = Vector2(72.0, 36.0)) -> Vector2:
 	if actor_ctrl == null or not is_instance_valid(actor_ctrl):
 		return fallback_size
@@ -5756,7 +3319,7 @@ func _get_random_center_feeding_pos_for_actor(
 	if feeding_guides != null and is_instance_valid(feeding_guides):
 		if feeding_guides.has_method("get_feeding_rects_global"):
 			var all_rects: Array = feeding_guides.call("get_feeding_rects_global")
-			# FeedingGuides currently returns rects in this order:
+			# The removed old-zone helper returned rects in this order:
 			# 0 = center, 1 = left, 2 = right, 3 = right-lower
 			# We intentionally use index 0 here as the temporary center-excursion target.
 			if all_rects.size() > 0 and all_rects[0] is Rect2:
@@ -5929,9 +3492,6 @@ func _begin_actor_exit_via_side(
 	_set_actor_route_waypoints(actor_ctrl, route)
 	_set_actor_state(actor_ctrl, exiting_state)
 
-func _get_wild_rat_move_speed_px_per_second(_wild_rat_ctrl: Control) -> float:
-	return GameState.get_rat_move_speed_px_per_second()
-
 func _get_minion_rat_move_speed_px_per_second(minion_rat_ctrl: Control) -> float:
 	match _get_minion_rat_subtype_id(minion_rat_ctrl):
 		MINION_RAT_SUBTYPE_MUTANT:
@@ -5949,108 +3509,6 @@ func _get_minion_rat_eat_time_seconds(minion_rat_ctrl: Control) -> float:
 			return GameState.get_minion_rat_king_eat_time_seconds()
 		_:
 			return GameState.get_rat_eat_time_seconds()
-
-func _get_trad_animal_move_speed_px_per_second(trad_animal_ctrl: Control) -> float:
-	return GameState.get_trad_animal_move_speed_px_per_second_for_variant(
-		_get_trad_animal_species_id(trad_animal_ctrl),
-		_get_trad_animal_variant_id(trad_animal_ctrl)
-	)
-
-func _get_trad_animal_size(trad_animal_ctrl: Control) -> Vector2:
-	# Trad-animal size is now authored in GameState per species + variant.
-	var authored_size := GameState.get_trad_animal_size_for_variant(
-		_get_trad_animal_species_id(trad_animal_ctrl),
-		_get_trad_animal_variant_id(trad_animal_ctrl)
-	)
-	return _get_actor_size(trad_animal_ctrl, authored_size)
-
-func _begin_trad_animal_home_side_entry(trad_animal_ctrl: Control, home_side: String) -> void:
-	# Generic trad-animal home-side entry:
-	# the animal comes in from its authored home edge and keeps that side as home.
-	var trad_size: Vector2 = _get_trad_animal_size(trad_animal_ctrl)
-	_begin_actor_edge_entry_from_side(
-		trad_animal_ctrl,
-		TRAD_ANIMAL_STATE_ENTERING,
-		home_side,
-		ANIMAL_EDGE_OUTSIDE_PX,
-		trad_size
-	)
-
-func _begin_trad_animal_home_side_exit(trad_animal_ctrl: Control) -> void:
-	# Generic trad-animal home-side exit:
-	# the animal leaves through its authored home edge, not via a nearest-edge shortcut.
-	var home_side: String = _get_trad_animal_home_side(trad_animal_ctrl)
-	if home_side == "":
-		home_side = TRAD_HOME_SIDE_LEFT
-	var trad_size: Vector2 = _get_trad_animal_size(trad_animal_ctrl)
-	_begin_actor_exit_via_side(
-		trad_animal_ctrl,
-		TRAD_ANIMAL_STATE_EXITING,
-		home_side,
-		ANIMAL_EDGE_OUTSIDE_PX,
-		trad_size
-	)
-
-func _choose_new_trad_animal_home_side_wander_route(trad_animal_ctrl: Control) -> void:
-	# Trad-animal wandering policy:
-	# - normal wandering stays on the animal's authored home side (left or right)
-	# - sometimes the animal temporarily wanders into center
-	# - after a small authored number of center targets, it returns to home-side wandering
-	#
-	# IMPORTANT:
-	# center is only a temporary excursion target band
-	# center is not a legal home side
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	var home_side: String = _get_trad_animal_home_side(trad_animal_ctrl)
-	if home_side == "":
-		home_side = TRAD_HOME_SIDE_LEFT
-
-	var trad_size: Vector2 = _get_trad_animal_size(trad_animal_ctrl)
-	var center_waypoints_remaining: int = _get_trad_animal_center_waypoints_remaining(trad_animal_ctrl)
-	if center_waypoints_remaining <= 0 and _rng.randf() < GameState.get_trad_animal_center_wander_chance():
-		center_waypoints_remaining = _rng.randi_range(
-			GameState.get_trad_animal_center_waypoints_min(),
-			GameState.get_trad_animal_center_waypoints_max()
-		)
-		_set_trad_animal_center_waypoints_remaining(trad_animal_ctrl, center_waypoints_remaining)
-
-	var target_pos := Vector2.ZERO
-	if center_waypoints_remaining > 0:
-		target_pos = _get_random_center_feeding_pos_for_actor(trad_animal_ctrl, trad_size)
-		_set_trad_animal_center_waypoints_remaining(trad_animal_ctrl, center_waypoints_remaining - 1)
-	else:
-		target_pos = _get_random_feeding_pos_for_actor_on_side(
-			trad_animal_ctrl,
-			home_side,
-			trad_size
-		)
-
-	var route := _build_actor_route_to_pos(trad_animal_ctrl, target_pos, trad_size)
-
-	var pause_chance: float = ANIMAL_WANDER_PAUSE_CHANCE_ON_RETARGET
-	if _get_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_WANDERING) != TRAD_ANIMAL_STATE_WANDERING:
-		pause_chance = ANIMAL_WANDER_PAUSE_CHANCE_ON_ENTER
-	var pause_seconds: float = 0.0
-	if _rng.randf() < pause_chance:
-		pause_seconds = _get_random_animal_wander_pause_seconds()
-
-	if trad_animal_ctrl.has_method("set_wander_target_global"):
-		trad_animal_ctrl.call("set_wander_target_global", target_pos)
-	if trad_animal_ctrl.has_method("set_wander_retarget_remaining_seconds"):
-		trad_animal_ctrl.call("set_wander_retarget_remaining_seconds", _get_random_animal_wander_interval_seconds())
-	if trad_animal_ctrl.has_method("set_wander_pause_remaining_seconds"):
-		trad_animal_ctrl.call("set_wander_pause_remaining_seconds", pause_seconds)
-	_set_actor_route_waypoints(trad_animal_ctrl, route)
-	_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_WANDERING)
-
-func _on_trad_animal_enter_finished(trad_animal_ctrl: Control) -> void:
-	# After edge entry completes, trad animals always begin from their normal
-	# home-side wandering flow. If they already have a contained-fudge target,
-	# the species runtime will interrupt wandering on the next update tick and
-	# move them into pursuit / staging / feed-slot behavior.
-	_choose_new_trad_animal_home_side_wander_route(trad_animal_ctrl)
 
 func _actor_has_route_waypoints(actor_ctrl: Control) -> bool:
 	if actor_ctrl == null or not is_instance_valid(actor_ctrl):
@@ -6196,9 +3654,6 @@ func _update_actor_shared_movement_runtime(
 	_advance_actor_along_route(actor_ctrl, delta, move_speed_px_per_second, ANIMAL_ROUTE_REACHED_EPSILON)
 	return true
 
-func _get_wild_rat_size(wild_rat_ctrl: Control) -> Vector2:
-	return _get_actor_size(wild_rat_ctrl, Vector2(72.0, 36.0))
-
 func _get_minion_rat_size(minion_rat_ctrl: Control) -> Vector2:
 	return _get_actor_size(
 		minion_rat_ctrl,
@@ -6248,32 +3703,6 @@ func _get_random_animal_wander_pause_seconds() -> float:
 	if max_seconds < min_seconds:
 		max_seconds = min_seconds
 	return _rng.randf_range(min_seconds, max_seconds)
-
-func _get_wild_rat_state(wild_rat_ctrl: Control) -> int:
-	return _get_actor_state(wild_rat_ctrl, WILD_RAT_STATE_IDLE)
-
-func _set_wild_rat_state(wild_rat_ctrl: Control, state: int) -> void:
-	_set_actor_state(wild_rat_ctrl, state)
-
-func _is_fudge_pursuable_for_wild_rat(fudge_ctrl: Control) -> bool:
-	# Pursuable means:
-	# - still a loose fudge
-	# - still exists in the feeding area
-	# - not in a container
-	# - not currently being tween-moved back into place
-	if not _is_loose_fudge_ctrl_for_animal_runtime(fudge_ctrl):
-		return false
-	if not _can_wild_rat_target_fudge(fudge_ctrl):
-		return false
-	if _is_fudge_in_container(fudge_ctrl):
-		return false
-	if fudge_ctrl.get_parent() != spawn_layer:
-		return false
-	if _feeding_in_motion.has(fudge_ctrl) and bool(_feeding_in_motion[fudge_ctrl]) == true:
-		return false
-	if not _is_control_fully_inside_feeding_area(fudge_ctrl):
-		return false
-	return true
 
 func _is_fudge_pursuable_for_minion_rat(fudge_ctrl: Control) -> bool:
 	# Pursuable for a minion rat means:
@@ -6519,9 +3948,6 @@ func _find_best_fudge_for_minion_rat_assignment(minion_rat_ctrl: Control) -> Con
 	# Existing runtime keeps its current behavior for now; later overwatch work
 	# should call the intent-specific helpers directly.
 	return _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl)
-
-func _build_wild_rat_route_to_pos(wild_rat_ctrl: Control, target_pos: Vector2) -> Array[Vector2]:
-	return _build_actor_route_to_pos(wild_rat_ctrl, target_pos, Vector2(72.0, 36.0))
 
 func _build_minion_rat_route_to_pos(minion_rat_ctrl: Control, target_pos: Vector2) -> Array[Vector2]:
 	return _build_actor_route_to_pos(minion_rat_ctrl, target_pos, _get_minion_rat_size(minion_rat_ctrl))
@@ -6853,22 +4279,6 @@ func _get_actor_fudge_side_target_info(
 		"face_left": face_left,
 	}
 
-func _should_wild_rat_face_left_for_target(wild_rat_ctrl: Control, target_ctrl: Control) -> bool:
-	# Fallback guess for which side of the fudge a wild rat should approach when
-	# the current sprite-facing alone does not already determine a bite side.
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return true
-	if target_ctrl == null or not is_instance_valid(target_ctrl):
-		if wild_rat_ctrl.has_method("is_facing_left"):
-			return bool(wild_rat_ctrl.call("is_facing_left"))
-		return true
-
-	var target_center_x: float = target_ctrl.get_global_rect().get_center().x
-	var rat_center_x: float = wild_rat_ctrl.get_global_rect().get_center().x
-	if absf(target_center_x - rat_center_x) <= 0.001 and wild_rat_ctrl.has_method("is_facing_left"):
-		return bool(wild_rat_ctrl.call("is_facing_left"))
-	return target_center_x < rat_center_x
-
 func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ctrl: Control) -> bool:
 	# Fallback guess for which side of the fudge a minion should approach when
 	# the current sprite-facing alone does not already determine a bite side.
@@ -6896,17 +4306,6 @@ func _get_minion_rat_mouth_anchor_global(minion_rat_ctrl: Control, face_left_ove
 	if minion_rat_ctrl.has_method("get_mouth_anchor_global"):
 		return Vector2(minion_rat_ctrl.call("get_mouth_anchor_global"))
 	return minion_rat_ctrl.global_position
-
-func _get_wild_rat_mouth_anchor_global(wild_rat_ctrl: Control, face_left_override: Variant = null) -> Vector2:
-	# Optional facing override lets wild-rat pursuit/range query the mouth
-	# position for the orientation the rat should use against its target fudge.
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return Vector2.ZERO
-	if face_left_override != null and wild_rat_ctrl.has_method("get_mouth_anchor_global_for_facing"):
-		return Vector2(wild_rat_ctrl.call("get_mouth_anchor_global_for_facing", bool(face_left_override)))
-	if wild_rat_ctrl.has_method("get_mouth_anchor_global"):
-		return Vector2(wild_rat_ctrl.call("get_mouth_anchor_global"))
-	return wild_rat_ctrl.global_position
 
 func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
 	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
@@ -6951,116 +4350,6 @@ func _align_minion_rat_facing_for_fudge_target(minion_rat_ctrl: Control, fudge_c
 			"set_facing_left",
 			bool(target_info.get("face_left", _get_current_rat_facing_left(minion_rat_ctrl)))
 		)
-
-func _align_wild_rat_facing_for_fudge_target(wild_rat_ctrl: Control, fudge_ctrl: Control) -> void:
-	# Zero-length pursuit routes can reach a valid mouth-anchor target without
-	# any movement step, so wild rats also need an explicit facing snap before
-	# they transition into eating.
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return
-	if wild_rat_ctrl.has_method("set_facing_left"):
-		var target_info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, fudge_ctrl)
-		wild_rat_ctrl.call(
-			"set_facing_left",
-			bool(target_info.get("face_left", _get_current_rat_facing_left(wild_rat_ctrl)))
-		)
-
-func _get_wild_rat_interaction_target_pos(wild_rat_ctrl: Control, target_ctrl: Control) -> Vector2:
-	var info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, target_ctrl)
-	return Vector2(info.get("target_pos", wild_rat_ctrl.global_position))
-
-func _build_wild_rat_interaction_target_info_for_facing(
-	wild_rat_ctrl: Control,
-	target_ctrl: Control,
-	face_left: bool
-) -> Dictionary:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return {
-			"reachable": false,
-			"target_pos": Vector2.ZERO,
-			"face_left": face_left,
-		}
-	if target_ctrl == null or not is_instance_valid(target_ctrl):
-		return {
-			"reachable": false,
-			"target_pos": wild_rat_ctrl.global_position,
-			"face_left": face_left,
-		}
-	if not wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
-		return {
-			"reachable": false,
-			"target_pos": wild_rat_ctrl.global_position,
-			"face_left": face_left,
-		}
-
-	var mouth_anchor_local: Vector2 = wild_rat_ctrl.call("get_mouth_anchor_local_for_facing", face_left)
-	if _is_minion_rat_target_fudge(target_ctrl):
-		return _get_actor_fudge_side_target_info(
-			wild_rat_ctrl.global_position,
-			_get_wild_rat_size(wild_rat_ctrl),
-			mouth_anchor_local,
-			target_ctrl,
-			face_left
-		)
-	var info := _get_actor_anchor_point_target_info(
-		wild_rat_ctrl.global_position,
-		_get_wild_rat_size(wild_rat_ctrl),
-		mouth_anchor_local,
-		target_ctrl.get_global_rect()
-	)
-	info["face_left"] = face_left
-	return info
-
-func _get_wild_rat_interaction_target_info(wild_rat_ctrl: Control, target_ctrl: Control) -> Dictionary:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return {
-			"reachable": false,
-			"target_pos": Vector2.ZERO,
-			"face_left": true,
-		}
-	if target_ctrl == null or not is_instance_valid(target_ctrl):
-		return {
-			"reachable": false,
-			"target_pos": wild_rat_ctrl.global_position,
-			"face_left": _get_current_rat_facing_left(wild_rat_ctrl),
-		}
-	if wild_rat_ctrl.has_method("get_mouth_anchor_local_for_facing"):
-		var preferred_face_left: bool = _get_remembered_rat_fudge_face_left(
-			_wild_rat_fudge_face_left,
-			wild_rat_ctrl,
-			_get_current_rat_facing_left(
-				wild_rat_ctrl,
-				_should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
-			)
-		)
-		var preferred_info := _build_wild_rat_interaction_target_info_for_facing(
-			wild_rat_ctrl,
-			target_ctrl,
-			preferred_face_left
-		)
-		if bool(preferred_info.get("reachable", false)):
-			_remember_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl, preferred_face_left)
-			return preferred_info
-
-		var alternate_info := _build_wild_rat_interaction_target_info_for_facing(
-			wild_rat_ctrl,
-			target_ctrl,
-			not preferred_face_left
-		)
-		if bool(alternate_info.get("reachable", false)):
-			_remember_rat_fudge_face_left(_wild_rat_fudge_face_left, wild_rat_ctrl, not preferred_face_left)
-			return alternate_info
-		return preferred_info
-
-	var overlap_info := _get_actor_overlap_target_info(
-		wild_rat_ctrl.global_position,
-		_get_wild_rat_size(wild_rat_ctrl),
-		target_ctrl.get_global_rect()
-	)
-	overlap_info["face_left"] = _should_wild_rat_face_left_for_target(wild_rat_ctrl, target_ctrl)
-	return overlap_info
 
 func _build_minion_rat_interaction_target_info_for_facing(
 	minion_rat_ctrl: Control,
@@ -7150,23 +4439,6 @@ func _get_minion_rat_interaction_target_pos(minion_rat_ctrl: Control, target_ctr
 	var info := _get_minion_rat_interaction_target_info(minion_rat_ctrl, target_ctrl)
 	return Vector2(info.get("target_pos", minion_rat_ctrl.global_position))
 
-func _remember_wild_rat_pursuit_target_pos(wild_rat_ctrl: Control, target_pos: Vector2) -> void:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	_wild_rat_last_pursuit_target_pos[wild_rat_ctrl] = target_pos
-
-func _abort_wild_rat_unreachable_target(wild_rat_ctrl: Control, fudge_ctrl: Control, delta: float) -> void:
-	# If a bite target cannot be reached from either mouth-facing approach, clear
-	# the assignment and exit instead of leaving the rat stuck in PURSUE forever.
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	if fudge_ctrl != null and is_instance_valid(fudge_ctrl):
-		_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
-	_clear_wild_rat_assignment_for_rat(wild_rat_ctrl)
-	_reset_wild_rat_eating_progress(wild_rat_ctrl)
-	_begin_wild_rat_exit(wild_rat_ctrl)
-	_advance_wild_rat_along_route(wild_rat_ctrl, delta)
-
 func _remember_minion_rat_pursuit_target_pos(minion_rat_ctrl: Control, target_pos: Vector2) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
@@ -7198,26 +4470,6 @@ func _set_minion_rat_pursuit_route(
 		}
 	)
 
-func _should_refresh_wild_rat_pursuit_route(wild_rat_ctrl: Control, target_pos: Vector2) -> bool:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return false
-
-	# If we are transitioning out of shared wandering, any currently queued
-	# route is a stale wander route and must be replaced immediately.
-	if _get_wild_rat_state(wild_rat_ctrl) == WILD_RAT_STATE_WANDERING:
-		return true
-
-	if not _actor_has_route_waypoints(wild_rat_ctrl):
-		return true
-
-	var previous_target: Variant = _wild_rat_last_pursuit_target_pos.get(wild_rat_ctrl, null)
-	if previous_target == null:
-		return true
-	if not (previous_target is Vector2):
-		return true
-
-	return (previous_target as Vector2).distance_to(target_pos) > WILD_RAT_PURSUIT_REPATH_DISTANCE_PX
-
 func _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl: Control, target_pos: Vector2) -> bool:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return false
@@ -7236,28 +4488,7 @@ func _should_refresh_minion_rat_pursuit_route(minion_rat_ctrl: Control, target_p
 	if not (previous_target is Vector2):
 		return true
 
-	return (previous_target as Vector2).distance_to(target_pos) > WILD_RAT_PURSUIT_REPATH_DISTANCE_PX
-
-func _is_wild_rat_in_eating_range(wild_rat_ctrl: Control, fudge_ctrl: Control) -> bool:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return false
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return false
-
-	var fudge_rect := fudge_ctrl.get_global_rect()
-	if wild_rat_ctrl.has_method("get_mouth_anchor_global"):
-		const MOUTH_INTERACTION_PADDING_PX: float = 2.0
-		var target_info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, fudge_ctrl)
-		var face_left: bool = bool(target_info.get("face_left", _get_current_rat_facing_left(wild_rat_ctrl)))
-		var interaction_rect := _get_fudge_mouth_interaction_rect(fudge_ctrl, face_left)
-		var mouth_anchor: Vector2 = _get_wild_rat_mouth_anchor_global(
-			wild_rat_ctrl,
-			face_left
-		)
-		return interaction_rect.grow(MOUTH_INTERACTION_PADDING_PX).has_point(mouth_anchor)
-
-	var wild_rat_rect := wild_rat_ctrl.get_global_rect()
-	return wild_rat_rect.intersects(fudge_rect)
+	return (previous_target as Vector2).distance_to(target_pos) > MINION_RAT_PURSUIT_REPATH_DISTANCE_PX
 
 func _is_minion_rat_in_eating_range(minion_rat_ctrl: Control, fudge_ctrl: Control) -> bool:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -7574,25 +4805,11 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 	_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 	return true
 
-func _reset_wild_rat_eating_progress(wild_rat_ctrl: Control) -> void:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	if wild_rat_ctrl.has_method("reset_eat_elapsed_seconds"):
-		wild_rat_ctrl.call("reset_eat_elapsed_seconds")
-
 func _reset_minion_rat_eating_progress(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
 	if minion_rat_ctrl.has_method("reset_eat_elapsed_seconds"):
 		minion_rat_ctrl.call("reset_eat_elapsed_seconds")
-
-func _start_wild_rat_eating(wild_rat_ctrl: Control) -> void:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	_reset_wild_rat_eating_progress(wild_rat_ctrl)
-	if wild_rat_ctrl.has_method("clear_route_waypoints"):
-		wild_rat_ctrl.call("clear_route_waypoints")
-	_set_wild_rat_state(wild_rat_ctrl, WILD_RAT_STATE_EATING)
 
 func _start_minion_rat_eating(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -7601,29 +4818,6 @@ func _start_minion_rat_eating(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl.has_method("clear_route_waypoints"):
 		minion_rat_ctrl.call("clear_route_waypoints")
 	_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_EATING)
-
-func _consume_fudge_with_wild_rat(wild_rat_ctrl: Control, fudge_ctrl: Control) -> void:
-	# Finalize a completed wild-rat consumption:
-	# - remove the consumed fudge from feeding/runtime registries
-	# - clear the rat/fudge assignment
-	# - send the wild rat to its exit flow
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		_begin_wild_rat_exit(wild_rat_ctrl)
-		return
-
-	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
-	_clear_minion_rat_tracking_for_fudge(fudge_ctrl)
-	_unregister_feeding_occupant(fudge_ctrl)
-	_feeding_in_motion.erase(fudge_ctrl)
-	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
-
-	if is_instance_valid(fudge_ctrl):
-		fudge_ctrl.queue_free()
-
-	_reset_wild_rat_eating_progress(wild_rat_ctrl)
-	_begin_wild_rat_exit(wild_rat_ctrl)
 
 func _consume_fudge_with_minion_rat(minion_rat_ctrl: Control, fudge_ctrl: Control) -> void:
 	# Finalize a completed minion-rat consumption:
@@ -7687,54 +4881,6 @@ func _complete_minion_rat_resource_pickup(minion_rat_ctrl: Control, resource_ctr
 		_choose_new_minion_rat_wander_route(minion_rat_ctrl)
 	_request_minion_rat_overwatch_refresh()
 
-func _choose_new_wild_rat_wander_route(wild_rat_ctrl: Control) -> void:
-	_choose_new_actor_wander_route(wild_rat_ctrl, WILD_RAT_STATE_WANDERING, Vector2(72.0, 36.0))
-
-func _is_wild_rat_currently_in_wander_pause(wild_rat_ctrl: Control) -> bool:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return false
-	if not wild_rat_ctrl.has_method("get_wander_pause_remaining_seconds"):
-		return false
-	return float(wild_rat_ctrl.call("get_wander_pause_remaining_seconds")) > 0.0
-
-func _begin_wild_rat_exit(wild_rat_ctrl: Control) -> void:
-	_begin_actor_exit(wild_rat_ctrl, WILD_RAT_STATE_EXITING, ANIMAL_EDGE_OUTSIDE_PX, Vector2(72.0, 36.0))
-
-func _advance_wild_rat_along_route(wild_rat_ctrl: Control, delta: float) -> bool:
-	return _advance_actor_along_route(
-		wild_rat_ctrl,
-		delta,
-		_get_wild_rat_move_speed_px_per_second(wild_rat_ctrl),
-		ANIMAL_ROUTE_REACHED_EPSILON
-	)
-
-func _on_wild_rat_enter_finished(wild_rat_ctrl: Control) -> void:
-	var entering_target := _get_assigned_fudge_for_wild_rat(wild_rat_ctrl)
-	if entering_target != null and _is_fudge_pursuable_for_wild_rat(entering_target):
-		_set_wild_rat_state(wild_rat_ctrl, WILD_RAT_STATE_PURSUING)
-	else:
-		_choose_new_wild_rat_wander_route(wild_rat_ctrl)
-
-func _on_wild_rat_exit_finished(wild_rat_ctrl: Control) -> void:
-	# Wild rats are temporary visitors. Once their shared exit movement finishes,
-	# they should be removed from the scene.
-	if wild_rat_ctrl != null and is_instance_valid(wild_rat_ctrl):
-		wild_rat_ctrl.queue_free()
-
-func _on_trad_animal_exit_finished(trad_animal_ctrl: Control) -> void:
-	# Dedicated post-exit hook for passive trad animals.
-	#
-	# Responsibilities:
-	# - apply exit-time effects (currently pathogen)
-	# - unregister and free the actor
-	# - perform the redundant "check whether passive spawning should resume now"
-	#   after one trad animal has fully left the screen
-	_grant_trad_animal_on_exit_effects(trad_animal_ctrl)
-	_unregister_trad_animal(trad_animal_ctrl)
-	if trad_animal_ctrl != null and is_instance_valid(trad_animal_ctrl):
-		trad_animal_ctrl.queue_free()
-	_ensure_trad_animal_spawn_timer_running_if_needed()
-
 func _on_minion_rat_enter_finished(minion_rat_ctrl: Control) -> void:
 	# Minion-rat-specific entry completion:
 	# for now, minions simply begin shared wandering after entering.
@@ -7747,23 +4893,6 @@ func _on_minion_rat_exit_finished(minion_rat_ctrl: Control) -> void:
 	if minion_rat_ctrl != null and is_instance_valid(minion_rat_ctrl):
 		minion_rat_ctrl.queue_free()
 	call_deferred("_sync_minion_rat_population_to_cap")
-
-func _should_wild_rat_leave_shared_wander_for_species_logic(wild_rat_ctrl: Control) -> bool:
-	# Shared wandering is only appropriate for wild rats while their assigned
-	# target is currently not actionable.
-	#
-	# We must return control to the bespoke wild-rat logic when:
-	# - the assigned fudge becomes pursuable again (resume pursuit)
-	# - the rat no longer has an assigned fudge at all (begin exit)
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return false
-
-	var assigned_fudge := _get_assigned_fudge_for_wild_rat(wild_rat_ctrl)
-	if assigned_fudge == null:
-		return true
-	if _is_fudge_pursuable_for_wild_rat(assigned_fudge):
-		return true
-	return false
 
 func _choose_new_minion_rat_wander_route(minion_rat_ctrl: Control) -> void:
 	_choose_new_actor_wander_route(
@@ -7799,83 +4928,6 @@ func _should_minion_rat_leave_shared_wander_for_species_logic(minion_rat_ctrl: C
 	if _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl) != null:
 		return true
 	return false
-
-func _update_single_trad_animal_behavior(trad_animal_ctrl: Control, delta: float) -> void:
-	if trad_animal_ctrl == null or not is_instance_valid(trad_animal_ctrl):
-		return
-
-	# Trad-animal runtime split:
-	# - shared movement runtime owns ENTERING / WANDERING / EXITING movement
-	# - trad-specific runtime below owns PURSUING / EATING
-	# - assignment is driven elsewhere by _sync_trad_animal_container_fudge_assignments()
-	# - reward/effect plumbing is kept in narrow helpers called from consume/exit
-	#
-	# In practice this means:
-	# - wandering can be interrupted when the animal gets a contained-fudge target
-	# - pursuit handles "wander -> staging point -> direct move to outside feed slot"
-	# - eating handles timed container consumption while touching that reserved slot
-	# - once the queue empties or capacity is exhausted, control returns to
-	#   wander/exit flow as appropriate
-	_update_actor_shared_movement_runtime(
-		trad_animal_ctrl,
-		delta,
-		_get_trad_animal_move_speed_px_per_second(trad_animal_ctrl),
-		TRAD_ANIMAL_STATE_ENTERING,
-		TRAD_ANIMAL_STATE_WANDERING,
-		TRAD_ANIMAL_STATE_EXITING,
-		Callable(self, "_choose_new_trad_animal_home_side_wander_route"),
-		Callable(self, "_on_trad_animal_enter_finished"),
-		Callable(self, "_on_trad_animal_exit_finished"),
-		Callable(self, "_should_trad_animal_leave_shared_wander_for_species_logic")
-	)
-
-	var state: int = _get_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_IDLE)
-	var assigned_fudge := _get_assigned_fudge_for_trad_animal(trad_animal_ctrl)
-
-	# PURSUING:
-	# - move from home-side wander to an inside-feeding-area staging point
-	# - then use direct special movement out to the reserved container-edge slot
-	#
-	# EATING:
-	# - consume one bite's worth of contained value from that reserved slot
-	# - if the container runs dry before capacity is exhausted, return to the
-	#   feeding area and resume normal behavior
-	if state == TRAD_ANIMAL_STATE_EATING:
-		var slot_info: Dictionary = _get_trad_animal_container_feed_slot(trad_animal_ctrl)
-		if assigned_fudge == null or not is_instance_valid(assigned_fudge) or not _is_fudge_in_container(assigned_fudge):
-			_reset_trad_animal_eating_progress(trad_animal_ctrl)
-			_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-			_update_trad_animal_pursuit_runtime(trad_animal_ctrl, delta)
-			return
-
-		if not _is_trad_animal_touching_container_feed_slot(trad_animal_ctrl, slot_info):
-			_reset_trad_animal_eating_progress(trad_animal_ctrl)
-			_set_actor_state(trad_animal_ctrl, TRAD_ANIMAL_STATE_PURSUING)
-			_update_trad_animal_pursuit_runtime(trad_animal_ctrl, delta)
-			return
-
-		if trad_animal_ctrl.has_method("add_eat_elapsed_seconds"):
-			trad_animal_ctrl.call("add_eat_elapsed_seconds", delta)
-
-		var eat_elapsed: float = 0.0
-		if trad_animal_ctrl.has_method("get_eat_elapsed_seconds"):
-			eat_elapsed = float(trad_animal_ctrl.call("get_eat_elapsed_seconds"))
-
-		if eat_elapsed >= _get_trad_animal_eat_time_seconds(trad_animal_ctrl):
-			_consume_current_container_fudge_with_trad_animal(trad_animal_ctrl, assigned_fudge)
-		return
-
-	if assigned_fudge != null and is_instance_valid(assigned_fudge) and _is_fudge_in_container(assigned_fudge):
-		_update_trad_animal_pursuit_runtime(trad_animal_ctrl, delta)
-		return
-
-	if state == TRAD_ANIMAL_STATE_PURSUING:
-		_update_trad_animal_pursuit_runtime(trad_animal_ctrl, delta)
-		return
-
-func _update_trad_animal_behavior_runtime(delta: float) -> void:
-	for trad_animal_ctrl in _trad_animals:
-		_update_single_trad_animal_behavior(trad_animal_ctrl, delta)
 
 func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) -> void:
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -8173,151 +5225,6 @@ func _update_minion_rat_behavior_runtime(delta: float) -> void:
 	for minion_rat_ctrl in live_snapshot:
 		_update_single_minion_rat_behavior(minion_rat_ctrl, delta)
 
-func _update_single_wild_rat_behavior(wild_rat_ctrl: Control, delta: float) -> void:
-	if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-		return
-
-	# Shared runtime fully owns ENTERING / WANDERING / EXITING. If it handled the
-	# current frame, there is nothing left for the wild-rat-specific logic to do.
-	#
-	# What remains below is intentionally bespoke to wild rats:
-	# - quit/discharge timing
-	# - assigned-fudge validation
-	# - pursuing
-	# - eating
-	if _update_actor_shared_movement_runtime(
-		wild_rat_ctrl,
-		delta,
-		_get_wild_rat_move_speed_px_per_second(wild_rat_ctrl),
-		WILD_RAT_STATE_ENTERING,
-		WILD_RAT_STATE_WANDERING,
-		WILD_RAT_STATE_EXITING,
-		Callable(self, "_choose_new_wild_rat_wander_route"),
-		Callable(self, "_on_wild_rat_enter_finished"),
-		Callable(self, "_on_wild_rat_exit_finished"),
-		Callable(self, "_should_wild_rat_leave_shared_wander_for_species_logic")
-	):
-		return
-
-	var state: int = _get_wild_rat_state(wild_rat_ctrl)
-
-	# Quit timer only runs while the rat is NOT actively pursuing/eating.
-	if wild_rat_ctrl.has_method("should_pause_quit_timer"):
-		if not bool(wild_rat_ctrl.call("should_pause_quit_timer")):
-			wild_rat_ctrl.call("add_quit_elapsed_seconds", delta)
-	else:
-		wild_rat_ctrl.call("add_quit_elapsed_seconds", delta)
-
-	if wild_rat_ctrl.has_method("get_quit_elapsed_seconds"):
-		var quit_elapsed: float = float(wild_rat_ctrl.call("get_quit_elapsed_seconds"))
-		if quit_elapsed >= GameState.get_wild_rat_fudge_quit_seconds():
-			_clear_wild_rat_assignment_for_rat(wild_rat_ctrl)
-			_begin_wild_rat_exit(wild_rat_ctrl)
-			_advance_wild_rat_along_route(wild_rat_ctrl, delta)
-			return
-
-	var assigned_fudge := _get_assigned_fudge_for_wild_rat(wild_rat_ctrl)
-	if assigned_fudge == null:
-		_reset_wild_rat_eating_progress(wild_rat_ctrl)
-		_begin_wild_rat_exit(wild_rat_ctrl)
-		_advance_wild_rat_along_route(wild_rat_ctrl, delta)
-		return
-
-	if state == WILD_RAT_STATE_EATING:
-		if not _is_fudge_pursuable_for_wild_rat(assigned_fudge):
-			# Player snatched it away or it otherwise stopped being a valid loose target.
-			_reset_wild_rat_eating_progress(wild_rat_ctrl)
-			_choose_new_wild_rat_wander_route(wild_rat_ctrl)
-			_advance_wild_rat_along_route(wild_rat_ctrl, delta)
-			return
-
-		if not _is_wild_rat_in_eating_range(wild_rat_ctrl, assigned_fudge):
-			# Target moved enough that the rat should resume active pursuit.
-			_reset_wild_rat_eating_progress(wild_rat_ctrl)
-			var rejoin_info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, assigned_fudge)
-			if not bool(rejoin_info.get("reachable", false)):
-				_abort_wild_rat_unreachable_target(wild_rat_ctrl, assigned_fudge, delta)
-				return
-			var rejoin_target_pos: Vector2 = Vector2(rejoin_info.get("target_pos", wild_rat_ctrl.global_position))
-			var rejoin_route := _build_wild_rat_route_to_pos(wild_rat_ctrl, rejoin_target_pos)
-			_set_actor_route_waypoints(wild_rat_ctrl, rejoin_route)
-			_remember_wild_rat_pursuit_target_pos(wild_rat_ctrl, rejoin_target_pos)
-			_set_wild_rat_state(wild_rat_ctrl, WILD_RAT_STATE_PURSUING)
-			_advance_wild_rat_along_route(wild_rat_ctrl, delta)
-			return
-
-		if wild_rat_ctrl.has_method("add_eat_elapsed_seconds"):
-			wild_rat_ctrl.call("add_eat_elapsed_seconds", delta)
-
-		var eat_elapsed: float = 0.0
-		if wild_rat_ctrl.has_method("get_eat_elapsed_seconds"):
-			eat_elapsed = float(wild_rat_ctrl.call("get_eat_elapsed_seconds"))
-
-		if eat_elapsed >= GameState.get_rat_eat_time_seconds():
-			_consume_fudge_with_wild_rat(wild_rat_ctrl, assigned_fudge)
-		return
-
-	if _is_fudge_pursuable_for_wild_rat(assigned_fudge):
-		if _is_wild_rat_in_eating_range(wild_rat_ctrl, assigned_fudge):
-			_align_wild_rat_facing_for_fudge_target(wild_rat_ctrl, assigned_fudge)
-			if _get_wild_rat_state(wild_rat_ctrl) != WILD_RAT_STATE_EATING:
-				_start_wild_rat_eating(wild_rat_ctrl)
-			return
-
-		var target_info := _get_wild_rat_interaction_target_info(wild_rat_ctrl, assigned_fudge)
-		if not bool(target_info.get("reachable", false)):
-			_abort_wild_rat_unreachable_target(wild_rat_ctrl, assigned_fudge, delta)
-			return
-		var target_pos: Vector2 = Vector2(target_info.get("target_pos", wild_rat_ctrl.global_position))
-		if _should_refresh_wild_rat_pursuit_route(wild_rat_ctrl, target_pos):
-			var route := _build_wild_rat_route_to_pos(wild_rat_ctrl, target_pos)
-			_set_actor_route_waypoints(wild_rat_ctrl, route)
-			_remember_wild_rat_pursuit_target_pos(wild_rat_ctrl, target_pos)
-		_set_wild_rat_state(wild_rat_ctrl, WILD_RAT_STATE_PURSUING)
-		# Shared movement runtime does not own PURSUING, so pursuit movement must
-		# still advance here in the wild-rat-specific code path.
-		_advance_wild_rat_along_route(wild_rat_ctrl, delta)
-		return
-	else:
-		_reset_wild_rat_eating_progress(wild_rat_ctrl)
-		if _get_wild_rat_state(wild_rat_ctrl) != WILD_RAT_STATE_WANDERING:
-			_choose_new_wild_rat_wander_route(wild_rat_ctrl)
-		return
-
-func _update_wild_rat_behavior_runtime(delta: float) -> void:
-	if delta <= 0.0:
-		return
-
-	var live_snapshot: Array[Control] = _wild_rats.duplicate()
-	for wild_rat_ctrl in live_snapshot:
-		_update_single_wild_rat_behavior(wild_rat_ctrl, delta)
-
-func _wild_rat_states_line() -> String:
-	if _wild_rats.is_empty():
-		return "Wild_Rat_States = (none)"
-
-	var parts: Array[String] = []
-	for wild_rat_ctrl in _wild_rats:
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			continue
-		var state_name: String = "UNKNOWN"
-		if wild_rat_ctrl.has_method("get_state_name"):
-			state_name = str(wild_rat_ctrl.call("get_state_name"))
-		parts.append("%s:%s" % [wild_rat_ctrl.name, state_name])
-
-	if parts.is_empty():
-		return "Wild_Rat_States = (none)"
-	return "Wild_Rat_States = " + ", ".join(parts)
-
-func _wild_rat_eating_count_line() -> String:
-	var count: int = 0
-	for wild_rat_ctrl in _wild_rats:
-		if wild_rat_ctrl == null or not is_instance_valid(wild_rat_ctrl):
-			continue
-		if _get_wild_rat_state(wild_rat_ctrl) == WILD_RAT_STATE_EATING:
-			count += 1
-	return "Wild_Rat_Eating = %d" % count
-
 func _on_resource_auto_sell_toggled(pressed: bool, resource_key: String) -> void:
 	# Generic auto-sell toggle handler for a resource row.
 	# When a row is being programmatically synced, ignore the signal so we do not
@@ -8348,17 +5255,14 @@ func _update_readout() -> void:
 #	lines.append(_wild_rat_states_line())
 #	lines.append(_wild_rat_eating_count_line())
 #	lines.append(_wild_rat_assignments_line())
-	lines.append(_trad_animal_count_line())
-	lines.append(_wild_rat_eligible_fudges_line())
 #	lines.append(_wild_rat_unattended_timer_count_line())
 	lines.append(_overlap_line)
 
-	# Resource system sanity check 
+	# Resource system sanity check
 #	lines.append("Owned_Bones = %d" % GameState.get_resource_amount(GameState.RES_BONES))
 #	lines.append("Money_Cents = %d" % GameState.get_money_cents())
-#	lines.append("Knocks_Per_Fudge = %d" % GameState.get_knocks_per_fudge())
 #	lines.append("Upgrade_UI_Open = %s" % str(_is_upgrades_overlay_open))
-	
+
 	if _upgrade_service != null:
 		lines.append("Upgrade_First = %s" % GameState.get_first_unlocked_upgrade_id())
 		lines.append("Upgrade_Radius = %d" % _upgrade_service.get_current_visibility_radius())
@@ -8369,370 +5273,11 @@ func _update_readout() -> void:
 
 	readout.text = "\n".join(lines)
 
-func _on_door_knocked(door_id_from_door: int) -> void:
-	# Shared entry point for both player clicks and the auto-knocker. The
-	# FeedingAreaFudgeCap gate lives here so both input sources are blocked
-	# together when the feeding area (including in-flight production) is full.
-	var active_fudge_count: int = _count_active_fudge_for_cap()
-	if not GameState.can_door_accept_knocks(door_id_from_door, active_fudge_count):
-		return
-
-	var previous_knocks: int = GameState.get_knocks(door_id_from_door)
-	var knock_result: Dictionary = GameState.knock(door_id_from_door, 1, _get_runtime_seconds(), active_fudge_count)
-	var current_knocks: int = GameState.get_knocks(door_id_from_door)
-
-	_refresh_door_visuals(door_id_from_door, current_knocks > previous_knocks)
-
-	if bool(knock_result.get("threshold_reached", false)):
-		_begin_door_production_after_fill_delay(door_id_from_door)
-
-func _tick_auto_knocker(delta: float) -> void:
-	# Drives the automatic door knocker on real elapsed time. The accumulator
-	# is restarted from zero whenever the door cannot currently accept knocks,
-	# so the first knock of each cycle always happens exactly one full interval
-	# after the door reopens (no banking time during production/cap-block).
-	if not GameState.get_auto_knocker_enabled():
-		_auto_knocker_elapsed = 0.0
-		return
-
-	var door_id: int = 0
-	if GameState.get_door_count() <= 0:
-		_auto_knocker_elapsed = 0.0
-		return
-
-	var active_fudge_count: int = _count_active_fudge_for_cap()
-	if not GameState.can_door_accept_knocks(door_id, active_fudge_count):
-		_auto_knocker_elapsed = 0.0
-		return
-
-	_auto_knocker_elapsed += delta
-	var interval: float = GameState.get_auto_knocker_interval_seconds()
-	if interval <= 0.0:
-		return
-	if _auto_knocker_elapsed >= interval:
-		# Subtract (rather than reset to zero) so tiny overshoots from variable
-		# frame delta do not slowly drift the effective cadence longer than
-		# the authored interval. One knock per tick is plenty because the
-		# interval floor in GameState is already >= 0.05 seconds.
-		_auto_knocker_elapsed -= interval
-		_on_door_knocked(door_id)
-
-func _count_active_fudge_for_cap() -> int:
-	# Total fudges that count against FeedingAreaFudgeCap. A fudge can live in
-	# any of these states between leaving the door and landing in the
-	# container, and all of them count:
-	#   1) Landed feeding-area occupant in _feeding_occupants
-	#   2) Player-held mid-drag (parented under DragLayer, not in any list)
-	#   3) Mid-settle right after spawn (also parented under DragLayer in the
-	#      window between finish_door_production and _register_feeding_occupant)
-	#   4) Carried by a minion rat in _carried_fudges
-	#   5) Currently being eaten (stays in _feeding_occupants until release)
-	#   6) Mid-production at a door (reserve a slot via fudge_per_trigger so we
-	#      cannot overshoot the cap while a knock cycle is already in flight)
-	# Container-held fudges are excluded.
-	var count: int = 0
-
-	for ctrl in _feeding_occupants:
-		if ctrl == null or not is_instance_valid(ctrl):
-			continue
-		# Fudge nodes expose is_carried(); rats/trad animals do not. This duck-
-		# type predicate is how main.gd tells fudge apart from other feeding-
-		# area occupants without importing the scene.
-		if ctrl.has_method("is_carried"):
-			count += 1
-
-	for carried_ref in _carried_fudges:
-		if carried_ref != null and is_instance_valid(carried_ref):
-			count += 1
-
-	# Player-held drags AND mid-settle freshly-spawned fudges both live under
-	# drag_layer. Counting them here is what closes the player-drag edge case
-	# AND the brief mid-settle window where a spawned fudge is no longer
-	# accounted for by the door's in-production reservation but has not yet
-	# been registered as a feeding occupant.
-	if drag_layer != null and is_instance_valid(drag_layer):
-		for child in drag_layer.get_children():
-			if child == null or not is_instance_valid(child):
-				continue
-			if child is Control and (child as Control).has_method("is_carried"):
-				count += 1
-
-	var per_trigger: int = GameState.get_fudge_per_trigger()
-	if per_trigger > 0:
-		for i in range(GameState.get_door_count()):
-			if GameState.is_door_producing(i) or GameState.is_door_waiting_for_production_start(i):
-				count += per_trigger
-	return count
-
-func _register_door(door: Control, door_id: int) -> void:
-	door.door_id = door_id
-	door.knocked.connect(_on_door_knocked)
-	door_row.add_child(door)
-
-	if _doors.size() <= door_id:
-		_doors.resize(door_id + 1)
-	_doors[door_id] = door
-
-	# Initialize the door UI from the current tracked per-door runtime state.
-	_refresh_door_visuals(door_id)
-
 func _get_runtime_seconds() -> float:
 	# Returns monotonic runtime in seconds while the app is running.
 	# This is suitable for gameplay timers because it is based on real elapsed time,
 	# not frame count, and it does not advance while the app is closed.
 	return float(Time.get_ticks_msec()) / 1000.0
-
-func _begin_door_production_after_fill_delay(door_id: int) -> void:
-	# Waits for the visible fill tween to complete, then hands the door off into
-	# production mode if the door is still in the expected waiting state.
-	var fill_delay: float = GameState.get_knock_bar_fill_speed()
-	if fill_delay > 0.0:
-		await get_tree().create_timer(fill_delay).timeout
-
-	if GameState.begin_door_production(door_id):
-		# Belt-and-suspenders sync:
-		# production start is a natural gameplay heartbeat where we make sure the
-		# live minion population is topped up before the next fudge completes.
-		_sync_minion_rat_population_to_cap()
-		_ensure_trad_animal_spawn_timer_running_if_needed()
-		_refresh_door_visuals(door_id)
-
-func _handle_knocks_per_fudge_change() -> void:
-	# If the effective threshold changes at runtime (for example from an upgrade),
-	# clear all in-flight door progress immediately so no stale partial/fill state
-	# survives under the new requirement.
-	var current_threshold: int = GameState.get_knocks_per_fudge()
-	if current_threshold == _last_effective_knocks_per_fudge:
-		return
-
-	_last_effective_knocks_per_fudge = current_threshold
-	GameState.reset_all_door_knocks()
-	_refresh_all_door_visuals()
-
-func _refresh_all_door_visuals() -> void:
-	# Re-pushes the current GameState-derived visuals into every live door.
-	for door_id in range(_doors.size()):
-		_refresh_door_visuals(door_id)
-
-func _update_door_production(delta: float) -> void:
-	# Advances active door production timers using real elapsed game time,
-	# keeps the brown production bar visually synced, and spawns fudge only
-	# when production fully completes.
-	if delta <= 0.0:
-		return
-
-	for door_id in range(_doors.size()):
-		if not GameState.is_door_producing(door_id):
-			continue
-
-		var finished_this_frame: bool = GameState.advance_door_production(door_id, delta)
-		if finished_this_frame:
-			var fudge_to_spawn: int = GameState.finish_door_production(door_id)
-			_refresh_door_visuals(door_id)
-			for n in range(fudge_to_spawn):
-				_spawn_fudge_under_door(door_id)
-		else:
-			_refresh_door_visuals(door_id)
-
-func _update_door_decay_wait(delta: float) -> void:
-	# Advances the inactivity gate for knock decay.
-	# Once the gate opens, active decay removes one
-	# stored knock per second and refreshes the bar with the normal tween speed.
-	if delta <= 0.0:
-		return
-
-	for door_id in range(_doors.size()):
-		if GameState.is_door_producing(door_id):
-			continue
-		if GameState.is_door_waiting_for_production_start(door_id):
-			continue
-		if GameState.get_knocks(door_id) <= 0:
-			continue
-
-		var knock_count_changed: bool = false
-		if GameState.is_door_decay_active(door_id):
-			knock_count_changed = GameState.advance_door_decay(door_id, delta)
-		else:
-			GameState.advance_door_decay_wait(door_id, delta)
-
-		if knock_count_changed:
-			_refresh_door_visuals(door_id)
-
-# Centralized door visual refresh path.
-# This is the single place that translates GameState's per-door runtime state
-# into the current door UI appearance across idle knock progress, threshold
-# waiting, and active production.
-func _refresh_door_visuals(door_id: int, pulse_on_increase: bool = false) -> void:
-	if door_id < 0 or door_id >= _doors.size():
-		return
-
-	var door := _doors[door_id]
-	if door == null or not is_instance_valid(door):
-		return
-
-	var door_state: Dictionary = GameState.get_door_state(door_id)
-	var current_knocks: int = int(door_state.get("knocks", 0))
-	var is_waiting_for_production_start: bool = bool(door_state.get("is_waiting_for_production_start", false))
-	var is_producing: bool = bool(door_state.get("is_producing", false))
-	var production_remaining: float = float(door_state.get("production_remaining", 0.0))
-	var knock_threshold: int = GameState.get_knocks_per_fudge()
-	var fill_speed: float = GameState.get_knock_bar_fill_speed()
-	var production_total: float = GameState.get_fudge_production_time()
-	var current_fraction: float = 0.0
-	if knock_threshold > 0:
-		current_fraction = float(current_knocks) / float(knock_threshold)
-
-	if is_producing:
-		var production_fraction: float = 0.0
-		if production_total > 0.0:
-			production_fraction = clampf(production_remaining / production_total, 0.0, 1.0)
-		door.set_knock_bar_visible(true)
-		door.set_knock_bar_fill_color(Color(0.45, 0.28, 0.12, 1.0))
-		door.set_knock_bar_text_visible(false)
-		door.set_knock_bar_fraction(production_fraction)
-		return
-
-	if is_waiting_for_production_start:
-		door.set_knock_bar_visible(true)
-		door.set_knock_bar_fill_color(Color(0.18, 0.72, 0.22, 1.0))
-		var show_waiting_text: bool = knock_threshold > 1
-		door.set_knock_bar_text_visible(show_waiting_text)
-		if show_waiting_text:
-			door.set_knock_bar_text("%d/%d" % [current_knocks, knock_threshold])
-		if fill_speed <= 0.0:
-			door.set_knock_bar_fraction(1.0)
-		else:
-			door.tween_knock_bar_fraction(1.0, fill_speed)
-		return
-
-	if current_knocks <= 0:
-		door.reset_knock_bar_visuals()
-		return
-
-	door.set_knock_bar_visible(true)
-	door.set_knock_bar_fill_color(Color(0.18, 0.72, 0.22, 1.0))
-	door.set_knock_bar_text_visible(true)
-	door.set_knock_bar_text("%d/%d" % [current_knocks, knock_threshold])
-	if fill_speed <= 0.0:
-		door.set_knock_bar_fraction(current_fraction)
-	else:
-		door.tween_knock_bar_fraction(current_fraction, fill_speed)
-
-	if pulse_on_increase:
-		door.play_knock_bar_text_increase_pulse()
-
-func _spawn_fudge_under_door(door_id: int) -> void:
-	if door_id < 0 or door_id >= _doors.size() or _doors[door_id] == null:
-		return
-
-	var produced_fudge_type_id := GameState.roll_produced_fudge_type_id()
-	var fudge_ctrl := _instantiate_fudge_control_for_type_id(produced_fudge_type_id, door_id)
-	if fudge_ctrl == null:
-		return
-
-	# Spawn into DragLayer first so the "settle into feeding area" behavior matches
-	# an out-of-bounds drag-drop release: it can tween while above UI, then re-enter
-	# SpawnLayer once landed.
-	drag_layer.add_child(fudge_ctrl)
-
-	var fudge_size := _get_fudge_size_with_fallback(fudge_ctrl)
-	var door_rect := _doors[door_id].get_global_rect()
-	var spawn_x := door_rect.position.x
-	var spawn_y := door_rect.position.y + door_rect.size.y - 100.0 - fudge_size.y
-	fudge_ctrl.global_position = Vector2(spawn_x, spawn_y)
-
-	# Treat door spawn like a raw drop placement:
-	# settle into the feeding area, then let normal landing/overlap systems take over.
-	call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
-
-func _on_fudge_drag_started(_fudge_self: Control, _door_id: int, fudge_ctrl: Control) -> void:
-	# Drag behavior note:
-	# While dragging, the fudge is moved into DragLayer so it renders above other UI.
-	# Overlap checks intentionally ignore DragLayer occupants; we only consider SpawnLayer ("landed").
-	# Occupant membership should be managed explicitly (removed on pickup, re-added when landed).
-	#
-	# Overwatch refresh:
-	# Player pickup is an immediate availability change. Once the fudge leaves
-	# landed feeding-area state, minion assignment should stop considering it
-	# right away rather than waiting for release/settle/consume cleanup later.
-
-	# While being dragged, it should not count as a landed feeding occupant.
-	_unregister_feeding_occupant(fudge_ctrl)
-	_clear_unattended_wild_rat_timer_for_fudge(fudge_ctrl)
-	_request_minion_rat_overwatch_refresh()
-
-	# Move to DragLayer so it draws above UI while dragging.
-	_reparent_keep_global(fudge_ctrl, drag_layer)
-
-func _on_fudge_drag_released(_fudge_self: Control, _door_id: int, fudge_ctrl: Control) -> void:
-	# Release routing order:
-	# 1) If this released fudge overlaps the active container AND the current
-	#    fudge variant should route through container intake/conversion, hand it
-	#    to the container system.
-	# 2) Otherwise, continue the normal feeding-area landing flow unchanged.
-	if _should_route_released_fudge_into_active_container(fudge_ctrl):
-		_accept_fudge_into_active_container(fudge_ctrl)
-		return
-
-	# - ensure FeedingGuides layout is ready
-	# - if not fully inside feeding area, tween to nearest valid pos (0.5s)
-	# - treat the end state like a normal landed feeding object
-	await _settle_fudge_into_feeding_area(fudge_ctrl)
-
-func _settle_fudge_into_feeding_area(fudge_ctrl: Control) -> void:
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return
-	if _is_fudge_in_container(fudge_ctrl):
-		return
-	if _is_fudge_carried(fudge_ctrl):
-		return
-
-	if feeding_guides == null or not is_instance_valid(feeding_guides):
-		return
-
-	# Wait until FeedingGuides has computed real rects.
-	if feeding_guides.has_method("is_layout_ready") and not feeding_guides.call("is_layout_ready"):
-		if feeding_guides.has_signal("feeding_area_ready"):
-			await feeding_guides.feeding_area_ready
-
-	var is_inside := false
-	if feeding_guides.has_method("is_control_fully_inside_feeding_area"):
-		is_inside = bool(feeding_guides.call("is_control_fully_inside_feeding_area", fudge_ctrl))
-
-	# Intended landing:
-	# - if already fully inside, intended landing is current position
-	# - else clamp to nearest valid top-left that fully fits inside feeding area
-	var intended_target := fudge_ctrl.global_position
-	if not is_inside and feeding_guides.has_method("nearest_valid_pos_for_control"):
-		intended_target = feeding_guides.call("nearest_valid_pos_for_control", fudge_ctrl, fudge_ctrl.global_position)
-
-	# Try to land clean (non-overlapping) BEFORE we need bounce.
-	# Passive avoidance has no extra clearance buffer: touching is allowed, overlap is not.
-	var blockers := _all_landed_blockers_except(fudge_ctrl)
-	var base_rect := fudge_ctrl.get_global_rect()
-	var candidate_size := base_rect.size
-
-	var final_target := intended_target
-	if not _candidate_ok_against_blockers(intended_target, candidate_size, blockers):
-		var alt_v: Variant = _find_bounce_target_global_pos(fudge_ctrl, blockers, intended_target)
-		if alt_v != null:
-			final_target = alt_v
-
-	# If we can land immediately (already inside + clean), do so without tween.
-	if is_inside and final_target == fudge_ctrl.global_position:
-		_reparent_keep_global(fudge_ctrl, spawn_layer)
-		_register_feeding_occupant(fudge_ctrl)
-		_on_feeding_object_placed(fudge_ctrl, "drag_release_inside")
-		return
-
-	# Otherwise, tween to final target (drift-back / clean-landing adjustment).
-	await _tween_move_passive_feeding_object_to(
-		fudge_ctrl,
-		final_target,
-		GameState.get_fudge_drift_seconds(),
-		true,   # ensure_spawn_layer_on_finish
-		"drag_release"
-	)
 
 func _reparent_keep_global(ctrl: Control, new_parent: Node) -> void:
 	if ctrl == null or not is_instance_valid(ctrl):
@@ -8755,129 +5300,6 @@ func _reparent_keep_global(ctrl: Control, new_parent: Node) -> void:
 # - regular fudge still requires open capacity
 # - multi-value fudge routes even when the container is full so the intake seam
 #   can decide between an intact rebound vs partial acceptance + decomposition
-func _should_route_released_fudge_into_active_container(fudge_ctrl: Control) -> bool:
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return false
-	if active_container == null or not is_instance_valid(active_container):
-		return false
-	if not _can_route_fudge_into_active_container(fudge_ctrl):
-		return false
-
-	var fudge_rect := fudge_ctrl.get_global_rect()
-	var container_rect: Rect2 = active_container.get_global_rect()
-	return fudge_rect.intersects(container_rect)
-	
-# --- Container-owned fudge state ---
-#
-# This is the source of truth for fudges that have been accepted into the active container.
-# Once a fudge enters this list, it is no longer treated like normal feeding-area fudge.
-func _sync_container_held_count() -> void:
-	_prune_invalid_contained_fudges()
-	if active_container != null and is_instance_valid(active_container):
-		active_container.set_held_count(_get_contained_fudge_total_value_in_fudges())
-
-func _get_contained_fudge_total_value_in_fudges() -> int:
-	# Container capacity is authored in regular-fudge units, so all runtime
-	# capacity checks read from the summed contained value instead of node count.
-	var total_value: int = 0
-	for fudge_ctrl in _contained_fudges:
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-		total_value += _get_fudge_value_in_fudges(fudge_ctrl)
-	return total_value
-
-func _prune_invalid_contained_fudges() -> void:
-	for i in range(_contained_fudges.size() - 1, -1, -1):
-		var f := _contained_fudges[i]
-		if f == null or not is_instance_valid(f):
-			_clear_trad_animal_assignment_for_fudge(f)
-			_contained_fudges.remove_at(i)
-
-func _build_fudge_type_sequence_for_total_value(total_value: int) -> Array[String]:
-	# Container intake/release always decomposes value into regular 1-unit fudge
-	# so contained stacks stay standard-only and any overflow spills back out as
-	# loose standard fudge instead of re-forming special chunks.
-	var out: Array[String] = []
-	var remaining_value: int = maxi(0, total_value)
-	if remaining_value <= 0:
-		return out
-
-	for _i in range(remaining_value):
-		out.append(GameState.FUDGE_TYPE_REGULAR)
-
-	return out
-
-func _build_contained_fudge_type_sequence_for_total_value(total_value: int) -> Array[String]:
-	return _build_fudge_type_sequence_for_total_value(total_value)
-
-func _get_current_contained_fudge_type_sequence() -> Array[String]:
-	var out: Array[String] = []
-	for fudge_ctrl in _contained_fudges:
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-		out.append(_get_fudge_type_id(fudge_ctrl))
-	return out
-
-func _get_default_contained_fudge_spawn_origin() -> Vector2:
-	if active_container == null or not is_instance_valid(active_container):
-		return Vector2.ZERO
-	var container_rect: Rect2 = active_container.get_global_rect()
-	return container_rect.position + (container_rect.size * 0.5)
-
-func _reconcile_contained_fudges_to_type_sequence(target_types: Array[String], spawn_origin: Vector2) -> void:
-	# Reconciles the live contained nodes to a target type sequence while
-	# preserving unchanged prefix/suffix nodes so normal add/pop operations only
-	# touch the top of the stack.
-	_prune_invalid_contained_fudges()
-	var current_types: Array[String] = _get_current_contained_fudge_type_sequence()
-	var prefix_count: int = 0
-	var compare_count: int = mini(current_types.size(), target_types.size())
-	while prefix_count < compare_count and current_types[prefix_count] == target_types[prefix_count]:
-		prefix_count += 1
-
-	var current_remaining_after_prefix: int = current_types.size() - prefix_count
-	var target_remaining_after_prefix: int = target_types.size() - prefix_count
-	var suffix_count: int = 0
-	while (
-		suffix_count < current_remaining_after_prefix
-		and suffix_count < target_remaining_after_prefix
-		and current_types[current_types.size() - 1 - suffix_count] == target_types[target_types.size() - 1 - suffix_count]
-	):
-		suffix_count += 1
-
-	var remove_start: int = prefix_count
-	var remove_end_exclusive: int = _contained_fudges.size() - suffix_count
-	for i in range(remove_end_exclusive - 1, remove_start - 1, -1):
-		var removed_fudge_ctrl := _contained_fudges[i] as Control
-		_contained_fudges.remove_at(i)
-		_clear_trad_animal_assignment_for_fudge(removed_fudge_ctrl)
-		if removed_fudge_ctrl != null and is_instance_valid(removed_fudge_ctrl):
-			removed_fudge_ctrl.queue_free()
-
-	var insert_at: int = prefix_count
-	var target_replace_end_exclusive: int = target_types.size() - suffix_count
-	for i in range(prefix_count, target_replace_end_exclusive):
-		var contained_fudge_ctrl := _instantiate_fudge_control_for_type_id(target_types[i])
-		if contained_fudge_ctrl == null:
-			continue
-
-		spawn_layer.add_child(contained_fudge_ctrl)
-		contained_fudge_ctrl.global_position = spawn_origin
-		if contained_fudge_ctrl.has_method("mark_as_contained"):
-			contained_fudge_ctrl.call("mark_as_contained")
-		_contained_fudges.insert(insert_at, contained_fudge_ctrl)
-		insert_at += 1
-
-	_sync_container_held_count()
-
-func _rebuild_contained_fudges_to_total_value(total_value: int, spawn_origin: Vector2 = Vector2.ZERO) -> void:
-	var resolved_spawn_origin: Vector2 = spawn_origin if spawn_origin != Vector2.ZERO else _get_default_contained_fudge_spawn_origin()
-	_reconcile_contained_fudges_to_type_sequence(
-		_build_contained_fudge_type_sequence_for_total_value(total_value),
-		resolved_spawn_origin
-	)
-	_reflow_all_contained_fudges_clean_layout()
-
 func _is_fudge_in_container(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
@@ -9022,394 +5444,6 @@ func _update_carried_fudge_follow_runtime() -> void:
 
 		_update_single_carried_fudge_position(fudge_ctrl)
 
-func _can_route_fudge_into_active_container(fudge_ctrl: Control) -> bool:
-	# Release/drop routing is slightly broader than literal container acceptance:
-	# large-value fudge should still route into the intake/conversion seam even
-	# when the active container has no room. That seam now decides whether the
-	# result is:
-	# - a standard-fudge intake split, or
-	# - full rejection back into the feeding area as regular loose fudges.
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return false
-	if _is_fudge_in_container(fudge_ctrl):
-		return false
-	if active_container == null or not is_instance_valid(active_container):
-		return false
-	if _is_multi_value_fudge(fudge_ctrl):
-		return true
-	return active_container.can_accept_more()
-
-func _can_accept_fudge_into_active_container(fudge_ctrl: Control) -> bool:
-	# - requires a valid fudge
-	# - ignores fudges already contained
-	# - checks the active container's real capacity state
-	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-		return false
-	if _is_fudge_in_container(fudge_ctrl):
-		return false
-	if active_container == null or not is_instance_valid(active_container):
-		return false
-	return active_container.can_accept_more()
-
-func _spawn_loose_fudge_sequence_from_conversion(fudge_type_ids: Array[String], spawn_pos: Vector2) -> void:
-	# Spawns a typed loose sequence back into the feeding area. Both partial
-	# intake overflow and container-capacity shrink reuse this landing path.
-	if fudge_type_ids.is_empty():
-		return
-
-	var spacing_size := GameState.fudge_fallback_size_px
-	for fudge_type_id in fudge_type_ids:
-		var preview_ctrl := _instantiate_fudge_control_for_type_id(fudge_type_id)
-		if preview_ctrl == null:
-			continue
-		spacing_size = Vector2(
-			maxf(spacing_size.x, _get_fudge_size_with_fallback(preview_ctrl).x),
-			maxf(spacing_size.y, _get_fudge_size_with_fallback(preview_ctrl).y)
-		)
-		preview_ctrl.queue_free()
-
-	var columns: int = maxi(1, ceili(sqrt(float(fudge_type_ids.size()))))
-	for i in range(fudge_type_ids.size()):
-		var loose_fudge_ctrl := _instantiate_fudge_control_for_type_id(fudge_type_ids[i])
-		if loose_fudge_ctrl == null:
-			continue
-
-		var col: int = i % columns
-		var row: int = floori(float(i) / float(columns))
-		var offset := Vector2(float(col) * (spacing_size.x * 0.35), float(row) * (spacing_size.y * 0.20))
-		drag_layer.add_child(loose_fudge_ctrl)
-		loose_fudge_ctrl.global_position = spawn_pos + offset
-		call_deferred("_settle_fudge_into_feeding_area", loose_fudge_ctrl)
-
-func _accept_fudge_into_active_container(fudge_ctrl: Control) -> void:
-	# Moves loose fudge into the container system.
-	# The container tracks occupancy in regular-fudge units, then reconciles the
-	# visible contained nodes to a stable regular-only stack when that total changes.
-	#
-	# Outcome split:
-	# - accepted_count > 0: add that accepted value into the contained stack
-	# - overflow_count > 0: re-spawn the rejected remainder as loose regular fudges
-	# - accepted_count == 0 for non-regular fudge: spill the full value back out as loose regular fudges
-	# - accepted_count == 0 for regular fudge: rebound the original node intact
-	if not _can_route_fudge_into_active_container(fudge_ctrl):
-		return
-
-	var intake_origin: Vector2 = fudge_ctrl.global_position
-	var fudge_value_in_fudges: int = _get_fudge_value_in_fudges(fudge_ctrl)
-	var current_total_value: int = _get_contained_fudge_total_value_in_fudges()
-	var is_multi_value_input: bool = _is_multi_value_fudge(fudge_ctrl)
-
-	# Container fudge should no longer participate in feeding-area systems.
-	_clear_wild_rat_tracking_for_fudge(fudge_ctrl)
-	_clear_minion_rat_tracking_for_fudge(fudge_ctrl)
-	_unregister_feeding_occupant(fudge_ctrl)
-	_feeding_in_motion.erase(fudge_ctrl)
-	_bounce_chain_depth_by_ctrl.erase(fudge_ctrl)
-	var carried_idx := _carried_fudges.find(fudge_ctrl)
-	if carried_idx != -1:
-		_carried_fudges.remove_at(carried_idx)
-
-	var remaining_capacity: int = max(0, active_container.get_capacity() - current_total_value)
-	var accepted_count: int = mini(fudge_value_in_fudges, remaining_capacity)
-	var overflow_count: int = maxi(0, fudge_value_in_fudges - accepted_count)
-
-	if accepted_count <= 0:
-		# Full rejection from special fudge still decomposes through the container
-		# seam so the result stays standard-only. Regular fudge keeps its original
-		# node because that is already a 1-unit loose fudge.
-		if is_multi_value_input:
-			if is_instance_valid(fudge_ctrl):
-				fudge_ctrl.queue_free()
-			_spawn_loose_fudge_sequence_from_conversion(
-				_build_fudge_type_sequence_for_total_value(overflow_count),
-				intake_origin
-			)
-			_request_minion_rat_overwatch_refresh()
-			return
-
-		call_deferred("_settle_fudge_into_feeding_area", fudge_ctrl)
-		_request_minion_rat_overwatch_refresh()
-		return
-
-	if is_instance_valid(fudge_ctrl):
-		fudge_ctrl.queue_free()
-
-	_rebuild_contained_fudges_to_total_value(current_total_value + accepted_count, intake_origin)
-	if overflow_count > 0:
-		_spawn_loose_fudge_sequence_from_conversion(
-			_build_fudge_type_sequence_for_total_value(overflow_count),
-			intake_origin
-		)
-
-	_request_minion_rat_overwatch_refresh()
-	_sync_trad_animal_container_fudge_assignments()
-	
-func _pop_container_overflow_fudge_value_for_active_capacity() -> int:
-	# If the active container becomes smaller than the current contained value,
-	# shrink the contained stack and return the rejected value so it can spill
-	# back into the feeding area as loose chunks.
-	_prune_invalid_contained_fudges()
-
-	if active_container == null or not is_instance_valid(active_container):
-		return 0
-
-	var current_total_value: int = _get_contained_fudge_total_value_in_fudges()
-	var allowed_value: int = max(0, active_container.get_capacity())
-	var overflow_value: int = maxi(0, current_total_value - allowed_value)
-	if overflow_value <= 0:
-		return 0
-
-	_rebuild_contained_fudges_to_total_value(current_total_value - overflow_value)
-	_sync_trad_animal_container_fudge_assignments()
-	return overflow_value
-
-func _release_overflow_fudges_from_container(overflow_value: int) -> void:
-	# Container-shrink overflow re-enters the world as loose regular fudges so
-	# container capacity changes never preserve legacy special contained chunks.
-	if overflow_value <= 0:
-		return
-	_spawn_loose_fudge_sequence_from_conversion(
-		_build_fudge_type_sequence_for_total_value(overflow_value),
-		_get_default_contained_fudge_spawn_origin()
-	)
-
-func _contained_fudges_line() -> String:
-	_prune_invalid_contained_fudges()
-	if _contained_fudges.is_empty():
-		return "Contained_Fudges = (none)"
-
-	var parts: Array[String] = []
-	for i in range(_contained_fudges.size()):
-		var fudge_ctrl := _contained_fudges[i] as Control
-		parts.append(
-			"%d:%s/%s/%d" % [
-				i,
-				fudge_ctrl.name,
-				_get_fudge_type_id(fudge_ctrl),
-				_get_fudge_value_in_fudges(fudge_ctrl),
-			]
-		)
-	return "Contained_Fudges = " + ", ".join(parts)
-	
-# --- clean-layout reflow for all contained fudges ---
-#
-# Every time the contained stack changes, we recalculate the append-only slot
-# layout and tween only the nodes whose target positions actually changed.
-func _reflow_all_contained_fudges_clean_layout() -> void:
-	_prune_invalid_contained_fudges()
-	if active_container == null or not is_instance_valid(active_container):
-		return
-	if _contained_fudges.is_empty():
-		return
-
-	var slot_positions: Array[Vector2] = _build_clean_layout_positions_for_contained_fudges()
-	var count: int = min(_contained_fudges.size(), slot_positions.size())
-
-	for i in range(count):
-		var fudge_ctrl: Control = _contained_fudges[i] as Control
-		if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
-			continue
-
-		# Ensure fudge visually sits over the container sprite/rect.
-		fudge_ctrl.z_index = max(fudge_ctrl.z_index, active_container.z_index + 1)
-		var target_pos: Vector2 = slot_positions[i]
-		if fudge_ctrl.global_position.distance_to(target_pos) <= 0.1:
-			fudge_ctrl.global_position = target_pos
-			continue
-
-		var tween := create_tween()
-		tween.set_trans(Tween.TRANS_SINE)
-		tween.set_ease(Tween.EASE_OUT)
-		tween.tween_property(fudge_ctrl, "global_position", target_pos, 0.35)
-
-# Builds append-only slot positions for the current contained fudges.
-# Each returned Vector2 is a top-left GLOBAL position corresponding to the fudge
-# at the same index in _contained_fudges, preserving bottom-up / left-to-right
-# add order and top-down / right-to-left removal order.
-func _build_clean_layout_positions_for_contained_fudges() -> Array[Vector2]:
-	var positions: Array[Vector2] = []
-	_prune_invalid_contained_fudges()
-
-	if active_container == null or not is_instance_valid(active_container):
-		return positions
-	if _contained_fudges.is_empty():
-		return positions
-
-	var container_rect: Rect2 = active_container.get_global_rect()
-	var inner_left: float = container_rect.position.x + 15.0
-	var inner_right: float = container_rect.position.x + container_rect.size.x - 15.0
-	var inner_top: float = container_rect.position.y + 15.0
-	var inner_bottom: float = container_rect.position.y + container_rect.size.y - 15.0
-	var inner_width: float = inner_right - inner_left
-	var inner_height: float = inner_bottom - inner_top
-	var v_gap := 0.0
-
-	# Contained fudge should now be regular-only, but size to the largest live
-	# footprint defensively in case older runtime nodes survive until rebuild.
-	var fudge_w: float = 0.0
-	var fudge_h: float = 0.0
-	for contained_fudge_ctrl in _contained_fudges:
-		var fudge_size := _get_fudge_size_with_fallback(contained_fudge_ctrl as Control)
-		fudge_w = maxf(fudge_w, fudge_size.x)
-		fudge_h = maxf(fudge_h, fudge_size.y)
-
-	if fudge_w <= 0.0 or fudge_h <= 0.0:
-		for f in _contained_fudges:
-			positions.append((f as Control).global_position)
-		return positions
-
-	var max_rows := _get_container_clean_slot_count_along_axis(inner_height, fudge_h, v_gap)
-	max_rows = max(1, max_rows)
-	var target_row_capacities := _build_container_target_row_capacities(
-		active_container.get_capacity(),
-		max_rows
-	)
-
-	var row_members := _build_container_row_members_from_targets(
-		_contained_fudges.size(),
-		target_row_capacities
-	)
-
-	# Build final positions row by row.
-	# Rows stack upward from the bottom of the container and stay anchored to the
-	# inner-left edge so rows only settle in one direction as counts change.
-	for row in range(row_members.size()):
-		var members: Array = row_members[row]
-		var items_in_row: int = members.size()
-		if items_in_row <= 0:
-			continue
-
-		var row_y: float = inner_bottom - fudge_h - float(row) * (fudge_h + v_gap)
-		# Lock row spacing to that row's full target allotment so partially filled
-		# rows stay left-aligned and use the same overlap they will have when full.
-		var row_target: int = 0
-		if row < target_row_capacities.size():
-			row_target = max(0, target_row_capacities[row])
-		var spacing_slot_count: int = max(items_in_row, row_target)
-		var step_x: float = _get_container_row_step_x(inner_width, fudge_w, spacing_slot_count)
-
-		for col in range(items_in_row):
-			var fudge_index: int = members[col]
-			var slot_x: float = inner_left + float(col) * step_x
-			var fudge_ctrl := _contained_fudges[fudge_index] as Control
-			var fudge_size := _get_fudge_size_with_fallback(fudge_ctrl)
-			var x: float = slot_x + (fudge_w - fudge_size.x) * 0.5
-			var y: float = row_y + (fudge_h - fudge_size.y)
-
-			# Ensure positions array aligns to contained-fudge indices.
-			while positions.size() <= fudge_index:
-				positions.append(Vector2.ZERO)
-			positions[fudge_index] = Vector2(x, y)
-
-	return positions
-
-func _get_container_clean_slot_count_along_axis(
-	available_span: float,
-	item_span: float,
-	gap: float
-) -> int:
-	# Counts how many items fit cleanly along one axis.
-	#
-	# We do this with an iterative fit check instead of floor-based division so
-	# exact-fit cases remain stable even when Control/global-rect math produces
-	# tiny float drift such as 95.99999 instead of 96.0.
-	if available_span <= 0.0 or item_span <= 0.0:
-		return 1
-
-	var count: int = 0
-	var used_span: float = 0.0
-	const FIT_EPSILON: float = 0.01
-
-	while true:
-		var next_used_span: float = item_span
-		if count > 0:
-			next_used_span = used_span + gap + item_span
-
-		if next_used_span > available_span + FIT_EPSILON:
-			break
-
-		used_span = next_used_span
-		count += 1
-
-	return max(1, count)
-
-func _build_container_target_row_capacities(
-	total_capacity: int,
-	row_count: int
-) -> Array[int]:
-	# Splits the authored capacity across every row that fits in the active
-	# container. Bottom rows get the extra items so any partially filled state
-	# leaves the shortest rows at the top.
-	var out: Array[int] = []
-	var clamped_row_count: int = max(1, row_count)
-	var clamped_total_capacity: int = max(0, total_capacity)
-	var base_items_per_row: int = floori(float(clamped_total_capacity) / float(clamped_row_count))
-	var remainder_rows: int = clamped_total_capacity % clamped_row_count
-	for row in range(clamped_row_count):
-		var items_in_row: int = base_items_per_row
-		if row < remainder_rows:
-			items_in_row += 1
-		out.append(items_in_row)
-	return out
-
-func _build_container_row_members_from_targets(
-	total_count: int,
-	target_row_capacities: Array[int]
-) -> Array[Array]:
-	# Assigns contained-fudge indices sequentially against the row targets so
-	# runtime adds fill the bottom row first, then climb upward. If runtime state
-	# ever exceeds authored capacity, only the top row absorbs the spill.
-	var row_members: Array[Array] = []
-	for _row in range(target_row_capacities.size()):
-		row_members.append([])
-
-	if total_count <= 0 or row_members.is_empty():
-		return row_members
-
-	var next_index: int = 0
-	for row in range(row_members.size()):
-		if next_index >= total_count:
-			break
-
-		var remaining_items: int = total_count - next_index
-		var row_target: int = max(0, target_row_capacities[row])
-		var items_in_row: int = mini(remaining_items, row_target)
-
-		for _i in range(items_in_row):
-			row_members[row].append(next_index)
-			next_index += 1
-
-	if next_index < total_count:
-		var top_row_index: int = row_members.size() - 1
-		while next_index < total_count:
-			row_members[top_row_index].append(next_index)
-			next_index += 1
-
-	return row_members
-
-func _get_container_row_step_x(
-	available_width: float,
-	item_width: float,
-	slot_count: int
-) -> float:
-	# Computes the left-to-right step for a row from its full planned slot count
-	# so partial rows can fill from the left using their eventual overlap amount.
-	if slot_count <= 1:
-		return 0.0
-	return maxf(0.0, (available_width - item_width) / float(slot_count - 1))
-
-# --- Passive feeding object motion (tween moves) ---
-#
-# Used for any passive object that needs to move via tween while remaining in the feeding system
-# (for example drift-back or bounce).
-#
-# Behavior:
-# - Marks ctrl as "in motion" so we can ignore re-entrant logic during the move.
-# - Temporarily disables mouse interaction (mirrors drift-back/drag behavior).
-# - Removes ctrl from _feeding_occupants while moving (it is not "landed").
-# - Tweens global_position to target.
-# - On finish: restores interaction, optionally reparents to SpawnLayer, re-registers as occupant,
-#   and then fires the normal landed-placement event.
 func _tween_move_passive_feeding_object_to(
 		ctrl: Control,
 		target_global_pos: Vector2,
@@ -9544,7 +5578,6 @@ func _check_feeding_overlaps(trigger_ctrl: Control = null) -> Array[Control]:
 		return _compute_trigger_landed_overlaps(trigger_ctrl)
 	_last_overlap_pairs = pairs.duplicate()
 	_overlap_line = "Feeding_Overlap = " + (_pairs_to_string(pairs) if not pairs.is_empty() else "none")
-	feeding_overlap_changed.emit(_last_overlap_pairs, _feeding_occupants)
 	return _compute_trigger_landed_overlaps(trigger_ctrl)
 
 func _compute_trigger_landed_overlaps(trigger_ctrl: Control) -> Array[Control]:
@@ -9656,7 +5689,7 @@ func _on_feeding_object_placed(ctrl: Control, _reason: String = "") -> void:
 	await _tween_move_passive_feeding_object_to(
 		ctrl,
 		target_v,
-		GameState.get_fudge_drift_seconds(),
+		GameState.get_resource_drop_drift_seconds(),
 		true,
 		"bounce_landed"
 	)
@@ -9715,7 +5748,7 @@ func _find_bounce_target_global_pos(
 	# Search spec:
 	# - radii: 40 / 80 / 200 / 400 px
 	# - 12 attempts per radius; choose the valid result nearest the original target
-	# - must be fully contained in feeding area (via FeedingGuides)
+	# - must be fully contained in the current passive-object bounds
 	# - uses the uniform 0px passive clearance buffer (touching allowed, overlap rejected)
 	if ctrl == null or not is_instance_valid(ctrl):
 		return null
@@ -10040,7 +6073,7 @@ func _spawn_creature_resource_collectibles(
 		_tween_move_passive_feeding_object_to(
 			collectible_ctrl,
 			target_pos,
-			GameState.get_fudge_drift_seconds(),
+			GameState.get_resource_drop_drift_seconds(),
 			true,
 			"creature_resource_drop"
 		)
@@ -10127,163 +6160,7 @@ func _get_collectible_control_size(collectible_ctrl: Control) -> Vector2:
 		collectible_size = collectible_ctrl.custom_minimum_size
 	return collectible_size
 
-func _spawn_resource_collectible_group_above_actor(
-	resource_key: String,
-	count: int,
-	actor_rect: Rect2,
-	resource_variant_id: String = GameState.RESOURCE_VARIANT_BASE
-) -> void:
-	# Spawns a collectible row as a group:
-	# - starts directly above the actor on the x axis
-	# - lands in the nearest y-valid place in the feeding area
-	# - if the intended landing overlaps passive blockers, pick a nearby clean
-	#   landing using the same style of bounce-search logic
-	if count <= 0:
-		return
-
-	var scene_to_spawn: PackedScene = _get_collectible_scene_for_resource_variant(resource_key, resource_variant_id)
-	if scene_to_spawn == null:
-		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
-		return
-
-	if _resource_drop_director == null:
-		push_error("Main: resource drop director is not initialized.")
-		return
-
-	var collectible_size: Vector2 = _resource_drop_director.get_collectible_size(resource_key, resource_variant_id)
-
-	var row_width: float = float(count) * collectible_size.x + float(maxi(0, count - 1)) * CRUMB_GAP_X
-	var row_size: Vector2 = Vector2(row_width, collectible_size.y)
-	var start_origin: Vector2 = Vector2(
-		actor_rect.get_center().x - row_width * 0.5,
-		actor_rect.position.y - collectible_size.y - 8.0
-	)
-
-	var landing_origin: Vector2 = _nearest_valid_group_row_top_left_above_actor_x(row_size, start_origin)
-	var blockers: Array[Control] = _all_landed_blockers_except(null)
-	if not _candidate_ok_against_blockers(landing_origin, row_size, blockers):
-		var alt_v: Variant = _find_bounce_target_global_pos_for_size(row_size, blockers, landing_origin)
-		if alt_v != null:
-			landing_origin = alt_v
-
-	var controls: Array[Control] = []
-	var target_positions: Array[Vector2] = []
-
-	for i in range(count):
-		var collectible_ctrl: Control = _resource_drop_director.instantiate_collectible(resource_key, resource_variant_id)
-		if collectible_ctrl == null:
-			continue
-
-		spawn_layer.add_child(collectible_ctrl)
-		_active_collectibles += 1
-		collectible_ctrl.tree_exited.connect(_on_collectible_tree_exited)
-		_register_feeding_occupant(collectible_ctrl)
-
-		var x_offset: float = float(i) * (collectible_size.x + CRUMB_GAP_X)
-		var start_pos: Vector2 = start_origin + Vector2(x_offset, 0.0)
-		var target_pos: Vector2 = landing_origin + Vector2(x_offset, 0.0)
-
-		collectible_ctrl.global_position = start_pos
-		controls.append(collectible_ctrl)
-		target_positions.append(target_pos)
-
-	_tween_move_passive_feeding_group_to(
-		controls,
-		target_positions,
-		GameState.get_fudge_drift_seconds(),
-		true
-	)
-
-	# New loose resources are now valid minion overwatch targets.
-	# Request a reassignment pass immediately so idle minions can switch over
-	# instead of waiting for some unrelated later event.
-	_request_minion_rat_overwatch_refresh()
-
-func _spawn_resource_collectibles_at(
-	resource_key: String,
-	count: int,
-	start_pos: Vector2,
-	resource_variant_id: String = GameState.RESOURCE_VARIANT_BASE
-) -> void:
-	# Spawns world collectibles for a specific resource key using the registered
-	# collectible scene for that resource.
-	#
-	# This makes the spawn path explicitly resource-driven instead of scene-name-
-	# driven
-	var scene_to_spawn := _get_collectible_scene_for_resource_variant(resource_key, resource_variant_id)
-	if scene_to_spawn == null:
-		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
-		return
-
-	_spawn_collectible_row(
-		resource_key,
-		resource_variant_id,
-		count,
-		start_pos
-	)
-
-func _spawn_collectible_row(
-	resource_key: String,
-	resource_variant_id: String,
-	count: int,
-	start_pos: Vector2
-) -> void:
-	# Spawns a left-to-right row of collectible scenes, registers them with the
-	# Feeding Area systems, and applies the normal overlap-placement handling.
-	#
-	# This is generic world-spawn plumbing. Resource/source-specific wrappers
-	# decide which scene to use and how many to spawn.
-	if _resource_drop_director == null:
-		push_error("Main: resource drop director is not initialized.")
-		return
-	if _get_collectible_scene_for_resource_variant(resource_key, resource_variant_id) == null:
-		push_error("Main: no collectible scene is registered for resource '%s' variant '%s'." % [resource_key, resource_variant_id])
-		return
-	if count <= 0:
-		return
-
-	var x := start_pos.x
-	var y := start_pos.y
-
-	for i in range(count):
-		var collectible_ctrl: Control = _resource_drop_director.instantiate_collectible(resource_key, resource_variant_id)
-		if collectible_ctrl == null:
-			continue
-		spawn_layer.add_child(collectible_ctrl)
-
-		_active_collectibles += 1
-		collectible_ctrl.tree_exited.connect(_on_collectible_tree_exited)
-		_register_feeding_occupant(collectible_ctrl)
-
-		var collectible_size := Vector2(18, 18) # fallback if the scene has no configured size
-		# Prefer the scene's actual configured size.
-		if collectible_ctrl.size != Vector2.ZERO:
-			collectible_size = collectible_ctrl.size
-		elif collectible_ctrl.custom_minimum_size != Vector2.ZERO:
-			collectible_size = collectible_ctrl.custom_minimum_size
-
-		collectible_ctrl.global_position = Vector2(x + i * (collectible_size.x + CRUMB_GAP_X), y)
-
-		# Spawn placement event: if it spawned overlapping anything, it may bounce.
-		_on_feeding_object_placed(collectible_ctrl, "collectible_spawn")
-
-	# New loose resources are now valid minion overwatch targets.
-	_request_minion_rat_overwatch_refresh()
-
 func _on_collectible_tree_exited() -> void:
 	_active_collectibles = maxi(0, _active_collectibles - 1)
 	_check_feeding_overlaps()
 	_request_minion_rat_overwatch_refresh()
-
-func _on_add_door_button_pressed() -> void:
-	# New door gets the next available id
-	var new_door_id := GameState.get_door_count()
-
-	# Ensure GameState can store this new door's knocks
-	GameState.ensure_door_count(new_door_id + 1)
-
-	# Create the door, assign its id, wire its signal, and add to the row
-	var door := door_scene.instantiate() as Control
-	_register_door(door, new_door_id)
-
-	# Refresh the label so the new door appears with its own line

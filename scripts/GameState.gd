@@ -6,11 +6,6 @@ const UI_MARGIN_PX: int = 15
 const UI_REF_WIDTH_PX: int = 1920
 const UI_REF_HEIGHT_PX: int = 1080
 
-func get_trad_animal_cap() -> int:
-	# Legacy trad-animal callers still read this while passive spawning is
-	# disconnected; keep it tied to the old Feeding Area cap until prey replaces it.
-	return get_trad_animal_fa_cap()
-
 # --- Balance / tuning knobs (easy to wire into upgrades later) ---
 # Tracked-upgrade reminder colors. The light/dark defaults are 25% lighter and
 # 25% darker than the base purple so all tracked UI can be retuned in one place.
@@ -38,16 +33,11 @@ func get_tracked_upgrade_pulse_color(invert_phase: bool = false) -> Color:
 		light_weight = 1.0 - light_weight
 	return tracked_upgrade_pulse_dark_color.lerp(tracked_upgrade_pulse_light_color, light_weight)
 
-# Door -> Fudge
-# Type ids used across authored scenes and runtime helpers. Keep these strings
-# centralized so door spawning, animal rules, and container overflow all branch
-# on the same canonical identifiers.
+# Legacy minion fudge type ids. The old door/fudge loop is disconnected, but
+# dormant minion helpers still need these ids until the bone-servant pass.
 const FUDGE_TYPE_REGULAR: String = "regular"
 const FUDGE_TYPE_SUPER: String = "super"
 const FUDGE_TYPE_MEGA: String = "mega"
-const TRAD_ANIMAL_VARIANT_STANDARD: String = "standard"
-const TRAD_ANIMAL_VARIANT_SUPER: String = "super"
-const TRAD_ANIMAL_VARIANT_MEGA: String = "mega"
 const RESOURCE_VARIANT_BASE: String = "base"
 const RESOURCE_VARIANT_SUPER: String = "super"
 const RESOURCE_VARIANT_MEGA: String = "mega"
@@ -65,54 +55,11 @@ const PREY_TYPE_IDS: Array[String] = [
 	PREY_TYPE_HORSE,
 	PREY_TYPE_COW,
 ]
-const TRAD_ANIMAL_SPECIES_IDS: Array[String] = [
-	"trash_panda",
-	"squirrel",
-	"mutt",
-	"cat",
-	"skunk",
-]
-
-var knocks_per_fudge: int = 2
-var knock_bar_fill_speed: float = 0.05
-var fudge_production_time: float = 1
-var knock_decay_delay_seconds: float = 2.0
-var fudge_per_trigger: int = 1
-# Special-fudge spawn pool knobs.
-# These are authored as top-level percentages, but roll_produced_fudge_type_id()
-# applies them sequentially: Mega claims from 100% first, Super claims from the
-# remaining chance, and Regular inherits whatever is left.
-var super_fudge_enabled: bool = false
-var mega_fudge_enabled: bool = false
-var super_fudge_spawn_chance_percent: float = 100.0
-var mega_fudge_spawn_chance_percent: float = 35.0
-# Special-fudge values are always expressed in regular-fudge units so container
-# intake, overflow decomposition, and future balance changes all share one scale.
+# Special-fudge values remain only for dormant minion job calculations.
 var super_fudge_value_in_fudges: int = 5
 var mega_fudge_value_in_fudges: int = 25
 
-# Auto-knocker: automation that knocks the door on a fixed real-time interval
-# whenever the door is able to receive knocks. The interval accumulator is
-# reset to zero any time the door leaves "can receive knocks" state (during
-# production, while waiting for production start, or while the feeding-area
-# fudge cap is hit), so cadence is: door-ready -> wait full interval -> knock
-# -> ... -> threshold -> production -> (timer dormant) -> production done ->
-# wait full interval -> knock. There is no in-game UI for this yet; toggle
-# auto_knocker_enabled via the debugger / code.
-var auto_knocker_enabled: bool = true
-var auto_knocker_interval_seconds: float = 0.3
-
-# Hard ceiling on fudge that exists outside the container. Counts landed
-# feeding-area fudge, fudge being carried by minion rats, fudge in the act of
-# being eaten, AND fudge currently mid-production at a door (so we cannot
-# overshoot by one while a knock cycle is already in flight). A value < 0
-# means "no cap". When the count reaches the cap, the door stops accepting
-# knocks from either the player or the auto-knocker until a slot frees up.
-var feeding_area_fudge_cap: int = 10
-
-# Fudge sizing (fallback only)
-# Normally we derive fudge size from the instantiated node at runtime.
-# This is only used if Godot reports Vector2.ZERO (rare timing/layout edge case).
+# Dormant minion fudge sizing fallback.
 var fudge_fallback_size_px: Vector2 = Vector2(96, 48)
 
 var resource_collectible_despawn_seconds: float = 10.0
@@ -120,6 +67,8 @@ var generic_seed_growth_seconds: float = 2.0
 var generic_crop_capacity: int = 5
 var generic_seed_output_count: int = 1
 var prey_animal_fa_cap: int = 6
+var prey_spawn_min_seconds: float = 0.5
+var prey_spawn_max_seconds: float = 1.0
 var horse_eat_time_seconds: float = 2.0
 var horse_eat_capacity: int = 3
 var horse_move_speed_px_per_second: float = 250.0
@@ -215,6 +164,12 @@ func get_prey_color(prey_type_id: String) -> Color:
 
 func get_prey_animal_fa_cap() -> int:
 	return maxi(0, prey_animal_fa_cap)
+
+func get_prey_spawn_min_seconds() -> float:
+	return maxf(0.0, prey_spawn_min_seconds)
+
+func get_prey_spawn_max_seconds() -> float:
+	return maxf(get_prey_spawn_min_seconds(), prey_spawn_max_seconds)
 
 func get_prey_spawn_weight(prey_type_id: String) -> int:
 	match normalize_prey_type_id(prey_type_id):
@@ -327,16 +282,11 @@ func roll_prey_type_id() -> String:
 			return prey_type_id
 	return PREY_TYPE_HORSE
 
-# Drag/drop drift timing
-var fudge_drift_seconds: float = 0.5
+# Passive object drift timing for seeds, creature-dropped resources, and future
+# passive objects that use the shared avoidance tweening path.
+var resource_drop_drift_seconds: float = 0.5
 
-# Feeding-area animal tuning
-var wild_rat_fudge_spawn_seconds: float = 1.5
 var rat_eat_time_seconds: float = 2.0
-# This is the rat's accumulated "give up and leave" budget while it is not
-# actively pursuing or eating its assigned fudge. Future behavior should PAUSE
-# this timer during pursue/eat states, not reset it.
-var wild_rat_fudge_quit_seconds: float = 15.0
 var rat_move_speed_px_per_second: float = 325.0
 var rat_wander_retarget_min_seconds: float = 0.5
 var rat_wander_retarget_max_seconds: float = 3.0
@@ -359,204 +309,6 @@ var minion_rat_king_enabled: bool = false
 var minion_rat_king_cap: int = 5
 var minion_rat_king_move_speed_px_per_second: float = 220.0
 var minion_rat_king_eat_time_seconds: float = 2.0
-# Hard ceiling on live trad animals in the feeding area. Container capacity no
-# longer participates in trad-animal population sizing; upgrades should adjust
-# this value through set_trad_animal_fa_cap() or the trad_animal_fa_cap tuning key.
-var trad_animal_fa_cap: int = 14
-
-# Shared trad-animal passive spawn / wander tuning.
-# The passive trad-animal spawn timing and center-excursion tuning live here so
-# balance passes or upgrades can change them without touching callers.
-var trad_animal_spawn_min_seconds: float = 0.5
-var trad_animal_spawn_max_seconds: float = 1.0
-var trad_animal_center_wander_chance: float = 0.08
-var trad_animal_center_waypoints_min: int = 2
-var trad_animal_center_waypoints_max: int = 5
-# Global trad-variant controls for the SECOND spawn roll.
-# Spawn flow is:
-# 1) pick the trad species from spawn_weight / chum
-# 2) pick that species' standard/super/mega variant from variant chance knobs
-#
-# When on, the enabled bools make that variant eligible for every species,
-# overriding the per-species enabled bools. The chance override bools only
-# control whether the global percentages override the per-species chance
-# percentages; they do not enable variants by themselves. Mega still rolls
-# before super.
-var all_trad_animals_super_enabled: bool = false
-var all_trad_animals_mega_enabled: bool = false
-var all_trad_animals_super_spawn_chance_override_enabled: bool = true
-var all_trad_animals_super_spawn_chance_percent: float = 50.0
-var all_trad_animals_mega_spawn_chance_override_enabled: bool = false
-var all_trad_animals_mega_spawn_chance_percent: float = 50.0
-# Universal subtype-stat overrides. These apply one shared value to every
-# species currently spawning as super or mega, but only for the specific stat
-# whose paired enable flag is turned on.
-var all_super_trad_animals_move_speed_px_per_second_override_enabled: bool = false
-var all_super_trad_animals_move_speed_px_per_second_override: float = 220.0
-var all_super_trad_animals_eat_time_seconds_override_enabled: bool = false
-var all_super_trad_animals_eat_time_seconds_override: float = 2.0
-var all_super_trad_animals_fudge_capacity_override_enabled: bool = false
-var all_super_trad_animals_fudge_capacity_override: int = 15
-var all_mega_trad_animals_move_speed_px_per_second_override_enabled: bool = false
-var all_mega_trad_animals_move_speed_px_per_second_override: float = 220.0
-var all_mega_trad_animals_eat_time_seconds_override_enabled: bool = false
-var all_mega_trad_animals_eat_time_seconds_override: float = 2.0
-var all_mega_trad_animals_fudge_capacity_override_enabled: bool = false
-var all_mega_trad_animals_fudge_capacity_override: int = 75
-
-# Per-trad-species authored tuning.
-# Standard values remain the base variant, while super/mega fields below fork
-# only the subtype-specific attributes that should diverge later.
-#
-# NOTE:
-# "spawn weight" here means the weight used when a trad-animal spawn event has
-# already occurred and we are selecting WHICH species to spawn.
-# It does not affect whether a spawn event happens in the first place.
-# The *_super_spawn_chance_percent / *_mega_spawn_chance_percent knobs do not
-# change species odds. They only run after this species has already won the
-# species-weight roll.
-var trash_panda_size_width_px: float = 96.0
-var trash_panda_size_height_px: float = 48.0
-var trash_panda_spawn_weight: int = 50
-var trash_panda_move_speed_px_per_second: float = 225.0
-var trash_panda_eat_time_seconds: float = 2.0
-var trash_panda_fudge_capacity: int = 2
-var trash_panda_resource_variant_id: String = RESOURCE_VARIANT_BASE
-var trash_panda_super_enabled: bool = false
-var trash_panda_super_spawn_chance_percent: float = 100.0
-var trash_panda_super_size_width_px: float = 96.0
-var trash_panda_super_size_height_px: float = 48.0
-var trash_panda_super_move_speed_px_per_second: float = 175.0
-var trash_panda_super_eat_time_seconds: float = 2.0
-var trash_panda_super_fudge_capacity: int = 20
-var trash_panda_super_drop_min_per_feed: int = 1
-var trash_panda_super_drop_max_per_feed: int = 2
-var trash_panda_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
-var trash_panda_mega_enabled: bool = false
-var trash_panda_mega_spawn_chance_percent: float = 50.0
-var trash_panda_mega_size_width_px: float = 96.0
-var trash_panda_mega_size_height_px: float = 48.0
-var trash_panda_mega_move_speed_px_per_second: float = 175.0
-var trash_panda_mega_eat_time_seconds: float = 2.0
-var trash_panda_mega_fudge_capacity: int = 100
-var trash_panda_mega_drop_min_per_feed: int = 1
-var trash_panda_mega_drop_max_per_feed: int = 2
-var trash_panda_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
-
-var squirrel_size_width_px: float = 72.0
-var squirrel_size_height_px: float = 36.0
-var squirrel_spawn_weight: int = 25
-var squirrel_move_speed_px_per_second: float = 300.0
-var squirrel_eat_time_seconds: float = 2.0
-var squirrel_fudge_capacity: int = 1
-var squirrel_resource_variant_id: String = RESOURCE_VARIANT_BASE
-var squirrel_super_enabled: bool = false
-var squirrel_super_spawn_chance_percent: float = 100.0
-var squirrel_super_size_width_px: float = 72.0
-var squirrel_super_size_height_px: float = 36.0
-var squirrel_super_move_speed_px_per_second: float = 250.0
-var squirrel_super_eat_time_seconds: float = 2.0
-var squirrel_super_fudge_capacity: int = 5
-var squirrel_super_drop_min_per_feed: int = 1
-var squirrel_super_drop_max_per_feed: int = 3
-var squirrel_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
-var squirrel_mega_enabled: bool = false
-var squirrel_mega_spawn_chance_percent: float = 0.0
-var squirrel_mega_size_width_px: float = 72.0
-var squirrel_mega_size_height_px: float = 36.0
-var squirrel_mega_move_speed_px_per_second: float = 250.0
-var squirrel_mega_eat_time_seconds: float = 2.0
-var squirrel_mega_fudge_capacity: int = 25
-var squirrel_mega_drop_min_per_feed: int = 1
-var squirrel_mega_drop_max_per_feed: int = 3
-var squirrel_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
-
-var mutt_size_width_px: float = 96.0
-var mutt_size_height_px: float = 48.0
-var mutt_spawn_weight: int = 10
-var mutt_move_speed_px_per_second: float = 285.0
-var mutt_eat_time_seconds: float = 2.0
-var mutt_fudge_capacity: int = 3
-var mutt_bones_min_per_feed: int = 1
-var mutt_bones_max_per_feed: int = 1
-var mutt_resource_variant_id: String = RESOURCE_VARIANT_BASE
-var mutt_super_enabled: bool = false
-var mutt_super_spawn_chance_percent: float = 0.0
-var mutt_super_size_width_px: float = 96.0
-var mutt_super_size_height_px: float = 48.0
-var mutt_super_move_speed_px_per_second: float = 235.0
-var mutt_super_eat_time_seconds: float = 2.0
-var mutt_super_fudge_capacity: int = 25
-var mutt_super_drop_min_per_feed: int = 1
-var mutt_super_drop_max_per_feed: int = 1
-var mutt_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
-var mutt_mega_enabled: bool = false
-var mutt_mega_spawn_chance_percent: float = 0.0
-var mutt_mega_size_width_px: float = 96.0
-var mutt_mega_size_height_px: float = 48.0
-var mutt_mega_move_speed_px_per_second: float = 235.0
-var mutt_mega_eat_time_seconds: float = 2.0
-var mutt_mega_fudge_capacity: int = 125
-var mutt_mega_drop_min_per_feed: int = 1
-var mutt_mega_drop_max_per_feed: int = 1
-var mutt_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
-
-var cat_size_width_px: float = 84.0
-var cat_size_height_px: float = 42.0
-var cat_spawn_weight: int = 10
-var cat_move_speed_px_per_second: float = 225.0
-var cat_eat_time_seconds: float = 2.0
-var cat_fudge_capacity: int = 1
-var cat_resource_variant_id: String = RESOURCE_VARIANT_BASE
-var cat_super_enabled: bool = false
-var cat_super_spawn_chance_percent: float = 0.0
-var cat_super_size_width_px: float = 84.0
-var cat_super_size_height_px: float = 42.0
-var cat_super_move_speed_px_per_second: float = 175.0
-var cat_super_eat_time_seconds: float = 2.0
-var cat_super_fudge_capacity: int = 10
-var cat_super_drop_min_per_feed: int = 2
-var cat_super_drop_max_per_feed: int = 3
-var cat_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
-var cat_mega_enabled: bool = false
-var cat_mega_spawn_chance_percent: float = 0.0
-var cat_mega_size_width_px: float = 84.0
-var cat_mega_size_height_px: float = 42.0
-var cat_mega_move_speed_px_per_second: float = 175.0
-var cat_mega_eat_time_seconds: float = 2.0
-var cat_mega_fudge_capacity: int = 50
-var cat_mega_drop_min_per_feed: int = 2
-var cat_mega_drop_max_per_feed: int = 3
-var cat_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
-
-var skunk_size_width_px: float = 84.0
-var skunk_size_height_px: float = 42.0
-var skunk_spawn_weight: int = 5
-var skunk_move_speed_px_per_second: float = 175.0
-var skunk_eat_time_seconds: float = 2.0
-var skunk_fudge_capacity: int = 1
-var skunk_resource_variant_id: String = RESOURCE_VARIANT_BASE
-var skunk_super_enabled: bool = false
-var skunk_super_spawn_chance_percent: float = 0.0
-var skunk_super_size_width_px: float = 84.0
-var skunk_super_size_height_px: float = 42.0
-var skunk_super_move_speed_px_per_second: float = 125.0
-var skunk_super_eat_time_seconds: float = 2.0
-var skunk_super_fudge_capacity: int = 15
-var skunk_super_drop_min_per_feed: int = 1
-var skunk_super_drop_max_per_feed: int = 3
-var skunk_super_resource_variant_id: String = RESOURCE_VARIANT_SUPER
-var skunk_mega_enabled: bool = false
-var skunk_mega_spawn_chance_percent: float = 0.0
-var skunk_mega_size_width_px: float = 84.0
-var skunk_mega_size_height_px: float = 42.0
-var skunk_mega_move_speed_px_per_second: float = 125.0
-var skunk_mega_eat_time_seconds: float = 2.0
-var skunk_mega_fudge_capacity: int = 75
-var skunk_mega_drop_min_per_feed: int = 1
-var skunk_mega_drop_max_per_feed: int = 3
-var skunk_mega_resource_variant_id: String = RESOURCE_VARIANT_MEGA
-
 # Minion pickup timing for loose resource collectibles.
 # This is kept in GameState as authored tuning so future upgrades, temporary
 # effects, or debug knobs can adjust pickup speed without rewriting callers.
@@ -567,7 +319,7 @@ var minion_resource_pickup_cleanup_radius_px: float = 160.0
 var minion_resource_pickup_cleanup_duration_seconds: float = 4.0
 
 # Resource-row manual hold-repeat tuning.
-# These authored knobs define the cadence for press-and-hold Sell / Feed:
+# These authored knobs define the cadence for press-and-hold Sell:
 # - slow tier: N ticks spread across the initial slow duration
 # - medium tier: N ticks spread across the next medium duration
 # - fast tier: ticks-per-second indefinitely after the medium tier ends
@@ -711,7 +463,6 @@ signal first_unlocked_upgrade_changed(node_id: String)
 signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
-signal trad_animal_cap_changed(new_cap: int, old_cap: int)
 
 enum AutoMode { NONE, SELL }
 
@@ -901,295 +652,12 @@ func get_resource_sell_optimal_benchmark_cents() -> int:
 	# Authored sell benchmark used by the resource tooltip recommendation logic.
 	return maxi(0, resource_sell_optimal_benchmark_cents)
 
-func normalize_trad_animal_species_id(species_id: String) -> String:
-	match String(species_id).strip_edges().to_lower():
-		"trash_panda", "squirrel", "mutt", "cat", "skunk":
-			return String(species_id).strip_edges().to_lower()
-		"mitt":
-			return "mutt"
-		_:
-			return ""
-
-func normalize_trad_animal_variant_id(variant_id: String) -> String:
-	match String(variant_id).strip_edges().to_lower():
-		TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA:
-			return String(variant_id).strip_edges().to_lower()
-		_:
-			return TRAD_ANIMAL_VARIANT_STANDARD
-
 func normalize_resource_variant_id(variant_id: String) -> String:
 	match String(variant_id).strip_edges().to_lower():
 		RESOURCE_VARIANT_SUPER, RESOURCE_VARIANT_MEGA:
 			return String(variant_id).strip_edges().to_lower()
 		_:
 			return RESOURCE_VARIANT_BASE
-
-func _get_trad_animal_variant_property_name(species_id: String, variant_id: String, suffix: String) -> String:
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return ""
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
-		return "%s_%s" % [clean_species, suffix]
-	return "%s_%s_%s" % [clean_species, clean_variant, suffix]
-
-func _get_universal_trad_animal_variant_property_name(variant_id: String, suffix: String) -> String:
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	match clean_variant:
-		TRAD_ANIMAL_VARIANT_SUPER:
-			return "all_super_trad_animals_%s" % suffix
-		TRAD_ANIMAL_VARIANT_MEGA:
-			return "all_mega_trad_animals_%s" % suffix
-		_:
-			return ""
-
-func _is_universal_trad_animal_variant_override_enabled(variant_id: String, stat_suffix: String) -> bool:
-	var property_name: String = _get_universal_trad_animal_variant_property_name(
-		variant_id,
-		"%s_override_enabled" % stat_suffix
-	)
-	if property_name == "":
-		return false
-	return bool(get(property_name))
-
-func get_trad_animal_spawn_weight_for_species(species_id: String) -> int:
-	# FIRST spawn roll: choose which species appears.
-	# Super/mega variant chances do not participate here. Those are handled by
-	# roll_trad_animal_variant_for_species().
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return 0
-
-	var property_name := "%s_spawn_weight" % clean_species
-	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
-
-func _get_supported_trad_variant_tuning_int_keys() -> Array[String]:
-	var keys: Array[String] = []
-	for species_id in TRAD_ANIMAL_SPECIES_IDS:
-		for variant_id in [TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA]:
-			var prefix: String = "%s_%s" % [species_id, variant_id]
-			keys.append("%s_fudge_capacity" % prefix)
-			keys.append("%s_drop_min_per_feed" % prefix)
-			keys.append("%s_drop_max_per_feed" % prefix)
-	return keys
-
-func _get_supported_trad_variant_tuning_float_keys() -> Array[String]:
-	var keys: Array[String] = []
-	for species_id in TRAD_ANIMAL_SPECIES_IDS:
-		for variant_id in [TRAD_ANIMAL_VARIANT_SUPER, TRAD_ANIMAL_VARIANT_MEGA]:
-			var prefix: String = "%s_%s" % [species_id, variant_id]
-			keys.append("%s_move_speed_px_per_second" % prefix)
-			keys.append("%s_eat_time_seconds" % prefix)
-	return keys
-
-func get_trad_animal_resource_key_for_species(species_id: String) -> String:
-	match normalize_trad_animal_species_id(species_id):
-		"mutt":
-			return RES_BONES
-		_:
-			return ""
-
-func _is_trad_animal_variant_spawnable_for_species(species_id: String, variant_id: String) -> bool:
-	# Variant enable flags only mean "this variant may be selected after this
-	# species wins the species roll." When on, global enabled bools make the
-	# variant eligible for every species, but they never make the species itself
-	# more or less likely to be picked.
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return false
-
-	match normalize_trad_animal_variant_id(variant_id):
-		TRAD_ANIMAL_VARIANT_MEGA:
-			if all_trad_animals_mega_enabled:
-				return true
-			return bool(get("%s_mega_enabled" % clean_species))
-		TRAD_ANIMAL_VARIANT_SUPER:
-			if all_trad_animals_super_enabled:
-				return true
-			return bool(get("%s_super_enabled" % clean_species))
-		_:
-			return false
-
-func get_trad_animal_variant_spawn_chance_percent_for_species(species_id: String, variant_id: String) -> float:
-	# SECOND spawn roll tuning: resolve the active chance for one already-chosen
-	# species to appear as this variant. Global chance override bools choose the
-	# global percentages when this variant is already spawnable; otherwise each
-	# species keeps its own chance.
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return 0.0
-
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if not _is_trad_animal_variant_spawnable_for_species(clean_species, clean_variant):
-		return 0.0
-
-	match clean_variant:
-		TRAD_ANIMAL_VARIANT_MEGA:
-			if all_trad_animals_mega_spawn_chance_override_enabled:
-				return clampf(all_trad_animals_mega_spawn_chance_percent, 0.0, 100.0)
-			return clampf(float(get("%s_mega_spawn_chance_percent" % clean_species)), 0.0, 100.0)
-		TRAD_ANIMAL_VARIANT_SUPER:
-			if all_trad_animals_super_spawn_chance_override_enabled:
-				return clampf(all_trad_animals_super_spawn_chance_percent, 0.0, 100.0)
-			return clampf(float(get("%s_super_spawn_chance_percent" % clean_species)), 0.0, 100.0)
-
-	return 0.0
-
-func roll_trad_animal_variant_for_species(species_id: String) -> String:
-	# SECOND spawn roll: choose standard/super/mega for an already-selected
-	# species. This does not affect the species spawn table. Mega claims chance
-	# first; super can only claim the remainder; standard receives anything left.
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return TRAD_ANIMAL_VARIANT_STANDARD
-
-	var remaining_percent: float = 100.0
-	var mega_percent: float = 0.0
-	var super_percent: float = 0.0
-
-	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_MEGA):
-		mega_percent = minf(
-			remaining_percent,
-			get_trad_animal_variant_spawn_chance_percent_for_species(clean_species, TRAD_ANIMAL_VARIANT_MEGA)
-		)
-		remaining_percent -= mega_percent
-
-	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_SUPER):
-		super_percent = minf(
-			remaining_percent,
-			get_trad_animal_variant_spawn_chance_percent_for_species(clean_species, TRAD_ANIMAL_VARIANT_SUPER)
-		)
-
-	var roll_percent: float = randf() * 100.0
-	if roll_percent < mega_percent:
-		return TRAD_ANIMAL_VARIANT_MEGA
-	if roll_percent < mega_percent + super_percent:
-		return TRAD_ANIMAL_VARIANT_SUPER
-	return TRAD_ANIMAL_VARIANT_STANDARD
-
-func get_highest_spawnable_trad_animal_variant_for_species(species_id: String) -> String:
-	# Tooltip/recommendation scoring uses the highest special variant currently
-	# allowed for this species, while actual drops remain per spawned instance.
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	if clean_species == "":
-		return TRAD_ANIMAL_VARIANT_STANDARD
-
-	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_MEGA):
-		return TRAD_ANIMAL_VARIANT_MEGA
-	if _is_trad_animal_variant_spawnable_for_species(clean_species, TRAD_ANIMAL_VARIANT_SUPER):
-		return TRAD_ANIMAL_VARIANT_SUPER
-	return TRAD_ANIMAL_VARIANT_STANDARD
-
-func get_active_trad_animal_variant_for_species(species_id: String) -> String:
-	# Legacy helper name for callers that need a single calculation variant.
-	# Spawn code should use roll_trad_animal_variant_for_species() instead.
-	return get_highest_spawnable_trad_animal_variant_for_species(species_id)
-
-func has_any_special_trad_animal_variant_enabled() -> bool:
-	# Container compaction keys off this helper so runtime code can detect when
-	# any super/mega trad-animal behavior is live without duplicating checks.
-	if all_trad_animals_super_enabled or all_trad_animals_mega_enabled:
-		return true
-
-	for species_id in TRAD_ANIMAL_SPECIES_IDS:
-		if bool(get("%s_super_enabled" % species_id)):
-			return true
-		if bool(get("%s_mega_enabled" % species_id)):
-			return true
-
-	return false
-
-func get_trad_animal_size_for_variant(species_id: String, variant_id: String) -> Vector2:
-	var width_property: String = _get_trad_animal_variant_property_name(species_id, variant_id, "size_width_px")
-	var height_property: String = _get_trad_animal_variant_property_name(species_id, variant_id, "size_height_px")
-	if width_property == "" or height_property == "":
-		return Vector2.ZERO
-
-	return Vector2(
-		maxf(0.0, float(get(width_property))),
-		maxf(0.0, float(get(height_property)))
-	)
-
-func get_trad_animal_move_speed_px_per_second_for_variant(species_id: String, variant_id: String) -> float:
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if _is_universal_trad_animal_variant_override_enabled(clean_variant, "move_speed_px_per_second"):
-		var override_property: String = _get_universal_trad_animal_variant_property_name(
-			clean_variant,
-			"move_speed_px_per_second_override"
-		)
-		return maxf(0.0, float(get(override_property)))
-	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "move_speed_px_per_second")
-	if property_name == "":
-		return 0.0
-	return maxf(0.0, float(get(property_name)) + get_tuning_float_bonus(property_name))
-
-func get_trad_animal_eat_time_seconds_for_variant(species_id: String, variant_id: String) -> float:
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if _is_universal_trad_animal_variant_override_enabled(clean_variant, "eat_time_seconds"):
-		var override_property: String = _get_universal_trad_animal_variant_property_name(
-			clean_variant,
-			"eat_time_seconds_override"
-		)
-		return maxf(0.0, float(get(override_property)))
-	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "eat_time_seconds")
-	if property_name == "":
-		return 0.0
-	return maxf(0.0, float(get(property_name)) + get_tuning_float_bonus(property_name))
-
-func get_trad_animal_fudge_capacity_for_variant(species_id: String, variant_id: String) -> int:
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if _is_universal_trad_animal_variant_override_enabled(clean_variant, "fudge_capacity"):
-		var override_property: String = _get_universal_trad_animal_variant_property_name(
-			clean_variant,
-			"fudge_capacity_override"
-		)
-		return maxi(0, int(get(override_property)))
-	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "fudge_capacity")
-	if property_name == "":
-		return 0
-	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
-
-func get_trad_animal_bite_value_in_fudges_for_variant(_species_id: String, variant_id: String) -> int:
-	# Super and mega trad animals chew more value per bite while keeping their
-	# normal eat cadence.
-	match normalize_trad_animal_variant_id(variant_id):
-		TRAD_ANIMAL_VARIANT_SUPER:
-			return get_super_fudge_value_in_fudges()
-		TRAD_ANIMAL_VARIANT_MEGA:
-			return get_mega_fudge_value_in_fudges()
-		_:
-			return 1
-
-func get_trad_animal_drop_min_per_feed_for_variant(species_id: String, variant_id: String) -> int:
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
-		return 0
-
-	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_min_per_feed")
-	if property_name == "":
-		return 0
-	return maxi(0, int(get(property_name)) + get_tuning_int_bonus(property_name))
-
-func get_trad_animal_drop_max_per_feed_for_variant(species_id: String, variant_id: String) -> int:
-	var clean_species: String = normalize_trad_animal_species_id(species_id)
-	var clean_variant: String = normalize_trad_animal_variant_id(variant_id)
-	if clean_variant == TRAD_ANIMAL_VARIANT_STANDARD:
-		return 0
-
-	var property_name: String = _get_trad_animal_variant_property_name(clean_species, clean_variant, "drop_max_per_feed")
-	if property_name == "":
-		return 0
-	return maxi(
-		get_trad_animal_drop_min_per_feed_for_variant(clean_species, clean_variant),
-		int(get(property_name)) + get_tuning_int_bonus(property_name)
-	)
-
-func get_trad_animal_resource_variant_id_for_variant(species_id: String, variant_id: String) -> String:
-	var property_name: String = _get_trad_animal_variant_property_name(species_id, variant_id, "resource_variant_id")
-	if property_name == "":
-		return RESOURCE_VARIANT_BASE
-	return normalize_resource_variant_id(String(get(property_name)))
 
 func get_resource_variant_collect_amount(variant_id: String) -> int:
 	match normalize_resource_variant_id(variant_id):
@@ -1261,7 +729,6 @@ func clear_upgrade_effect_state() -> void:
 	# Authored upgrade definitions and saved rank progress remain untouched.
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
-	var old_trad_animal_cap: int = get_trad_animal_cap()
 	_upgrade_flags.clear()
 	_upgrade_flag_sources.clear()
 	_tuning_int_bonus.clear()
@@ -1274,7 +741,6 @@ func clear_upgrade_effect_state() -> void:
 	_resource_wallet_capacity_bonus_sources.clear()
 	_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
-	_emit_trad_animal_cap_changed_if_needed(old_trad_animal_cap)
 
 func set_upgrade_flag(flag_name: String, enabled: bool, sources: Array = []) -> void:
 	# Stores a persistent boolean flag derived from unlocked upgrades.
@@ -1309,7 +775,6 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 		return
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
-	var old_trad_animal_cap: int = get_trad_animal_cap()
 	if total == 0:
 		_tuning_int_bonus.erase(clean_key)
 		_tuning_int_sources.erase(clean_key)
@@ -1320,20 +785,12 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 		_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	if clean_key in ["minion_rat_fa_cap", "minion_rat_mutant_cap", "minion_rat_king_cap"]:
 		_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
-	if clean_key == "trad_animal_fa_cap":
-		_emit_trad_animal_cap_changed_if_needed(old_trad_animal_cap)
 
 func _emit_minion_rat_cap_changed_if_needed(old_cap: int) -> void:
 	var new_cap: int = get_minion_rat_cap()
 	if new_cap == old_cap:
 		return
 	minion_rat_cap_changed.emit(new_cap, old_cap)
-
-func _emit_trad_animal_cap_changed_if_needed(old_cap: int) -> void:
-	var new_cap: int = get_trad_animal_cap()
-	if new_cap == old_cap:
-		return
-	trad_animal_cap_changed.emit(new_cap, old_cap)
 
 func _get_minion_rat_population_config_signature() -> Dictionary:
 	# Captures the effective target mix for the shared minion pool so callers only
@@ -1460,54 +917,8 @@ func is_supported_upgrade_tuning_int_key(key: String) -> bool:
 func is_supported_upgrade_tuning_float_key(key: String) -> bool:
 	return get_supported_upgrade_tuning_float_keys().has(String(key).strip_edges())
 
-func get_knocks_per_fudge() -> int:
-	# Effective knock threshold after upgrade-derived tuning modifiers.
-	return maxi(1, knocks_per_fudge + get_tuning_int_bonus("knocks_per_fudge"))
-
-func dev_decrement_effective_knocks_per_fudge() -> void:
-	# Debug-only helper used by the main-screen test button.
-	# Reduces the EFFECTIVE knock threshold by 1 while keeping the result clamped
-	# to a minimum of 1, so runtime safeguard testing still behaves sensibly even
-	# if upgrade bonuses are added later.
-	var current_effective: int = get_knocks_per_fudge()
-	var target_effective: int = maxi(1, current_effective - 1)
-	var current_bonus: int = get_tuning_int_bonus("knocks_per_fudge")
-	knocks_per_fudge = maxi(1, target_effective - current_bonus)
-
-func get_knock_bar_fill_speed() -> float:
-	# Effective UI tween duration for the door knock bar fill/drain animation.
-	return maxf(0.0, knock_bar_fill_speed + get_tuning_float_bonus("knock_bar_fill_speed"))
-
-func get_fudge_production_time() -> float:
-	# Effective time spent producing a fudge after the knock bar reaches full.
-	return maxf(0.0, fudge_production_time + get_tuning_float_bonus("fudge_production_time"))
-
-func get_knock_decay_delay_seconds() -> float:
-	# Effective idle delay before a door with stored knocks becomes eligible to decay.
-	return maxf(0.0, knock_decay_delay_seconds + get_tuning_float_bonus("knock_decay_delay_seconds"))
-
-func get_fudge_per_trigger() -> int:
-	# Effective fudge count per completed knock cycle.
-	return maxi(0, fudge_per_trigger + get_tuning_int_bonus("fudge_per_trigger"))
-
-func is_super_fudge_enabled() -> bool:
-	return super_fudge_enabled
-
-func is_mega_fudge_enabled() -> bool:
-	return mega_fudge_enabled
-
-func get_super_fudge_spawn_chance_percent() -> float:
-	# Special-fudge spawn chances are authored as percentages so designers can
-	# reason about the pool directly. The effective value is clamped to the
-	# valid 0-100 range before door production rolls consume it.
-	return clampf(super_fudge_spawn_chance_percent, 0.0, 100.0)
-
-func get_mega_fudge_spawn_chance_percent() -> float:
-	return clampf(mega_fudge_spawn_chance_percent, 0.0, 100.0)
-
 func get_super_fudge_value_in_fudges() -> int:
-	# Large fudge values are expressed in regular-fudge units so container intake
-	# and future balance changes can branch on one shared meaning.
+	# Dormant minion code still compares special fudge against regular-fudge units.
 	return maxi(1, super_fudge_value_in_fudges)
 
 func get_mega_fudge_value_in_fudges() -> int:
@@ -1525,63 +936,17 @@ func get_fudge_value_in_fudges_for_type(fudge_type_id: String) -> int:
 		_:
 			return 1
 
-func roll_produced_fudge_type_id() -> String:
-	# Resolves one produced fudge type from the authored pool. Mega claims its
-	# share first, Super claims from what remains, and Regular inherits the rest.
-	var remaining_percent: float = 100.0
-	var mega_percent: float = 0.0
-	var super_percent: float = 0.0
-
-	if is_mega_fudge_enabled():
-		mega_percent = minf(remaining_percent, get_mega_fudge_spawn_chance_percent())
-		remaining_percent -= mega_percent
-
-	if is_super_fudge_enabled():
-		super_percent = minf(remaining_percent, get_super_fudge_spawn_chance_percent())
-		remaining_percent -= super_percent
-
-	var roll_percent: float = randf() * 100.0
-	if roll_percent < mega_percent:
-		return FUDGE_TYPE_MEGA
-	if roll_percent < mega_percent + super_percent:
-		return FUDGE_TYPE_SUPER
-	return FUDGE_TYPE_REGULAR
-
-func get_auto_knocker_enabled() -> bool:
-	# Simple passthrough so callers go through a single read path in case we
-	# later add overrides (upgrades, temporary effects, debug forces).
-	return auto_knocker_enabled
-
-func get_auto_knocker_interval_seconds() -> float:
-	# Effective auto-knocker interval after upgrade-derived tuning modifiers.
-	# Clamped to a small positive floor so bugs/upgrades cannot produce a
-	# zero-interval runaway knock loop.
-	return maxf(0.05, auto_knocker_interval_seconds + get_tuning_float_bonus("auto_knocker_interval_seconds"))
-
-func get_feeding_area_fudge_cap() -> int:
-	# Effective feeding-area fudge cap. Returns -1 as a sentinel for "no cap",
-	# so callers can skip the cap check entirely when the feature is off.
-	if feeding_area_fudge_cap < 0:
-		return -1
-	return maxi(0, feeding_area_fudge_cap + get_tuning_int_bonus("feeding_area_fudge_cap"))
-
 func get_resource_collectible_despawn_seconds() -> float:
 	return maxf(
 		0.0,
 		resource_collectible_despawn_seconds + get_tuning_float_bonus("resource_collectible_despawn_seconds")
 	)
 
-func get_fudge_drift_seconds() -> float:
-	return maxf(0.0, fudge_drift_seconds + get_tuning_float_bonus("fudge_drift_seconds"))
+func get_resource_drop_drift_seconds() -> float:
+	return maxf(0.0, resource_drop_drift_seconds + get_tuning_float_bonus("resource_drop_drift_seconds"))
  
-func get_wild_rat_fudge_spawn_seconds() -> float:
-	return maxf(0.0, wild_rat_fudge_spawn_seconds + get_tuning_float_bonus("wild_rat_fudge_spawn_seconds"))
-
 func get_rat_eat_time_seconds() -> float:
 	return maxf(0.0, rat_eat_time_seconds + get_tuning_float_bonus("rat_eat_time_seconds"))
-
-func get_wild_rat_fudge_quit_seconds() -> float:
-	return maxf(0.0, wild_rat_fudge_quit_seconds + get_tuning_float_bonus("wild_rat_fudge_quit_seconds"))
 
 func get_rat_move_speed_px_per_second() -> float:
 	return maxf(0.0, rat_move_speed_px_per_second + get_tuning_float_bonus("rat_move_speed_px_per_second"))
@@ -1684,116 +1049,6 @@ func set_minion_rat_king_cap(value: int) -> void:
 	var old_population_signature: Dictionary = _get_minion_rat_population_config_signature()
 	minion_rat_king_cap = new_value
 	_emit_minion_rat_population_config_changed_if_needed(old_population_signature)
-
-func get_trad_animal_fa_cap() -> int:
-	return maxi(0, trad_animal_fa_cap + get_tuning_int_bonus("trad_animal_fa_cap"))
-
-func set_trad_animal_fa_cap(value: int) -> void:
-	# Updates the authored trad-animal population cap through one helper so
-	# runtime callers emit the same change signal as upgrade tuning bonuses.
-	var new_value: int = maxi(0, value)
-	if trad_animal_fa_cap == new_value:
-		return
-	var old_cap: int = get_trad_animal_cap()
-	trad_animal_fa_cap = new_value
-	_emit_trad_animal_cap_changed_if_needed(old_cap)
-
-func get_trad_animal_spawn_min_seconds() -> float:
-	return maxf(0.0, trad_animal_spawn_min_seconds + get_tuning_float_bonus("trad_animal_spawn_min_seconds"))
-
-func get_trad_animal_spawn_max_seconds() -> float:
-	return maxf(
-		get_trad_animal_spawn_min_seconds(),
-		trad_animal_spawn_max_seconds + get_tuning_float_bonus("trad_animal_spawn_max_seconds")
-	)
-
-func get_trad_animal_center_wander_chance() -> float:
-	return clampf(
-		trad_animal_center_wander_chance + get_tuning_float_bonus("trad_animal_center_wander_chance"),
-		0.0,
-		1.0
-	)
-
-func get_trad_animal_center_waypoints_min() -> int:
-	return maxi(0, trad_animal_center_waypoints_min + get_tuning_int_bonus("trad_animal_center_waypoints_min"))
-
-func get_trad_animal_center_waypoints_max() -> int:
-	return maxi(
-		get_trad_animal_center_waypoints_min(),
-		trad_animal_center_waypoints_max + get_tuning_int_bonus("trad_animal_center_waypoints_max")
-	)
-
-func get_trash_panda_move_speed_px_per_second() -> float:
-	return maxf(
-		0.0,
-		trash_panda_move_speed_px_per_second + get_tuning_float_bonus("trash_panda_move_speed_px_per_second")
-	)
-
-func get_trash_panda_eat_time_seconds() -> float:
-	return maxf(0.0, trash_panda_eat_time_seconds + get_tuning_float_bonus("trash_panda_eat_time_seconds"))
-
-func get_trash_panda_fudge_capacity() -> int:
-	return maxi(0, trash_panda_fudge_capacity + get_tuning_int_bonus("trash_panda_fudge_capacity"))
-
-func get_trash_panda_spawn_weight() -> int:
-	return get_trad_animal_spawn_weight_for_species("trash_panda")
-
-func get_squirrel_spawn_weight() -> int:
-	return get_trad_animal_spawn_weight_for_species("squirrel")
-
-func get_squirrel_move_speed_px_per_second() -> float:
-	return maxf(0.0, squirrel_move_speed_px_per_second + get_tuning_float_bonus("squirrel_move_speed_px_per_second"))
-
-func get_squirrel_eat_time_seconds() -> float:
-	return maxf(0.0, squirrel_eat_time_seconds + get_tuning_float_bonus("squirrel_eat_time_seconds"))
-
-func get_squirrel_fudge_capacity() -> int:
-	return maxi(0, squirrel_fudge_capacity + get_tuning_int_bonus("squirrel_fudge_capacity"))
-
-func get_mutt_spawn_weight() -> int:
-	return get_trad_animal_spawn_weight_for_species("mutt")
-
-func get_mutt_move_speed_px_per_second() -> float:
-	return maxf(0.0, mutt_move_speed_px_per_second + get_tuning_float_bonus("mutt_move_speed_px_per_second"))
-
-func get_mutt_eat_time_seconds() -> float:
-	return maxf(0.0, mutt_eat_time_seconds + get_tuning_float_bonus("mutt_eat_time_seconds"))
-
-func get_mutt_fudge_capacity() -> int:
-	return maxi(0, mutt_fudge_capacity + get_tuning_int_bonus("mutt_fudge_capacity"))
-
-func get_mutt_bones_min_per_feed() -> int:
-	return maxi(0, mutt_bones_min_per_feed + get_tuning_int_bonus("mutt_bones_min_per_feed"))
-
-func get_mutt_bones_max_per_feed() -> int:
-	return maxi(
-		get_mutt_bones_min_per_feed(),
-		mutt_bones_max_per_feed + get_tuning_int_bonus("mutt_bones_max_per_feed")
-	)
-
-func get_cat_spawn_weight() -> int:
-	return get_trad_animal_spawn_weight_for_species("cat")
-
-func get_cat_move_speed_px_per_second() -> float:
-	return maxf(0.0, cat_move_speed_px_per_second + get_tuning_float_bonus("cat_move_speed_px_per_second"))
-
-func get_cat_eat_time_seconds() -> float:
-	return maxf(0.0, cat_eat_time_seconds + get_tuning_float_bonus("cat_eat_time_seconds"))
-
-func get_cat_fudge_capacity() -> int:
-	return maxi(0, cat_fudge_capacity + get_tuning_int_bonus("cat_fudge_capacity"))
-
-func get_skunk_spawn_weight() -> int:
-	return get_trad_animal_spawn_weight_for_species("skunk")
-
-func get_skunk_move_speed_px_per_second() -> float:
-	return maxf(0.0, skunk_move_speed_px_per_second + get_tuning_float_bonus("skunk_move_speed_px_per_second"))
-
-func get_skunk_eat_time_seconds() -> float:
-	return maxf(0.0, skunk_eat_time_seconds + get_tuning_float_bonus("skunk_eat_time_seconds"))
-
-func get_skunk_fudge_capacity() -> int:
-	return maxi(0, skunk_fudge_capacity + get_tuning_int_bonus("skunk_fudge_capacity"))
 
 func get_minion_resource_pickup_duration_seconds() -> float:
 	return maxf(
@@ -2354,297 +1609,3 @@ func reset_upgrade_progress() -> void:
 	first_unlocked_upgrade_id = ""
 	clear_tracked_upgrade_id()
 	clear_upgrade_effect_state()
-
-# Array where index = door_id and value = a per-door runtime state dictionary.
-var _door_states: Array[Dictionary] = []
-
-func _make_default_door_state() -> Dictionary:
-	# Central factory for a clean per-door runtime state bundle.
-	# This keeps knock progress, threshold waiting, production, and decay timers
-	# in one consistent per-door shape.
-	return {
-		"knocks": 0,
-		"is_waiting_for_production_start": false,
-		"is_producing": false,
-		"is_decay_active": false,
-		"last_knock_time": 0.0,
-		"decay_wait_remaining": 0.0,
-		"decay_tick_remaining": 0.0,
-		"production_remaining": 0.0,
-	}
-
-func ensure_door_count(count: int) -> void:
-	# Grow the tracked per-door state array to at least `count` elements.
-	if _door_states.size() < count:
-		var to_add := count - _door_states.size()
-		for i in to_add:
-			_door_states.append(_make_default_door_state())
-
-func get_door_count() -> int:
-	# How many doors we currently track.
-	return _door_states.size()
-
-func get_knocks(door_id: int) -> int:
-	# Safe access: if you ask for an out-of-range door, just say 0.
-	if door_id >= 0 and door_id < _door_states.size():
-		return int(_door_states[door_id].get("knocks", 0))
-	return 0
-
-func get_door_state(door_id: int) -> Dictionary:
-	# Returns a duplicated snapshot of the tracked state for a door.
-	# Callers can inspect it without accidentally mutating GameState internals.
-	if door_id >= 0 and door_id < _door_states.size():
-		return _door_states[door_id].duplicate(true)
-	return _make_default_door_state()
-
-func is_door_waiting_for_production_start(door_id: int) -> bool:
-	if door_id >= 0 and door_id < _door_states.size():
-		return bool(_door_states[door_id].get("is_waiting_for_production_start", false))
-	return false
-
-func is_door_producing(door_id: int) -> bool:
-	if door_id >= 0 and door_id < _door_states.size():
-		return bool(_door_states[door_id].get("is_producing", false))
-	return false
-
-func is_door_decay_active(door_id: int) -> bool:
-	if door_id >= 0 and door_id < _door_states.size():
-		return bool(_door_states[door_id].get("is_decay_active", false))
-	return false
-
-func is_feeding_area_fudge_cap_reached(active_fudge_count: int) -> bool:
-	# True when the caller's live fudge count has hit the authored cap.
-	# Callers own the counting because GameState has no view into scene-tree
-	# fudge nodes; main.gd is the single source of truth for live fudges.
-	var cap: int = get_feeding_area_fudge_cap()
-	if cap < 0:
-		return false
-	return active_fudge_count >= cap
-
-func can_door_accept_knocks(door_id: int, active_fudge_count: int) -> bool:
-	# Central predicate: gates on production state AND the feeding-area fudge
-	# cap. Used by both manual player knocks and the auto-knocker so they
-	# share exactly one rule for when the door is open to input.
-	if is_door_producing(door_id):
-		return false
-	if is_door_waiting_for_production_start(door_id):
-		return false
-	if is_feeding_area_fudge_cap_reached(active_fudge_count):
-		return false
-	return true
-
-func reset_all_door_knocks() -> void:
-	# Clears partial knock progress for every tracked door.
-	# This is used when the effective knock threshold changes, so previously
-	# accumulated progress under the old threshold cannot instantly dump a fudge
-	# the moment an upgrade is applied.
-	for i in range(_door_states.size()):
-		_door_states[i]["knocks"] = 0
-		_door_states[i]["is_waiting_for_production_start"] = false
-		_door_states[i]["is_producing"] = false
-		_door_states[i]["is_decay_active"] = false
-		_door_states[i]["last_knock_time"] = 0.0
-		_door_states[i]["decay_wait_remaining"] = 0.0
-		_door_states[i]["decay_tick_remaining"] = 0.0
-		_door_states[i]["production_remaining"] = 0.0
-
-func knock(door_id: int, amount: int = 1, runtime_seconds: float = 0.0, active_fudge_count: int = 0) -> Dictionary:
-	# Registers knock input against a door and returns a small result bundle that
-	# tells Main what happened. Reaching full
-	# no longer spawns immediately; instead we enter a short locked handoff state
-	# and let Main start production once the fill tween has visibly completed.
-	#
-	# active_fudge_count is the caller's live count of fudges that count toward
-	# FeedingAreaFudgeCap. It is used as a defensive second gate on top of the
-	# can_door_accept_knocks() predicate so any caller that forgets to pre-check
-	# still cannot overshoot the cap. Callers that pass the default 0 just skip
-	# the cap check unless the cap is set to 0 (meaning "no fudge at all").
-	var result := {
-		"accepted": false,
-		"threshold_reached": false,
-	}
-
-	if amount <= 0:
-		return result
-
-	# Make sure the array is big enough for this door id.
-	ensure_door_count(door_id + 1)
-
-	var door_state: Dictionary = _door_states[door_id]
-	if bool(door_state.get("is_waiting_for_production_start", false)):
-		return result
-	if bool(door_state.get("is_producing", false)):
-		return result
-	if is_feeding_area_fudge_cap_reached(active_fudge_count):
-		return result
-
-	var new_knocks: int = int(door_state.get("knocks", 0)) + amount
-	var knock_threshold: int = get_knocks_per_fudge()
-	if new_knocks >= knock_threshold:
-		new_knocks = knock_threshold
-		door_state["is_waiting_for_production_start"] = true
-		result["threshold_reached"] = true
-
-	door_state["knocks"] = new_knocks
-	door_state["is_decay_active"] = false
-	door_state["last_knock_time"] = runtime_seconds
-	door_state["decay_wait_remaining"] = get_knock_decay_delay_seconds()
-	door_state["decay_tick_remaining"] = 0.0
-	result["accepted"] = true
-	return result
-
-func begin_door_production(door_id: int) -> bool:
-	# Transitions a door from the post-threshold waiting state into production.
-	# Returns false if the door is no longer eligible, so delayed callers can
-	# safely bail out after re-checking current state.
-	if door_id < 0:
-		return false
-
-	ensure_door_count(door_id + 1)
-	var door_state: Dictionary = _door_states[door_id]
-	if not bool(door_state.get("is_waiting_for_production_start", false)):
-		return false
-
-	door_state["is_waiting_for_production_start"] = false
-	door_state["is_producing"] = true
-	door_state["is_decay_active"] = false
-	door_state["decay_wait_remaining"] = 0.0
-	door_state["decay_tick_remaining"] = 0.0
-	door_state["production_remaining"] = get_fudge_production_time()
-	return true
-
-func advance_door_production(door_id: int, delta: float) -> bool:
-	# Advances a door's active production timer using real elapsed game time.
-	# Returns true once production has fully completed this frame.
-	if delta <= 0.0:
-		return false
-	if door_id < 0:
-		return false
-
-	ensure_door_count(door_id + 1)
-	var door_state: Dictionary = _door_states[door_id]
-	if not bool(door_state.get("is_producing", false)):
-		return false
-
-	if get_fudge_production_time() <= 0.0:
-		door_state["production_remaining"] = 0.0
-		return true
-
-	var remaining: float = float(door_state.get("production_remaining", 0.0))
-	remaining = maxf(0.0, remaining - delta)
-	door_state["production_remaining"] = remaining
-	return remaining <= 0.0
-
-func finish_door_production(door_id: int) -> int:
-	# Completes a door's production cycle, resets the door to its idle knock state,
-	# and returns how many fudge pieces should now be spawned.
-	if door_id < 0:
-		return 0
-
-	ensure_door_count(door_id + 1)
-	var door_state: Dictionary = _door_states[door_id]
-	if not bool(door_state.get("is_producing", false)):
-		return 0
-
-	door_state["knocks"] = 0
-	door_state["is_waiting_for_production_start"] = false
-	door_state["is_producing"] = false
-	door_state["is_decay_active"] = false
-	door_state["last_knock_time"] = 0.0
-	door_state["decay_wait_remaining"] = 0.0
-	door_state["decay_tick_remaining"] = 0.0
-	door_state["production_remaining"] = 0.0
-	return get_fudge_per_trigger()
-
-func advance_door_decay_wait(door_id: int, delta: float) -> bool:
-	# Advances only the idle wait before decay may begin.
-	# Once the wait reaches zero, the door is flagged as decay-active and its
-	# 1-second decay tick timer is initialized. The actual knock removal is
-	# handled separately by advance_door_decay().
-	if delta <= 0.0:
-		return false
-	if door_id < 0:
-		return false
-
-	ensure_door_count(door_id + 1)
-	var door_state: Dictionary = _door_states[door_id]
-
-	if bool(door_state.get("is_producing", false)):
-		return false
-	if bool(door_state.get("is_waiting_for_production_start", false)):
-		return false
-	if int(door_state.get("knocks", 0)) <= 0:
-		door_state["is_decay_active"] = false
-		door_state["decay_wait_remaining"] = 0.0
-		return false
-	if bool(door_state.get("is_decay_active", false)):
-		return true
-
-	var remaining: float = float(door_state.get("decay_wait_remaining", 0.0))
-	if remaining <= 0.0:
-		remaining = get_knock_decay_delay_seconds()
-
-	remaining = maxf(0.0, remaining - delta)
-	door_state["decay_wait_remaining"] = remaining
-
-	if remaining <= 0.0:
-		door_state["is_decay_active"] = true
-		door_state["decay_tick_remaining"] = 1.0
-		return true
-
-	return false
-
-func advance_door_decay(door_id: int, delta: float) -> bool:
-	# Advances active knock decay using real elapsed game time.
-	# Returns true if the visible knock count changed this frame.
-	if delta <= 0.0:
-		return false
-	if door_id < 0:
-		return false
-
-	ensure_door_count(door_id + 1)
-	var door_state: Dictionary = _door_states[door_id]
-
-	if bool(door_state.get("is_producing", false)):
-		return false
-	if bool(door_state.get("is_waiting_for_production_start", false)):
-		return false
-	if not bool(door_state.get("is_decay_active", false)):
-		return false
-
-	var knocks: int = int(door_state.get("knocks", 0))
-	if knocks <= 0:
-		door_state["knocks"] = 0
-		door_state["is_decay_active"] = false
-		door_state["decay_wait_remaining"] = 0.0
-		door_state["decay_tick_remaining"] = 0.0
-		return false
-
-	var tick_remaining: float = float(door_state.get("decay_tick_remaining", 0.0))
-	if tick_remaining <= 0.0:
-		tick_remaining = 1.0
-
-	tick_remaining -= delta
-	var changed: bool = false
-
-	while tick_remaining <= 0.0 and knocks > 0:
-		knocks -= 1
-		changed = true
-		if knocks > 0:
-			tick_remaining += 1.0
-		else:
-			tick_remaining = 0.0
-			break
-
-	door_state["knocks"] = knocks
-
-	if knocks <= 0:
-		door_state["knocks"] = 0
-		door_state["is_decay_active"] = false
-		door_state["last_knock_time"] = 0.0
-		door_state["decay_wait_remaining"] = 0.0
-		door_state["decay_tick_remaining"] = 0.0
-	else:
-		door_state["decay_tick_remaining"] = tick_remaining
-
-	return changed

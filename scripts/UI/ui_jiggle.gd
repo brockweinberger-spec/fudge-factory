@@ -15,7 +15,7 @@ extends Node
 # keys as a set: the same key added twice is a single entry, and the
 # jiggle only ends once every active key has been removed. This lets two
 # triggers coalesce into one animation and share a stopper (for example,
-# "pathogen bar first became visible" and "pathogen threshold met" both
+# "reward bar first became visible" and "threshold met" both
 # using the mouse-over stopper; one mouse-over dismisses both).
 #
 # Rotation is the only property this helper writes. Hover-bounce helpers can

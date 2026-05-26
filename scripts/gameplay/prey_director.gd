@@ -47,8 +47,8 @@ func _arm_spawn_timer_if_needed() -> void:
 	if _prey_animals.size() >= GameState.get_prey_animal_fa_cap():
 		return
 	_spawn_delay_seconds = _rng.randf_range(
-		GameState.get_trad_animal_spawn_min_seconds(),
-		GameState.get_trad_animal_spawn_max_seconds()
+		GameState.get_prey_spawn_min_seconds(),
+		GameState.get_prey_spawn_max_seconds()
 	)
 	_spawn_elapsed_seconds = 0.0
 	_spawn_timer_active = true
@@ -237,8 +237,8 @@ func _on_prey_drag_released(prey: Control) -> void:
 		_mark_prey_wandering(prey, _random_wander_point_near_prey(prey))
 
 func _finish_prey_exit(prey: Control) -> void:
-	# Finish the same way the old trad animals did: remove runtime bookkeeping,
-	# then free the actor so tree-exit cleanup can catch any remaining references.
+	# Finish by removing runtime bookkeeping, then free the actor so tree-exit
+	# cleanup can catch any remaining references.
 	_release_prey_reservation(prey)
 	_prey_exit_targets.erase(prey)
 	_prey_animals.erase(prey)
