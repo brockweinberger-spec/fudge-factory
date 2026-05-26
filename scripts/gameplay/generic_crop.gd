@@ -1,6 +1,9 @@
 extends ColorRect
 class_name GenericCrop
 
+# Temporary crop visual. Capacity and prey reservations are tracked by
+# CropField plot state; this actor only reflects the crop type color.
+
 @export var capacity: int = 5
 @export var crop_type_id: String = GameState.CROP_TYPE_WHEAT
 

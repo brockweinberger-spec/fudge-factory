@@ -61,7 +61,7 @@ func try_collect() -> bool:
 	# Attempts to collect this pickup into the appropriate resource wallet.
 	# Returns true on success, false on rejection/failure.
 	#
-	# Future systems (for example rat-minion auto-collect) should call this
+	# Future systems (for example bone-servant auto-collect) should call this
 	# instead of duplicating collection rules.
 	if _collected:
 		return false

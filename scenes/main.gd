@@ -59,9 +59,8 @@ const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 
 var _displayed_satiety_fraction: float = 0.0
 var _satiety_fill_tween: Tween = null
-# Floating tooltip popup shown while the satiety bar is hovered. Created on
-# mouse enter, repositioned on mouse motion, destroyed on mouse exit. Kept
-# null while hidden so visibility checks are simple `!= null` tests.
+# Floating tooltip popup for the hidden satiety meter shell. Creature hover owns
+# the live satiety tooltip now; this remains for the preserved bar helper path.
 var _satiety_tooltip_popup: Control = null
 var _resource_tooltip_popup: Control = null
 var _resource_tooltip_resource_key: String = ""
@@ -99,8 +98,8 @@ const ANIMAL_ROUTE_REACHED_EPSILON: float = 1.0
 const METERS_STACK_LEFT_GUTTER: float = 0.0
 const METERS_STACK_RIGHT_EDGE: float = 668.0
 const BIG_METER_BAR_WIDTH_THRESHOLD: float = 334.0
-# Fill color is green while a tier is filling, and switches to gold when
-# the bar is either full-and-claimable or all tiers are complete.
+# Preserved satiety bar shell colors. The visible creature reward bar now
+# communicates claimable growth, but the preserved satiety renderer still uses these.
 const SATIETY_BAR_FRAME_COLOR: Color = Color(0.12, 0.10, 0.09, 0.85)
 const SATIETY_BAR_FILL_COLOR: Color = Color(0.22, 0.65, 0.35, 1.0)
 const SATIETY_BAR_FILL_FULL_COLOR: Color = Color(0.85, 0.75, 0.20, 1.0)
@@ -121,10 +120,8 @@ const TRACKED_UPGRADE_JIGGLE_COOLDOWN_SECONDS: float = 90.0
 const TRACKED_UPGRADE_BUTTON_JIGGLE_STOPPER: String = "tracked_upgrade_button"
 const MINION_RAT_POPULATION_SYNC_INTERVAL_SECONDS: float = 1.0
 
-# Wandering-only pause behavior:
-# - 75% chance to pause when first entering wander mode
-# - 25% chance to pause when selecting a subsequent wander target
-# - pause duration range is 150-650 ms
+# Dormant legacy minion wandering pause behavior. New prey wandering has its
+# own constants in PreyDirector.
 const ANIMAL_WANDER_PAUSE_CHANCE_ON_ENTER: float = 0.85
 const ANIMAL_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.35
 const ANIMAL_WANDER_PAUSE_MIN_SECONDS: float = 0.35
@@ -135,20 +132,21 @@ var _active_collectibles: int = 0
 
 var _minion_rat_population_sync_elapsed_seconds: float = 0.0
 
-# Minion-rat runtime registries.
-# Main owns the world-level minion lifecycle and one-to-one fudge ownership here
-# on purpose, just like it does for wild rats.
+# Dormant minion-rat runtime registries.
+# These are intentionally preserved as the future bone-servant automation base.
+# The live game currently has the minion cap at 0, so resource pickup is not
+# player-visible yet; the useful part to carry forward is the resource
+# assignment/cleanup bookkeeping.
 #
 # Important boundary:
-# - shared animal movement is genericized below (entry / wander / exit / routed movement)
-# - fudge interaction remains species-parallel on purpose
-#   (wild rats vs minion rats), because future animals are expected to interact
-#   with fudge differently rather than reusing this exact claim/carry pipeline
-# - loose resource-pickup ownership is also world-owned here so assignment,
+# - old fudge/container jobs are legacy and should be deleted during the
+#   bone-servant conversion
+# - loose resource-pickup ownership is world-owned here so assignment,
 #   cleanup, and future multi-animal arbitration stay centralized rather than
 #   being split across individual collectible scenes
 # - subtype identity is world-owned so population rebalance, movement size,
-#   transport permissions, and debug display can all branch from one registry
+#   and debug display can still branch from one registry if those concepts carry
+#   into bone servants
 var _minion_rats: Array[Control] = []
 var _fudge_to_minion_rat: Dictionary = {}
 var _minion_rat_to_fudge: Dictionary = {}
@@ -156,7 +154,7 @@ var _resource_to_minion_rat: Dictionary = {}
 var _minion_rat_to_resource: Dictionary = {}
 var _minion_rat_job: Dictionary = {}
 var _minion_rat_last_pursuit_target_pos: Dictionary = {}
-# Same stabilization as wild rats, but for minion fudge jobs.
+# Legacy side-memory for dormant minion fudge jobs.
 var _minion_rat_fudge_face_left: Dictionary = {}
 var _minion_rat_subtype_id: Dictionary = {}
 var _minion_rat_overwatch_refresh_requested: bool = true
@@ -186,6 +184,9 @@ var _feeding_in_motion: Dictionary = {}
 var _bounce_chain_depth_by_ctrl: Dictionary = {}
 #
 var _feeding_occupants: Array[Control] = []
+# Legacy name, current live meaning: passive loose objects in SpawnLayer that
+# participate in shared avoidance (creature-dropped resources, and any future
+# passive drops registered through this path).
 # Rect2 reservations in GLOBAL coords held while an object is drifting to a landing spot.
 # Keyed by instance_id so we can release cleanly.
 var _landing_reservations: Dictionary = {} # int -> Rect2
@@ -205,7 +206,7 @@ var _syncing_resource_auto: bool = false
 # - ResourceRow emits hold start / stop for a specific resource + action button
 # - main.gd tracks one active hold session at a time
 # - _update_resource_hold_repeat_runtime(delta) advances the cadence and issues
-#   1-unit sell/feed transactions through GameState
+#   1-unit sell transactions through GameState
 # - a short-lived suppression flag prevents the held release from also firing
 #   an unwanted normal pressed action after repeat ticks have already begun
 var _resource_hold_active: bool = false
@@ -528,10 +529,9 @@ func _set_satiety_bar_hover_bounce_enabled(enabled: bool) -> void:
 	helper.set_enabled(enabled)
 
 func _prepare_modal_overlay_draw_order(overlay_root: Control) -> void:
-	# Some gameplay/world visuals (for example carried fudge or contained fudge)
-	# can end up with elevated z_index values and otherwise render above the
-	# menus. Force modal overlays to a much higher draw priority so their dim
-	# layer/panel always render above gameplay and container visuals.
+	# Gameplay/world visuals can end up with elevated z_index values and otherwise
+	# render above menus. Force modal overlays to a much higher draw priority so
+	# their dim layer/panel always render above playfield actors and resource drops.
 	if overlay_root == null or not is_instance_valid(overlay_root):
 		return
 
@@ -743,8 +743,8 @@ func _refresh_single_minion_rat_overwatch_assignment(minion_rat_ctrl: Control) -
 	if assigned_resource != null:
 		return
 
-	# Only allow fresh claims once the minion is actually back inside the
-	# feeding area; otherwise the runtime return-to-area logic should finish first.
+	# Dormant legacy guard: old minions only claim fresh jobs after their old
+	# area-return behavior finishes.
 	if not _is_minion_rat_inside_feeding_area(minion_rat_ctrl):
 		_clear_minion_rat_job(minion_rat_ctrl)
 		return
@@ -1171,12 +1171,11 @@ func _on_tracked_upgrade_changed(new_node_id: String, old_node_id: String) -> vo
 		_start_tracked_upgrade_node_jiggle(new_node_id)
 		_tracked_upgrade_was_unlockable = true
 	
-# Feeding object activity interface (future animals, moving agents, etc.)
+# Passive-object activity interface.
 # - If a node implements `is_feeding_active() -> bool`, we respect it.
 # - If it does NOT implement the method, we treat it as passive/static by default.
-#
-# This keeps objects like fudge/crumbs passive without requiring any changes,
-# and lets future active agents opt-in explicitly.
+# This keeps seeds/resources easy to place while still allowing future moving
+# agents to opt out of passive overlap handling.
 func _is_feeding_active(node: Node) -> bool:
 	if node == null:
 		return false
@@ -1199,7 +1198,7 @@ func _sync_resource_auto_buttons(resource_key: String, auto_sell_button: Button)
 	
 func _build_resource_chart_rows() -> void:
 	# Rebuilds the visible chart rows from the resource-key list owned by
-	# GameState. main.gd only instantiates row scenes for those resource keys. stable.
+	# GameState. main.gd only instantiates row scenes for those resource keys.
 	if resources_list == null:
 		push_warning("Resources list container is missing; resource chart rows were not built.")
 		return
@@ -2431,8 +2430,8 @@ func _move_actor_directly_toward_target(
 	return false
 
 func _track_fudge_for_animal_runtime(fudge_ctrl: Control) -> void:
-	# Attaches cleanup bookkeeping to a newly spawned fudge so animal runtime
-	# registries cannot retain stale references after the fudge is freed.
+	# Legacy minion seam: if old fudge nodes are spawned during debugging, keep
+	# dormant assignment maps from retaining stale references after deletion.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return
 
@@ -2457,8 +2456,8 @@ func _get_fudge_size_with_fallback(fudge_ctrl: Control) -> Vector2:
 	return fudge_size
 
 func _assign_fudge_to_minion_rat(fudge_ctrl: Control, minion_rat_ctrl: Control) -> void:
-	# Enforces one-to-one assignment ownership between a fudge and a minion rat.
-	# Rebinding either side first clears any previous relationship.
+	# Dormant legacy job path. Resource pickup uses the analogous resource
+	# ownership helpers below; this remains only until bone servants replace it.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -2469,9 +2468,8 @@ func _assign_fudge_to_minion_rat(fudge_ctrl: Control, minion_rat_ctrl: Control) 
 	if existing_minion_rat == minion_rat_ctrl and existing_fudge == fudge_ctrl:
 		return
 
-	# Minion rats take precedence over wild rats.
-	# If a wild rat currently owns this fudge, boot it off before binding the
-	# fudge to the minion rat.
+	# Wild-rat ownership is now a no-op seam, but keep the call so old debug
+	# spawns still pass through the same cleanup order.
 	_clear_wild_rat_assignment_for_fudge(fudge_ctrl)
 	_clear_minion_rat_assignment_for_fudge(fudge_ctrl)
 	_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
@@ -2484,7 +2482,7 @@ func _assign_fudge_to_minion_rat(fudge_ctrl: Control, minion_rat_ctrl: Control) 
 	_request_minion_rat_overwatch_refresh()
 
 func _clear_minion_rat_assignment_for_fudge(fudge_ctrl: Control) -> void:
-	# Clears whichever minion rat currently owns this fudge, if any.
+	# Clears whichever dormant minion currently owns this legacy fudge target.
 	if fudge_ctrl == null:
 		return
 	if not _fudge_to_minion_rat.has(fudge_ctrl):
@@ -2503,7 +2501,7 @@ func _clear_minion_rat_assignment_for_fudge(fudge_ctrl: Control) -> void:
 	_request_minion_rat_overwatch_refresh()
 
 func _clear_minion_rat_assignment_for_rat(minion_rat_ctrl: Control) -> void:
-	# Clears whichever fudge this minion rat currently owns, if any.
+	# Clears whichever legacy fudge target this dormant minion currently owns.
 	if minion_rat_ctrl == null:
 		return
 	if not _minion_rat_to_fudge.has(minion_rat_ctrl):
@@ -2541,8 +2539,7 @@ func _has_minion_rat_assignment_for_fudge(fudge_ctrl: Control) -> bool:
 	return _get_assigned_minion_rat_for_fudge(fudge_ctrl) != null
 
 func _clear_minion_rat_tracking_for_fudge(fudge_ctrl: Control) -> void:
-	# Full cleanup path for a fudge that should no longer participate in minion-rat
-	# selection/tracking (eaten, containered, deleted, etc.).
+	# Dormant legacy cleanup path for old minion fudge assignments.
 	_clear_minion_rat_assignment_for_fudge(fudge_ctrl)
 	_request_minion_rat_overwatch_refresh()
 
@@ -2550,7 +2547,8 @@ func _assign_resource_to_minion_rat(resource_ctrl: Control, minion_rat_ctrl: Con
 	# Enforces one-to-one assignment ownership between a loose resource collectible
 	# and a minion rat.
 	#
-	# This mirrors the minion-fudge ownership model:
+	# This preserves the old one-to-one assignment model while pointing it at
+	# the resource-pickup behavior that will matter for bone servants:
 	# - one loose resource may belong to at most one minion rat
 	# - one minion rat may own at most one loose resource target
 	# - rebinding either side first clears any previous relationship
@@ -2598,7 +2596,7 @@ func _begin_minion_rat_resource_cleanup_mode(minion_rat_ctrl: Control, resource_
 
 func _clear_minion_rat_resource_cleanup_mode(minion_rat_ctrl: Control) -> void:
 	# Clears the temporary local pickup pocket so later job selection returns to
-	# the normal transport -> resource -> eat priority ladder.
+	# normal resource-pickup selection. Old transport/eat jobs are dormant.
 	if minion_rat_ctrl == null:
 		return
 	_minion_rat_resource_cleanup_center.erase(minion_rat_ctrl)
@@ -2763,13 +2761,15 @@ func _normalize_minion_job(job: String) -> String:
 
 func _set_minion_rat_job(minion_rat_ctrl: Control, job: String) -> void:
 	# World-owned minion "job" label, intentionally separate from locomotion
-	# state. A minion can be PURSUING while its job is:
-	# - eat_fudge
-	# - transport_fudge
+	# state. The only job intended to survive into bone servants is:
 	# - collect_resource
 	#
-	# Keeping this separate avoids overloading locomotion state with assignment
-	# meaning and gives future overwatch logic one clean source of intent truth.
+	# These legacy values still exist while minions are dormant:
+	# - eat_fudge
+	# - transport_fudge
+	#
+	# Keeping job intent separate from movement gives the future servant pass one
+	# clean place to delete old jobs and keep resource pickup.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
 	var old_job: String = _get_minion_rat_job(minion_rat_ctrl)
@@ -2868,8 +2868,8 @@ func _prune_invalid_minion_rat_runtime_state() -> void:
 	# Defensive cleanup so minion-rat runtime registries cannot retain dead refs
 	# if objects are freed through alternate code paths.
 	#
-	# This is the main consistency sweep for minion bookkeeping.
-	# It keeps the following structures aligned with reality:
+	# This is the main consistency sweep for dormant minion bookkeeping. It keeps
+	# the following structures aligned with reality until bone servants replace it:
 	# - live minion registry
 	# - fudge <-> minion one-to-one ownership
 	# - resource <-> minion one-to-one ownership
@@ -3215,12 +3215,10 @@ func _get_actor_size(actor_ctrl: Control, fallback_size: Vector2 = Vector2(72.0,
 		actor_size = fallback_size
 	return actor_size
 
-# --- Shared animal movement architecture ---
-# These helpers own the movement patterns that are shared by wild rats, minion
-# rats, and future animals:
-# - entering from a feeding-area edge
-# - wandering within the feeding area
-# - exiting toward the nearest feeding-area edge
+# --- Dormant legacy minion movement architecture ---
+# These helpers used to own edge entry, old-area wandering, and edge exit for
+# rats/old animals. They remain only because minion rats are being preserved as
+# a future bone-servant base; new prey movement lives in PreyDirector.
 #
 # These helpers intentionally do NOT own species-specific decisions such as:
 # - why an animal is moving
@@ -3705,16 +3703,7 @@ func _get_random_animal_wander_pause_seconds() -> float:
 	return _rng.randf_range(min_seconds, max_seconds)
 
 func _is_fudge_pursuable_for_minion_rat(fudge_ctrl: Control) -> bool:
-	# Pursuable for a minion rat means:
-	# - still a loose fudge
-	# - still exists in the feeding area
-	# - not in a container
-	# - not currently being tween-moved
-	# - not currently being carried
-	# - not currently targeted by another minion rat
-	#
-	# Wild-rat ownership does NOT disqualify the fudge here, because minion rats
-	# can take precedence and eject a wild rat from that assignment.
+	# Dormant legacy predicate for old loose-fudge minion jobs.
 	if not _is_loose_fudge_ctrl_for_animal_runtime(fudge_ctrl):
 		return false
 	if _is_fudge_in_container(fudge_ctrl):
@@ -3730,12 +3719,7 @@ func _is_fudge_pursuable_for_minion_rat(fudge_ctrl: Control) -> bool:
 	return true
 
 func _is_fudge_available_for_minion_rat_assignment(fudge_ctrl: Control, requesting_minion_rat_ctrl: Control = null) -> bool:
-	# "Available for minion assignment" means:
-	# - physically pursuable by a minion rat right now
-	# - not already assigned to some OTHER minion rat
-	#
-	# Wild-rat ownership does not block availability, because minion rats can
-	# preempt wild-rat assignments.
+	# Dormant legacy availability check for old minion fudge jobs.
 	if not _is_fudge_pursuable_for_minion_rat(fudge_ctrl):
 		return false
 
@@ -3747,20 +3731,7 @@ func _is_fudge_available_for_minion_rat_assignment(fudge_ctrl: Control, requesti
 	return true
 
 func _is_minion_rat_available_for_new_fudge_claim(minion_rat_ctrl: Control) -> bool:
-	# "Available for a new claim" means:
-	# - the minion exists
-	# - the minion currently has no assigned fudge
-	# - the minion is already inside the feeding area
-	#
-	# This helper deliberately reflects the intended minion-priority policy:
-	# fresh loose fudge should belong to minions before wild rats, regardless of
-	# whether the minion will eventually eat or collect it.
-	#
-	# Important nuance:
-	# This helper is only about "can this minion reserve fresh loose fudge right
-	# now?" It intentionally checks fudge assignment only. A minion that is busy
-	# with a resource job has no assigned fudge, so it does not count as free for
-	# fresh fudge-claim priority until overwatch actually makes it claim one.
+	# Dormant legacy helper for old minion fudge claims.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return false
 	if _get_minion_rat_state(minion_rat_ctrl) == MINION_RAT_STATE_EXITING:
@@ -3774,10 +3745,7 @@ func _is_minion_rat_available_for_new_fudge_claim(minion_rat_ctrl: Control) -> b
 	return true
 
 func _is_fudge_claimable_by_available_minion_now(fudge_ctrl: Control) -> bool:
-	# A fudge is reserved for minion priority if:
-	# - it is already assigned to a minion rat, or
-	# - at least one currently available unassigned minion rat would choose it
-	#   as its best target right now
+	# Dormant legacy helper for old minion fudge-priority claims.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if _has_minion_rat_assignment_for_fudge(fudge_ctrl):
@@ -3798,9 +3766,7 @@ func _is_loose_fudge_eligible_for_minion_rat_eat_assignment(
 	fudge_ctrl: Control,
 	requesting_minion_rat_ctrl: Control = null
 ) -> bool:
-	# Step 2.6 helper:
-	# Answers whether this loose fudge is a valid eat target for the requesting
-	# minion rat. This is intentionally selection-only and performs no mutation.
+	# Dormant legacy selector for old minion fudge-eating jobs.
 	if not _can_minion_eat_fudge(fudge_ctrl):
 		return false
 	return _is_fudge_available_for_minion_rat_assignment(fudge_ctrl, requesting_minion_rat_ctrl)
@@ -3809,11 +3775,7 @@ func _is_loose_fudge_eligible_for_minion_rat_transport_assignment(
 	fudge_ctrl: Control,
 	requesting_minion_rat_ctrl: Control = null
 ) -> bool:
-	# Step 2.6 helper:
-	# Answers whether this loose fudge is a valid transport candidate.
-	#
-	# Container-room reservation is intentionally NOT duplicated here; that
-	# question is answered centrally by _can_minion_rat_collect_into_active_container_now().
+	# Dormant legacy selector for old minion fudge-transport jobs.
 	if not _can_minion_rat_transport_fudge(requesting_minion_rat_ctrl, fudge_ctrl):
 		return false
 	return _is_fudge_available_for_minion_rat_assignment(fudge_ctrl, requesting_minion_rat_ctrl)
@@ -3822,11 +3784,10 @@ func _is_resource_collectible_eligible_for_minion_rat_assignment(
 	resource_ctrl: Control,
 	requesting_minion_rat_ctrl: Control = null
 ) -> bool:
-	# Step 2.6 helper:
 	# Answers whether this loose resource collectible is a valid pickup target.
 	# Eligibility means:
 	# - valid live control
-	# - landed in SpawnLayer / registered as a feeding occupant
+	# - landed in SpawnLayer / registered as a passive occupant
 	# - not currently in motion
 	# - collectible rules currently allow collection (including wallet room)
 	# - not already assigned to some OTHER minion rat
@@ -3876,8 +3837,7 @@ func _is_resource_collectible_claimed_by_other_minion_cleanup_pocket(
 	return false
 
 func _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl: Control) -> Control:
-	# Step 2.6 helper:
-	# Returns the nearest currently eligible loose fudge for eat behavior.
+	# Dormant legacy selector for the nearest loose fudge eat target.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return null
 
@@ -3897,10 +3857,8 @@ func _find_nearest_loose_fudge_for_minion_rat_eat_assignment(minion_rat_ctrl: Co
 	return best_fudge
 
 func _find_nearest_loose_fudge_for_minion_rat_transport_assignment(minion_rat_ctrl: Control) -> Control:
-	# Step 2.6 helper:
-	# Returns the nearest currently eligible loose fudge for transport behavior.
-	# If the active container has no reservable room, transport selection should
-	# immediately return null.
+	# Dormant legacy selector for the nearest loose fudge transport target.
+	# With the container removed, this normally returns null at the guard below.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return null
 	if not _can_minion_rat_collect_into_active_container_now():
@@ -3922,9 +3880,8 @@ func _find_nearest_loose_fudge_for_minion_rat_transport_assignment(minion_rat_ct
 	return best_fudge
 
 func _find_nearest_resource_collectible_for_minion_rat_assignment(minion_rat_ctrl: Control) -> Control:
-	# Step 2.6 helper:
-	# Returns the nearest currently eligible loose resource collectible whose
-	# wallet can currently accept it.
+	# Resource-pickup selector retained for the future bone-servant pass.
+	# Returns the nearest eligible loose collectible whose wallet can accept it.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return null
 
@@ -3968,8 +3925,8 @@ func _get_actor_overlap_target_info(
 	target_rect: Rect2
 ) -> Dictionary:
 	# Finds the nearest legal actor top-left position that still intersects the
-	# target rect. Larger rats use this so they only claim passive objects they
-	# can actually reach without leaving the feeding area.
+	# target rect. Dormant minion helpers use this so larger workers only claim
+	# passive objects they can actually reach inside their allowed bounds.
 	var fallback_target: Vector2 = preferred_from_pos
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
 		return {
@@ -4049,8 +4006,9 @@ func _get_actor_anchor_point_target_info(
 	target_rect: Rect2
 ) -> Dictionary:
 	# Finds the nearest legal actor top-left position that places one authored
-	# anchor point inside the target rect. Minion rats use this to line up their
-	# visible mouth with fudge instead of relying on whole-rect overlap.
+	# anchor point inside the target rect. Dormant minion helpers used this to
+	# line up mouth anchors with small legacy targets instead of relying on
+	# whole-rect overlap.
 	var fallback_target: Vector2 = preferred_from_pos
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
 		return {
@@ -4118,8 +4076,7 @@ func _is_minion_rat_target_fudge(target_ctrl: Control) -> bool:
 	return target_ctrl != null and is_instance_valid(target_ctrl) and target_ctrl.has_method("get_fudge_type_id")
 
 func _get_fudge_mouth_interaction_rect(fudge_ctrl: Control, face_left: bool) -> Rect2:
-	# Narrows rat/fudge contact to a bite strip: centered vertically within the
-	# middle 25% of the fudge, and 5% in from the edge the rat is approaching.
+	# Dormant legacy bite-strip helper for old minion fudge interactions.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return Rect2()
 
@@ -4138,8 +4095,8 @@ func _get_fudge_mouth_interaction_rect(fudge_ctrl: Control, face_left: bool) -> 
 	return Rect2(Vector2(interaction_x, band_top), Vector2(1.0, band_height))
 
 func _get_fudge_mouth_interaction_local_point(fudge_ctrl: Control, face_left: bool) -> Vector2:
-	# Carried fudge uses the same side-specific bite point as loose-fudge
-	# interaction so the fudge can visually swap sides when a rat turns.
+	# Dormant legacy carry helper: old carried targets used the same side-specific
+	# bite point as loose-target interactions.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return Vector2.ZERO
 
@@ -4169,6 +4126,7 @@ func _get_remembered_rat_fudge_face_left(
 ) -> bool:
 	# Returns the side this rat is already committed to for its current fudge,
 	# falling back to a caller-provided preference when nothing is pinned yet.
+	# Dormant with old minion fudge jobs.
 	if rat_ctrl == null or not is_instance_valid(rat_ctrl):
 		return default_face_left
 	if side_memory.has(rat_ctrl):
@@ -4192,8 +4150,8 @@ func _get_actor_fudge_side_target_info(
 	fudge_ctrl: Control,
 	face_left: bool
 ) -> Dictionary:
-	# Keeps the rat on the chosen side of the fudge while its mouth lines up with
-	# that side's bite strip, so the body stays outside instead of drifting in.
+	# Keeps the dormant minion on the chosen side of the legacy target while its
+	# mouth lines up with that side's bite strip.
 	var fallback_target: Vector2 = preferred_from_pos
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return {
@@ -4280,8 +4238,8 @@ func _get_actor_fudge_side_target_info(
 	}
 
 func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ctrl: Control) -> bool:
-	# Fallback guess for which side of the fudge a minion should approach when
-	# the current sprite-facing alone does not already determine a bite side.
+	# Dormant legacy fallback for which side of a target a minion should approach
+	# when sprite-facing alone does not determine a bite side.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return true
 	if target_ctrl == null or not is_instance_valid(target_ctrl):
@@ -4296,9 +4254,8 @@ func _should_minion_rat_face_left_for_target(minion_rat_ctrl: Control, target_ct
 	return target_center_x < rat_center_x
 
 func _get_minion_rat_mouth_anchor_global(minion_rat_ctrl: Control, face_left_override: Variant = null) -> Vector2:
-	# Optional facing override lets pursuit/range logic query the mouth position
-	# for the orientation the rat should use against a specific fudge target,
-	# even before the sprite has visibly flipped there.
+	# Optional facing override lets dormant minion pursuit/range logic query the
+	# mouth position for the orientation it should use against a specific target.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return Vector2.ZERO
 	if face_left_override != null and minion_rat_ctrl.has_method("get_mouth_anchor_global_for_facing"):
@@ -4315,8 +4272,8 @@ func _get_fudge_carry_anchor_global(carrier_ctrl: Control) -> Vector2:
 	return carrier_ctrl.global_position
 
 func _get_dynamic_rat_fudge_carry_anchor_offset(fudge_ctrl: Control, carrier_ctrl: Control) -> Dictionary:
-	# Rat carriers keep carried fudge attached to the side-specific bite point,
-	# so turning during transport also flips which side of the fudge meets the mouth.
+	# Dormant legacy carry helper. Rat carriers kept carried targets attached to
+	# the side-specific bite point so turning flipped which side met the mouth.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return {"available": false, "offset": Vector2.ZERO}
 	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
@@ -4634,40 +4591,16 @@ func _get_minion_rat_return_to_feeding_area_target(minion_rat_ctrl: Control) -> 
 	return nearest_target
 	
 func _can_minion_rat_collect_into_active_container_now() -> bool:
-	# Planning-time guard for minion transport assignment.
-	#
-	# This intentionally differs from the lower-level physical acceptance check:
-	# - _can_accept_fudge_into_active_container(...) answers "can this fudge be
-	#   inserted right now?"
-	# - this helper answers "does overwatch consider there to be free capacity
-	#   after counting already-contained fudge plus in-flight minion transport
-	#   reservations?"
-	#
-	# The reservation view is what prevents multiple minion rats from all being
-	# assigned transport jobs when only one container slot is effectively left.
+	# Dormant legacy guard for old minion transport jobs. Always false while the
+	# container node is absent, which keeps this path inert.
 	if active_container == null or not is_instance_valid(active_container):
 		return false
 	return _get_effective_reserved_container_fudge_load() < active_container.get_capacity()
 
 func _get_effective_reserved_container_fudge_load() -> int:
-	# Returns the container load that minion transport planning should see:
-	# - real contained fudge already inside the active container
-	# - plus loose/carrying fudge already reserved to minion rats for transport
-	#
-	# Important:
-	# This is NOT the same as the container's real current occupancy.
-	# It is an overwatch/planning view so assignment logic can reserve future
-	# slots before the fudge physically arrives.
-	#
-	# Why this exists:
-	# Without this reservation view, two minion rats can both be assigned
-	# transport jobs while only one real slot remains, because assignment happens
-	# before the carried fudge reaches the container.
-	#
-	# Counting rule:
-	# - only valid minion->fudge assignments count
-	# - contained fudge does not count twice
-	# - one-to-one ownership means each assigned fudge contributes its full value
+	# Dormant legacy planning view for old container transport. The live resource
+	# pickup flow does not use this, but keeping it harmless makes minion cleanup
+	# low-risk until the bone-servant pass.
 	_prune_invalid_contained_fudges()
 	_prune_invalid_minion_rat_runtime_state()
 
@@ -4682,19 +4615,14 @@ func _get_effective_reserved_container_fudge_load() -> int:
 		if not _can_minion_rat_transport_fudge(minion_rat_ctrl, fudge_ctrl):
 			continue
 
-		# Only transport jobs reserve future container capacity.
-		# Eat assignments must NOT count here, otherwise active eaters make the
-		# container look falsely "spoken for" and block new transport assignments
-		# until all eating stops.
+		# Only legacy transport jobs reserve future capacity.
 		if (
 			not _is_minion_rat_job_transport_fudge(minion_rat_ctrl)
 			and not _is_fudge_carried_by_minion_rat(fudge_ctrl, minion_rat_ctrl)
 		):
 			continue
 
-		# Only count assignments that still point at loose/carried fudge destined
-		# for future insertion. Fudge already inside the container is already
-		# represented by _contained_fudges and must not be counted twice.
+		# Contained legacy fudge is already represented by _contained_fudges.
 		if _is_fudge_in_container(fudge_ctrl):
 			continue
 
@@ -4703,9 +4631,7 @@ func _get_effective_reserved_container_fudge_load() -> int:
 	return reserved_load
 
 func _drop_fudge_from_carry_and_settle_to_feeding_area(fudge_ctrl: Control) -> bool:
-	# Releases a carried fudge back into normal world ownership without assuming
-	# it is already inside the feeding area. The normal settle flow will then
-	# clamp/tween it back to a legal feeding-area landing spot.
+	# Dormant legacy carry-release path for old minion transport jobs.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if not _is_fudge_carried(fudge_ctrl):
@@ -4729,10 +4655,7 @@ func _deferred_settle_dropped_carried_fudge(fudge_ctrl: Control) -> void:
 	await _settle_fudge_into_feeding_area(fudge_ctrl)
 
 func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, assigned_fudge: Control, delta: float) -> bool:
-	# Handles the "already carrying a fudge" runtime path:
-	# - continue delivery toward the active container
-	# - handle no-room cases using the collect-mode overflow rules
-	# - deposit into the active container on contact
+	# Dormant legacy delivery path for old minion transport jobs.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return false
 	if assigned_fudge == null or not is_instance_valid(assigned_fudge):
@@ -4740,8 +4663,8 @@ func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, ass
 	if not _is_fudge_carried_by_minion_rat(assigned_fudge, minion_rat_ctrl):
 		return false
 	if not _can_minion_rat_transport_fudge(minion_rat_ctrl, assigned_fudge):
-		# If a minion loses transport permission for the fudge it is holding during
-		# a subtype rebalance, drop the stale carry cleanly back into the world.
+		# If a dormant minion loses transport permission for its carried legacy
+		# target during a subtype rebalance, drop it cleanly back into the world.
 		_trace_typed_minion_rat(
 			"carry_delivery_aborted",
 			minion_rat_ctrl,
@@ -4820,10 +4743,10 @@ func _start_minion_rat_eating(minion_rat_ctrl: Control) -> void:
 	_set_minion_rat_state(minion_rat_ctrl, MINION_RAT_STATE_EATING)
 
 func _consume_fudge_with_minion_rat(minion_rat_ctrl: Control, fudge_ctrl: Control) -> void:
-	# Finalize a completed minion-rat consumption:
-	# - remove the consumed fudge from feeding/runtime registries
+	# Dormant legacy consumption cleanup:
+	# - remove the consumed legacy target from loose-object/runtime registries
 	# - clear the minion-rat assignment
-	# - send the minion back to its normal wandering/eat loop
+	# - send the minion back to its normal wandering loop
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
@@ -5005,9 +4928,9 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 				_start_minion_rat_eating(minion_rat_ctrl)
 				return
 
-			# 5.13: re-check target validity / wallet room every frame while the
-			# pickup timer is running so a wallet-full race or stale target clears
-			# immediately instead of leaving the rat stuck.
+			# Re-check target validity / wallet room every frame while the pickup
+			# timer is running so a wallet-full race or stale target clears
+			# immediately instead of leaving the worker stuck.
 			if not _is_resource_collectible_eligible_for_minion_rat_assignment(assigned_resource, minion_rat_ctrl):
 				_clear_minion_rat_resource_assignment_for_rat(minion_rat_ctrl)
 				if _try_assign_next_resource_cleanup_target_to_minion_rat(minion_rat_ctrl):
@@ -5053,10 +4976,9 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 			return
 
 		if not _is_fudge_available_for_minion_rat_assignment(assigned_fudge, minion_rat_ctrl):
-			# Player pickup / drag-start makes this loose fudge temporarily
-			# unavailable. For transport jobs we do NOT want to keep a stale
-			# assignment, because that blocks overwatch from selecting a new best
-			# target and can leave the rat appearing to "wander" with no route.
+			# Legacy target pickup / drag-start makes this old loose target
+			# temporarily unavailable. For transport jobs we do not keep a stale
+			# assignment, because that blocks overwatch from selecting a new target.
 			_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 			_clear_minion_rat_job(minion_rat_ctrl)
 			_reset_minion_rat_eating_progress(minion_rat_ctrl)
@@ -5127,10 +5049,9 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 
 	if state == MINION_RAT_STATE_EATING:
 		if not _is_fudge_available_for_minion_rat_assignment(assigned_fudge, minion_rat_ctrl):
-			# Player pickup / drag-start makes this loose fudge temporarily
-			# unavailable. For eat jobs we also want to clear the stale
-			# assignment immediately so overwatch can pick a new best target
-			# instead of leaving the rat stuck on a no-longer-actionable fudge.
+			# Legacy target pickup / drag-start makes this old loose target
+			# temporarily unavailable. For eat jobs we also clear immediately so
+			# overwatch can pick a new target instead of leaving the rat stuck.
 			_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 			_clear_minion_rat_job(minion_rat_ctrl)
 			_reset_minion_rat_eating_progress(minion_rat_ctrl)
@@ -5196,11 +5117,9 @@ func _update_single_minion_rat_behavior(minion_rat_ctrl: Control, delta: float) 
 		_advance_minion_rat_along_route(minion_rat_ctrl, delta)
 		return
 	else:
-		# The assigned eat target stopped being claimable/pursuable while this
-		# rat was still in pursuit (for example, the player picked it up before
-		# the rat reached eating range). Clear the stale assignment immediately
-		# so the rat can choose a new best target instead of idling on a dead
-		# claim until that same fudge becomes available again.
+		# The assigned legacy eat target stopped being claimable/pursuable while
+		# this rat was still in pursuit. Clear the stale assignment immediately
+		# so the rat can choose a new target instead of idling on a dead claim.
 		_clear_minion_rat_assignment_for_rat(minion_rat_ctrl)
 		_reset_minion_rat_eating_progress(minion_rat_ctrl)
 		_clear_minion_rat_job(minion_rat_ctrl)
@@ -5247,21 +5166,7 @@ func _update_readout() -> void:
 	var lines: Array[String] = []
 
 	lines.append("Active_Collectibles = %d" % _active_collectibles)
-#	lines.append(_feeding_occupants_line())
-#	lines.append(_contained_fudges_line())
-#	lines.append(_wild_rats_line())
-#	lines.append(_minion_rats_line())
-#	lines.append(_minion_rat_states_line())
-#	lines.append(_wild_rat_states_line())
-#	lines.append(_wild_rat_eating_count_line())
-#	lines.append(_wild_rat_assignments_line())
-#	lines.append(_wild_rat_unattended_timer_count_line())
 	lines.append(_overlap_line)
-
-	# Resource system sanity check
-#	lines.append("Owned_Bones = %d" % GameState.get_resource_amount(GameState.RES_BONES))
-#	lines.append("Money_Cents = %d" % GameState.get_money_cents())
-#	lines.append("Upgrade_UI_Open = %s" % str(_is_upgrades_overlay_open))
 
 	if _upgrade_service != null:
 		lines.append("Upgrade_First = %s" % GameState.get_first_unlocked_upgrade_id())
@@ -5292,14 +5197,10 @@ func _reparent_keep_global(ctrl: Control, new_parent: Node) -> void:
 	new_parent.add_child(ctrl)
 	ctrl.global_position = gp
 	
-# Returns true when a released fudge should be routed into the active container
-# instead of going through the normal feeding-area settle logic.
-#
-# - release only
-# - any positive overlap with the active container counts
-# - regular fudge still requires open capacity
-# - multi-value fudge routes even when the container is full so the intake seam
-#   can decide between an intact rebound vs partial acceptance + decomposition
+# Dormant legacy container predicate. The active container no longer exists, so
+# live code should not route anything through this path; it remains only to keep
+# old minion carry helpers harmless until the bone-servant conversion deletes
+# their fudge transport branches.
 func _is_fudge_in_container(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
@@ -5326,13 +5227,13 @@ func _prune_invalid_carried_fudges() -> void:
 			_carried_fudges.remove_at(i)
 
 func _begin_fudge_carry(fudge_ctrl: Control, carrier_ctrl: Control, carry_anchor_offset: Vector2) -> bool:
-	# Converts a loose feeding-area fudge into carried state.
+	# Dormant legacy carry path for old minion fudge transport.
 	#
 	# Responsibilities:
-	# - stop landed-feeding-area participation
-	# - stop unattended/assignment tracking that only makes sense for loose fudge
+	# - stop landed passive-object participation
+	# - stop unattended/assignment tracking that only makes sense for loose legacy targets
 	# - move visuals into CarryLayer
-	# - store carried state on the fudge scene
+	# - store carried state on the legacy target scene
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if carrier_ctrl == null or not is_instance_valid(carrier_ctrl):
@@ -5367,19 +5268,16 @@ func _begin_fudge_carry(fudge_ctrl: Control, carrier_ctrl: Control, carry_anchor
 	return true
 
 func _release_fudge_from_carry_to_feeding_area(fudge_ctrl: Control) -> bool:
-	# Returns a carried fudge to normal feeding-area ownership.
+	# Dormant legacy release path for old minion fudge transport.
 	#
-	# This helper is specifically for the "back to world / back to feeding area"
-	# path:
-	# - collect -> eat switch while still inside the feeding area
-	# - collect-mode overflow handling while still inside the feeding area
+	# This helper is specifically for the "back to loose world object" path:
+	# - collect -> eat switch while still inside the old loose-object area
+	# - collect-mode overflow handling while still inside that area
 	# - defensive recovery if carry ownership is lost unexpectedly
-	# - always re-enter through the normal settle flow so large fudge cannot be
+	# - always re-enter through the normal settle flow so large legacy targets cannot be
 	#   re-registered at an unreachable carried offset
 	#
-	# Container delivery is intentionally NOT handled here. Successful delivery
-	# goes through the container-accept path instead of re-registering the fudge
-	# as a landed feeding-area occupant.
+	# Container delivery is intentionally not active in the refactor baseline.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false
 	if not _is_fudge_carried(fudge_ctrl):
@@ -5846,11 +5744,11 @@ func _get_feeding_occupant_rects_global(except_ctrl: Control = null) -> Array[Re
 
 func _get_passive_resource_blocker_rects_global(except_ctrl: Control = null) -> Array[Rect2]:
 	# Resource-area placement uses the same passive avoidance data as the
-	# feeding-area bounce system: already landed passive objects plus in-flight
+	# shared passive-object bounce system: already landed passive objects plus in-flight
 	# landing reservations from current or earlier dumps.
 	return _get_feeding_occupant_rects_global(except_ctrl)
 
-# --- Landing reservations (Option C groundwork) ---
+# --- Landing reservations ---
 func _reserve_landing_rect_for(ctrl: Control, landing_top_left_global: Vector2) -> void:
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
@@ -5865,7 +5763,8 @@ func _release_reservation_for(ctrl: Control) -> void:
 		_landing_reservations.erase(rid)
 
 func _nearest_valid_top_left_for_size_global(candidate_size: Vector2, desired_top_left: Vector2) -> Vector2:
-	# Generic "fit this top-left rect fully inside the feeding area" helper.
+	# Legacy generic "fit this top-left rect fully inside the old loose-object
+	# bounds" helper. Resource Area drops now use their own explicit bounds.
 	# This is like nearest_valid_pos_for_control, but works for synthetic group
 	# bounds that are wider than a single collectible.
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
@@ -5898,9 +5797,9 @@ func _nearest_valid_top_left_for_size_global(candidate_size: Vector2, desired_to
 	return best_target
 
 func _nearest_valid_group_row_top_left_above_actor_x(group_size: Vector2, desired_top_left: Vector2) -> Vector2:
-	# Preferred behavior for shiny-object drops:
-	# - keep the row centered above the animal on the x axis if possible
-	# - solve using the nearest y position that fully fits in the feeding area
+	# Legacy grouped-drop placement:
+	# - keep the row centered above the actor on the x axis if possible
+	# - solve using the nearest y position that fully fits in the old bounds
 	# - only fall back to a more general nearest-valid solve if that x cannot fit
 	if feeding_guides == null or not is_instance_valid(feeding_guides):
 		return desired_top_left

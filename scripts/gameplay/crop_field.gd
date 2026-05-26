@@ -1,6 +1,10 @@
 extends Control
 class_name CropField
 
+# Owns the temporary field loop: seed-button output, loose draggable seeds,
+# passive seed placement avoidance, 16 plot states, crop growth, crop capacity
+# reservations for prey, and crop capacity tooltips.
+
 @export var seed_scene: PackedScene
 @export var crop_scene: PackedScene
 @export var seed_button_path: NodePath
@@ -75,6 +79,8 @@ func _build_plots() -> void:
 		_set_plot_empty(plot)
 
 func _sync_layout() -> void:
+	# The prototype crop field occupies the lower-middle screen band. Plots are
+	# laid out from this control's size so viewport changes keep spacing stable.
 	var parent_control := get_parent() as Control
 	if parent_control == null:
 		return
@@ -127,6 +133,8 @@ func _on_seed_button_pressed() -> void:
 	_refresh_seed_button_label()
 
 func _spawn_seed(seed_type_id: String) -> void:
+	# Seeds visually emit from the button, then settle under it through the same
+	# passive placement rules used for future loose objects.
 	var seed_ctrl := seed_scene.instantiate() as Control
 	if seed_ctrl == null:
 		push_warning("CropField: seed scene did not instantiate as Control.")
@@ -179,6 +187,8 @@ func _on_seed_drag_started(seed_ctrl: Control) -> void:
 	_kill_seed_settle_tween(seed_ctrl)
 
 func try_accept_seed(seed_ctrl: Control) -> bool:
+	# A seed is consumed only when its center is released over an empty plot.
+	# Failed drops remain loose and settle through passive avoidance.
 	if seed_ctrl == null or not is_instance_valid(seed_ctrl):
 		return false
 	var plot := _find_empty_plot_under_seed(seed_ctrl)
@@ -392,6 +402,8 @@ func _find_empty_plot_under_seed(seed_ctrl: Control) -> Control:
 	return null
 
 func _grow_seed_on_plot(seed_ctrl: Control, plot: Control) -> void:
+	# Successful planting centers the seed on the plot, waits the authored growth
+	# duration, then replaces the seed with the crop actor for that seed type.
 	var seed_type_id := _get_seed_type_id(seed_ctrl)
 	var crop_type_id := GameState.get_crop_type_for_seed(seed_type_id)
 	_plot_state[plot] = {
@@ -420,6 +432,8 @@ func _grow_seed_on_plot(seed_ctrl: Control, plot: Control) -> void:
 	_spawn_crop_on_plot(plot, crop_type_id)
 
 func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
+	# Crop capacity lives in the plot state so prey reservations can survive
+	# visual refreshes and the crop actor can stay a simple colored rectangle.
 	if crop_scene == null:
 		push_warning("CropField: crop scene is missing.")
 		_set_plot_empty(plot)
@@ -474,6 +488,8 @@ func _set_plot_empty(plot: Control) -> void:
 	}
 
 func _center_crop_on_plot(plot: Control) -> void:
+	# Crops are horizontally centered, with their bottom placed one third up from
+	# the plot's lower edge so the stem sits visually inside the plot.
 	var state: Dictionary = _plot_state.get(plot, {})
 	var crop := state.get("crop", null) as Control
 	if crop == null or not is_instance_valid(crop):
@@ -510,6 +526,8 @@ func _hide_crop_tooltip_if_mouse_left(plot: Control) -> void:
 	_hide_crop_tooltip()
 
 func _show_crop_tooltip_for_plot(plot: Control) -> void:
+	# Plot and crop hover both resolve to the plot state so the tooltip follows
+	# current capacity even as reservations and feeding deplete the crop.
 	if plot == null or not is_instance_valid(plot):
 		return
 	var state: Dictionary = _plot_state.get(plot, {})

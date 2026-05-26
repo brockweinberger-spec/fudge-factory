@@ -1,6 +1,10 @@
 extends ColorRect
 class_name Creature
 
+# Visible creature actor and drop target. It owns the creature-area backing
+# rect, prey-feed acceptance, satiety reward claiming, growth sizing, the
+# growth-achieved reward bar, and the satiety tooltip shown on hover.
+
 signal prey_fed(prey_type_id: String, feed_origin_global: Vector2, growth_steps_completed: int)
 
 const UIStandardJiggleData = preload("res://scripts/ui/ui_standard_jiggle.gd")
@@ -56,6 +60,8 @@ func _process(_delta: float) -> void:
 		_update_tooltip_position()
 
 func try_feed_prey(prey: Control) -> bool:
+	# Accept only fattened prey whose dragged body overlaps the creature. Satiety
+	# gains lock at a full tier until the player claims the growth reward.
 	if prey == null or not is_instance_valid(prey):
 		return false
 	if not _can_accept_prey(prey):
@@ -153,6 +159,8 @@ func _build_reward_bar() -> void:
 	_sync_reward_bar_state()
 
 func _sync_layout() -> void:
+	# Anchor the creature area's top edge to the UI gutter, then grow the body
+	# up and left from a fixed bottom-right point inside that area.
 	var canvas := _layout_canvas
 	if canvas == null or not is_instance_valid(canvas):
 		canvas = get_parent() as Control
@@ -215,6 +223,8 @@ func _sync_reward_bar_layout() -> void:
 		helper.set_tilt_profile(_get_reward_bar_tilt_profile())
 
 func _sync_reward_bar_state() -> void:
+	# The reward bar is only visible while growth is pending. Hovering either the
+	# creature or the bar pauses the breadcrumb jiggle until the mouse leaves.
 	if _reward_bar == null or not is_instance_valid(_reward_bar):
 		return
 	_sync_reward_bar_layout()
@@ -260,6 +270,8 @@ func _get_reward_bar_tilt_profile() -> StringName:
 	return GameState.HOVER_BOUNCE_TILT_PROFILE_DEFAULT
 
 func _get_reward_bar_basis_size() -> Vector2:
+	# Keep the bar proportional to the creature until tier 4 completion, then
+	# cap its visual size so later creature growth does not overwhelm the screen.
 	if _growth_steps <= REWARD_BAR_MAX_GROWTH_STEPS:
 		return size
 	var over_cap_steps: int = _growth_steps - REWARD_BAR_MAX_GROWTH_STEPS
@@ -278,6 +290,8 @@ func _stop_reward_bar_jiggle() -> void:
 		helper.stop_jiggle(REWARD_BAR_JIGGLE_STOPPER)
 
 func _claim_pending_growth_reward() -> void:
+	# Claiming the pending tier applies the GameState reward and advances the
+	# creature's compounding growth step in one click.
 	if not GameState.is_satiety_tier_full():
 		return
 	if GameState.claim_satiety_tier_reward():

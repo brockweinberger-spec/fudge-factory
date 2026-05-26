@@ -12,20 +12,21 @@ const MOUTH_ANCHOR_DEBUG_ENABLED: bool = false
 const MOUTH_ANCHOR_DEBUG_SIZE_PX: float = 6.0
 const MOUTH_ANCHOR_DEBUG_COLOR: Color = Color(1.0, 0.2, 0.2, 0.95)
 
+# Dormant legacy minion actor retained for the later bone-servant conversion.
+# The old fudge jobs are disconnected, but the local movement/state shell is
+# still useful reference material for future resource pickup automation.
+#
 # MinionRat owns only its local actor state:
 # - current state enum
-# - currently assigned fudge reference
+# - currently assigned legacy target reference
 # - current route waypoints
 # - quit/eat/wander timers, pause timer, and local movement targets
 # Main owns the world-level registries, assignment rules, spawning,
 # pursuit decisions, transport decisions, eating resolution, and cleanup.
 #
-# This script intentionally mirrors WildRat's local actor shell.
-# That duplication is deliberate for now:
-# - shared movement/routing helpers already live in Main
-# - minion-vs-wild fudge behavior is intentionally still species-parallel
-# - we are avoiding a premature shared Animal base class until a later animal
-#   actually proves which local state belongs in one
+# This script has not yet been ported to the prey/creature/crop loop. Keep
+# behavior changes small until the dedicated bone-servant pass removes the old
+# fudge-specific branches and keeps the resource-pickup pieces.
 
 enum MinionRatState {
 	IDLE,
@@ -66,8 +67,8 @@ func _ready() -> void:
 	_update_state_label()
 
 func is_feeding_active() -> bool:
-	# Active feeding objects should not be treated like passive bounceable items
-	# by Main's feeding-area overlap / bounce logic.
+	# Active actors should not be treated like passive bounceable collectibles by
+	# Main's shared loose-object overlap / avoidance logic.
 	return true
 
 func set_state(new_state: int) -> void:
@@ -273,12 +274,11 @@ func get_eat_elapsed_seconds() -> float:
 	return _eat_elapsed_seconds
 
 func should_pause_quit_timer() -> bool:
-	# This helper mirrors WildRat's local-state shell, even though minion rats do
-	# not currently use the wild-rat quit/discharge runtime.
+	# Legacy timeout seam kept for dormant minion orchestration, even though
+	# wild-rat quit/discharge runtime is disconnected from the live game.
 	#
-	# Keeping the same local shape on both rat scenes makes the shared actor
-	# orchestration simpler and leaves a clean seam if minion-specific timeout
-	# behavior is ever introduced later.
+	# Keeping this local shape intact leaves one obvious place for the future
+	# bone-servant pass to decide whether workers pause timeout behavior.
 	return _state == MinionRatState.PURSUING or _state == MinionRatState.EATING
 
 func _normalize_visual_subtype_id(subtype_id: String) -> String:

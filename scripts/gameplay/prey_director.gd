@@ -1,6 +1,10 @@
 extends Node
 class_name PreyDirector
 
+# Owns the live prey loop: timed spawning into the staging area, wandering,
+# crop-capacity assignment, eating, drag-release handoff to the creature, and
+# cleanup after prey exits the right side of the screen.
+
 @export var prey_animal_scene: PackedScene
 @export var crop_field_path: NodePath
 @export var animal_layer_path: NodePath
@@ -42,6 +46,8 @@ func _process(delta: float) -> void:
 	_update_spawn_timer(delta)
 
 func _arm_spawn_timer_if_needed() -> void:
+	# Spawns are timer-driven and capped by GameState so staging never fills
+	# beyond the current authored prey population limit.
 	if _spawn_timer_active:
 		return
 	if _prey_animals.size() >= GameState.get_prey_animal_fa_cap():
@@ -72,6 +78,8 @@ func _update_spawn_timer(delta: float) -> void:
 		_arm_spawn_timer_if_needed()
 
 func _spawn_prey_animal(prey_type_id: String) -> void:
+	# New prey enter fully offscreen on the left, then wander toward a staging
+	# target unless crop assignment takes precedence on a later process pass.
 	if prey_animal_scene == null:
 		push_warning("PreyDirector: prey animal scene is missing.")
 		return
@@ -161,6 +169,9 @@ func _update_eating_prey(prey: Control, delta: float) -> void:
 		_mark_prey_wandering(prey, _random_wander_point_near_prey(prey))
 
 func _assign_waiting_prey_to_crops() -> void:
+	# Crop assignment is pull-based from prey to crops. Partially fed prey sort
+	# ahead of fresh prey so limited crop capacity finishes existing feeders
+	# before starting new ones.
 	if _crop_field == null or not is_instance_valid(_crop_field):
 		return
 
@@ -195,6 +206,8 @@ func _assign_waiting_prey_to_crops() -> void:
 			_reset_prey_movement_ramp(prey)
 
 func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void:
+	# Every route uses the same eased speed profile: start slow, ramp up, then
+	# slow before arrival. Fattened prey simply provide a lower top speed.
 	var offset: Vector2 = target_pos - prey.global_position
 	var distance: float = offset.length()
 	if distance <= 0.01:
@@ -209,8 +222,8 @@ func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void
 		prey.global_position += offset.normalized() * step
 
 func _begin_prey_exit(prey: Control) -> void:
-	# Mirrors the old trad-animal exit boundary: once an animal has completed
-	# its feeding requirement, the director owns exit travel and tree-exit cleanup.
+	# Once prey has eaten its required crop capacity, the director owns exit
+	# travel and cleanup unless the player feeds it to the creature first.
 	_release_prey_reservation(prey)
 	_clear_prey_wander_pause(prey)
 	var exit_target := _build_prey_exit_target(prey)

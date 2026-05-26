@@ -291,9 +291,9 @@ var rat_move_speed_px_per_second: float = 325.0
 var rat_wander_retarget_min_seconds: float = 0.5
 var rat_wander_retarget_max_seconds: float = 3.0
 
-# Feeding-area occupancy cap for minion rats.
-# Future animal types should add their own per-type FA caps beside this one
-# (for example dog_fa_cap) rather than introducing a shared animal_fa_cap.
+# Dormant minion population cap. The value is 0 during the prey/creature
+# baseline; the knob remains so the later bone-servant pass can reuse the old
+# resource-pickup population plumbing without reviving old fudge jobs.
 var minion_rat_fa_cap: int = 0
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
@@ -572,8 +572,8 @@ var satiety_active: bool = true
 var satiety_all_complete: bool = false
 
 # --- Satiety burn ---
-# Disabled: satiety is now stable and only changes through feed gains, tier
-# claims, or other explicit transactions. This preserved burn code can be
+# Disabled: satiety is now stable and only changes through creature-fed prey,
+# tier claims, or other explicit transactions. This preserved burn code can be
 # re-enabled later by setting `satiety_burn_enabled = true`; when enabled, it
 # subtracts 1 satiety point every `satiety_burn_rate_seconds` real seconds while
 # a tier is being filled and does not advance while the game is closed.
@@ -1143,8 +1143,8 @@ func add_resource(resource_key: String, delta: int) -> void:
 func _apply_resource_auto_mode_after_positive_gain(resource_key: String) -> void:
 	# Centralized post-gain automation seam.
 	# This runs only after a positive resource gain has already been applied to
-	# the wallet. From there, the current auto mode decides whether the wallet
-	# contents should be processed by sell/feed rules.
+	# the wallet. From there, the current auto mode can process the wallet through
+	# sell-only rules; resource-to-satiety feeding was removed in the refactor.
 	#
 	# Keeping this in GameState ensures the behavior applies uniformly to every
 	# valid gain path: player pickup, minion pickup, dev grants, and future
@@ -1525,14 +1525,15 @@ func is_satiety_tier_full() -> bool:
 
 func get_satiety_reward_text() -> String:
 	# Returns the flavor text describing the current tier's reward, used by the
-	# satiety bar tooltip. Empty when all tiers are already complete.
+	# creature hover tooltip and growth-achieved reward bar. Empty when all tiers
+	# are already complete.
 	if satiety_tier_index >= SATIETY_TIERS.size():
 		return ""
 	var tier: Dictionary = SATIETY_TIERS[satiety_tier_index]
 	return str(tier.get("reward_text", ""))
 
 func get_satiety_progress_text() -> String:
-	# Returns the bottom-line text for the satiety bar label.
+	# Returns the bottom-line text for the preserved satiety shell.
 	# Active: "x / y", tier full: "CLICK FOR REWARD", all done: "COMPLETE".
 	if satiety_all_complete:
 		return "COMPLETE"

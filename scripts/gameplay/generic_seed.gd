@@ -1,6 +1,9 @@
 extends ColorRect
 class_name GenericSeed
 
+# Draggable passive seed actor. CropField owns spawning, planting, and growth;
+# the seed only exposes type visuals and drag lifecycle signals.
+
 signal drag_released(seed: Control)
 signal drag_started(seed: Control)
 

@@ -1,6 +1,10 @@
 extends ColorRect
 class_name PreyAnimal
 
+# Visual/state shell for one prey actor. PreyDirector owns route decisions and
+# assignment; this node owns type tuning, feed progress, label text, fattened
+# sizing/speed, and drag interaction once the prey is feed-ready.
+
 signal drag_started(prey: Control)
 signal drag_released(prey: Control)
 
@@ -38,6 +42,8 @@ func _ready() -> void:
 	_sync_drag_enabled()
 
 func apply_type(new_prey_type_id: String) -> void:
+	# Pull per-animal tuning from GameState so new prey types can be added by
+	# extending the data table instead of branching the actor script.
 	prey_type_id = GameState.normalize_prey_type_id(new_prey_type_id)
 	eat_capacity = GameState.get_prey_eat_capacity(prey_type_id)
 	eat_time_seconds = GameState.get_prey_eat_time_seconds(prey_type_id)
@@ -57,6 +63,8 @@ func is_feed_full() -> bool:
 	return get_remaining_eat_capacity() <= 0
 
 func mark_wandering(next_target: Vector2) -> void:
+	# State markers intentionally keep locomotion data local while the director
+	# remains responsible for choosing the next target.
 	state = STATE_WANDERING
 	target_position = next_target
 	eat_elapsed_seconds = 0.0
@@ -83,6 +91,8 @@ func mark_exiting(exit_target: Vector2) -> void:
 	_sync_drag_enabled()
 
 func apply_feed(amount: int) -> void:
+	# Feeding is capacity-based: each completed crop reservation increments the
+	# animal toward its feed-ready state for creature dragging.
 	eaten_count = mini(eat_capacity, eaten_count + maxi(0, amount))
 	_update_status_label()
 	_sync_fattened_state()
@@ -101,6 +111,8 @@ func _update_status_label() -> void:
 	]
 
 func _sync_drag_enabled() -> void:
+	# Only fully fed prey can be dragged to the creature; all other prey should
+	# ignore mouse input so crop assignment and wandering remain uninterrupted.
 	mouse_filter = Control.MOUSE_FILTER_STOP if is_feed_full() else Control.MOUSE_FILTER_IGNORE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if is_feed_full() else Control.CURSOR_ARROW
 	if not is_feed_full():
