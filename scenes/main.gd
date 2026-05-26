@@ -9501,6 +9501,7 @@ func _tween_move_passive_feeding_object_to(
 
 	# While moving, it should not count as a landed occupant.
 	_unregister_feeding_occupant(ctrl)
+	_reserve_landing_rect_for(ctrl, target_global_pos)
 
 	# Tween move.
 	var tw := create_tween()
@@ -9516,6 +9517,7 @@ func _tween_move_passive_feeding_object_to(
 	if ensure_spawn_layer_on_finish and spawn_layer != null and is_instance_valid(spawn_layer):
 		_reparent_keep_global(ctrl, spawn_layer)
 	_register_feeding_occupant(ctrl)
+	_release_reservation_for(ctrl)
 
 	# Clear motion guard.
 	_feeding_in_motion.erase(ctrl)
@@ -9749,6 +9751,24 @@ func _candidate_ok_against_blockers(
 		var br := b.get_global_rect()
 		if candidate.intersects(_expanded_rect(br, buffer_px)):
 			return false
+	for reserved_rect in _landing_reservations.values():
+		if reserved_rect is Rect2 and candidate.intersects(_expanded_rect(reserved_rect, buffer_px)):
+			return false
+	return true
+
+func _candidate_ok_against_blocker_rects(
+	candidate_global_pos: Vector2,
+	candidate_size: Vector2,
+	blocker_rects: Array[Rect2],
+	buffer_px: float = PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX
+) -> bool:
+	# Rect-only version of the uniform passive avoidance gate. Used when a
+	# subsystem needs custom bounds, such as creature resources landing inside
+	# the Resource Area instead of the broader feeding-area guides.
+	var candidate := Rect2(candidate_global_pos, candidate_size)
+	for blocker_rect in blocker_rects:
+		if candidate.intersects(_expanded_rect(blocker_rect, buffer_px)):
+			return false
 	return true
 
 func _find_bounce_target_global_pos(
@@ -9857,12 +9877,18 @@ func _get_feeding_occupant_rects_global(except_ctrl: Control = null) -> Array[Re
 		rects.append(_landing_reservations[k])
 	return rects
 
+func _get_passive_resource_blocker_rects_global(except_ctrl: Control = null) -> Array[Rect2]:
+	# Resource-area placement uses the same passive avoidance data as the
+	# feeding-area bounce system: already landed passive objects plus in-flight
+	# landing reservations from current or earlier dumps.
+	return _get_feeding_occupant_rects_global(except_ctrl)
+
 # --- Landing reservations (Option C groundwork) ---
 func _reserve_landing_rect_for(ctrl: Control, landing_top_left_global: Vector2) -> void:
 	if ctrl == null or not is_instance_valid(ctrl):
 		return
 	var rid := ctrl.get_instance_id()
-	_landing_reservations[rid] = Rect2(landing_top_left_global, ctrl.size)
+	_landing_reservations[rid] = Rect2(landing_top_left_global, _get_collectible_control_size(ctrl))
 
 func _release_reservation_for(ctrl: Control) -> void:
 	if ctrl == null:
@@ -10004,6 +10030,7 @@ func _tween_move_passive_feeding_group_to(
 		old_filters[ctrl] = ctrl.mouse_filter
 		ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_unregister_feeding_occupant(ctrl)
+		_reserve_landing_rect_for(ctrl, target_positions[i])
 
 	var tw := create_tween()
 	for i in range(controls.size()):
@@ -10023,6 +10050,7 @@ func _tween_move_passive_feeding_group_to(
 			if ensure_spawn_layer_on_finish and spawn_layer != null and is_instance_valid(spawn_layer):
 				_reparent_keep_global(ctrl, spawn_layer)
 			_register_feeding_occupant(ctrl)
+			_release_reservation_for(ctrl)
 			_feeding_in_motion.erase(ctrl)
 		_check_feeding_overlaps()
 		# Grouped collectibles were in motion when first spawned, so the earlier
@@ -10111,13 +10139,51 @@ func _get_resource_area_rect() -> Rect2:
 	)
 
 func _pick_creature_resource_landing_top_left(landing_rect: Rect2, collectible_size: Vector2) -> Vector2:
-	var min_center := landing_rect.position + collectible_size * 0.5
-	var max_center := landing_rect.position + landing_rect.size - collectible_size * 0.5
+	# Creature resource drops use the same passive avoidance policy as other
+	# passive objects, but clamp the search to the Resource Area landing rect.
+	# Blockers include landed resources and in-flight landing reservations, so
+	# later dumps and later items in the same dump avoid earlier landings.
+	var blocker_rects := _get_passive_resource_blocker_rects_global()
+	var preferred := _pick_random_top_left_inside_rect(landing_rect, collectible_size)
+	if _candidate_ok_against_blocker_rects(preferred, collectible_size, blocker_rects):
+		return preferred
+
+	var radii := [40.0, 80.0, 200.0, 400.0]
+	var attempts_per_radius := 12
+	for radius in radii:
+		var best_valid_candidate: Variant = null
+		var best_valid_distance: float = INF
+		for _i in range(attempts_per_radius):
+			var angle: float = _rng.randf_range(0.0, TAU)
+			var distance: float = _rng.randf_range(0.0, radius)
+			var raw_candidate: Vector2 = preferred + Vector2(cos(angle), sin(angle)) * distance
+			var candidate := _nearest_valid_top_left_inside_rect(collectible_size, raw_candidate, landing_rect)
+			if _candidate_ok_against_blocker_rects(candidate, collectible_size, blocker_rects):
+				var candidate_distance: float = candidate.distance_to(preferred)
+				if candidate_distance < best_valid_distance:
+					best_valid_distance = candidate_distance
+					best_valid_candidate = candidate
+		if best_valid_candidate != null:
+			return best_valid_candidate
+
+	return preferred
+
+func _pick_random_top_left_inside_rect(bounds_rect: Rect2, collectible_size: Vector2) -> Vector2:
+	var min_center := bounds_rect.position + collectible_size * 0.5
+	var max_center := bounds_rect.position + bounds_rect.size - collectible_size * 0.5
 	var center := Vector2(
 		_rng.randf_range(min_center.x, maxf(min_center.x, max_center.x)),
 		_rng.randf_range(min_center.y, maxf(min_center.y, max_center.y))
 	)
 	return center - collectible_size * 0.5
+
+func _nearest_valid_top_left_inside_rect(candidate_size: Vector2, desired_top_left: Vector2, bounds_rect: Rect2) -> Vector2:
+	var max_x: float = bounds_rect.position.x + maxf(0.0, bounds_rect.size.x - candidate_size.x)
+	var max_y: float = bounds_rect.position.y + maxf(0.0, bounds_rect.size.y - candidate_size.y)
+	return Vector2(
+		clampf(desired_top_left.x, bounds_rect.position.x, max_x),
+		clampf(desired_top_left.y, bounds_rect.position.y, max_y)
+	)
 
 func _get_collectible_control_size(collectible_ctrl: Control) -> Vector2:
 	var collectible_size := Vector2(18.0, 18.0)
