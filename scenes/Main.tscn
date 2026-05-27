@@ -253,6 +253,7 @@ seed_scene = ExtResource("21_seed")
 crop_scene = ExtResource("22_crop")
 seed_button_path = NodePath("../SeedButton")
 seed_layer_path = NodePath("../../../../DragLayer")
+creature_path = NodePath("../Creature")
 
 [node name="Creature" type="ColorRect" parent="UILayout/SafeMargin/LayoutCanvas"]
 unique_name_in_owner = true

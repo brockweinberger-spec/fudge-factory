@@ -9,6 +9,7 @@ class_name CropField
 @export var crop_scene: PackedScene
 @export var seed_button_path: NodePath
 @export var seed_layer_path: NodePath
+@export var creature_path: NodePath
 @export var plot_count: int = 16
 @export var columns: int = 4
 
@@ -17,9 +18,14 @@ const CROP_TOOLTIP_MARGIN_X: int = 8
 const CROP_TOOLTIP_MARGIN_Y: int = 6
 const CROP_TOOLTIP_CURSOR_OFFSET: Vector2 = Vector2(18.0, 18.0)
 const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
+# Fallback creature-area shape used when the live creature reference is missing
+# so the seed area still resolves to a sensible band. Mirrors bone_slave_director.
+const CREATURE_AREA_FALLBACK_WIDTH_FRACTION: float = (2.0 / 3.0) - 0.05
+const CREATURE_AREA_FALLBACK_HEIGHT_FRACTION: float = 0.50
 
 var _seed_button: Button = null
 var _seed_layer: Control = null
+var _creature: Control = null
 var _background: ColorRect = null
 var _plots: Array[Control] = []
 var _plot_state: Dictionary = {}
@@ -36,6 +42,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_seed_button = get_node_or_null(seed_button_path) as Button
 	_seed_layer = get_node_or_null(seed_layer_path) as Control
+	_creature = get_node_or_null(creature_path) as Control
 	_build_plots()
 	_wire_seed_button()
 	_refresh_seed_button_label()
@@ -176,9 +183,17 @@ func _get_seed_button_spawn_position(seed_ctrl: Control) -> Vector2:
 	return global_position
 
 func _on_seed_drag_released(seed_ctrl: Control) -> void:
+	# Drops that miss an empty plot tween home into the seed area: drops already
+	# inside the area settle in place (subject to overlap avoidance), drops
+	# anywhere else snap to the nearest in-area point first so the seed never
+	# settles outside its band.
 	if try_accept_seed(seed_ctrl):
 		return
-	_settle_loose_seed(seed_ctrl, seed_ctrl.global_position)
+	var preferred_position := seed_ctrl.global_position
+	var seed_area := _get_seed_area_rect()
+	if not _is_seed_inside_area(seed_ctrl, preferred_position, seed_area):
+		preferred_position = _nearest_position_in_seed_area(seed_ctrl, preferred_position, seed_area)
+	_settle_loose_seed(seed_ctrl, preferred_position)
 
 func _on_seed_drag_started(seed_ctrl: Control) -> void:
 	if seed_ctrl == null:
@@ -270,16 +285,66 @@ func _find_non_overlapping_seed_position(seed_ctrl: Control, preferred_position:
 	return preferred_position
 
 func _nearest_valid_seed_position(seed_ctrl: Control, desired_position: Vector2) -> Vector2:
+	# Avoidance candidates are clamped to the seed area so loose seeds settle in
+	# a single visible band rather than spilling toward staging or the resource area.
+	return _nearest_position_in_seed_area(seed_ctrl, desired_position, _get_seed_area_rect())
+
+func _nearest_position_in_seed_area(seed_ctrl: Control, desired_position: Vector2, seed_area: Rect2) -> Vector2:
 	var seed_size := _get_control_size(seed_ctrl)
-	var bounds := Rect2(Vector2.ZERO, get_viewport_rect().size)
-	if _seed_layer != null and is_instance_valid(_seed_layer):
-		bounds = _seed_layer.get_global_rect()
-	var max_x: float = bounds.position.x + maxf(0.0, bounds.size.x - seed_size.x)
-	var max_y: float = bounds.position.y + maxf(0.0, bounds.size.y - seed_size.y)
+	var max_x: float = seed_area.position.x + maxf(0.0, seed_area.size.x - seed_size.x)
+	var max_y: float = seed_area.position.y + maxf(0.0, seed_area.size.y - seed_size.y)
 	return Vector2(
-		clampf(desired_position.x, bounds.position.x, max_x),
-		clampf(desired_position.y, bounds.position.y, max_y)
+		clampf(desired_position.x, seed_area.position.x, max_x),
+		clampf(desired_position.y, seed_area.position.y, max_y)
 	)
+
+func _is_seed_inside_area(seed_ctrl: Control, top_left_position: Vector2, seed_area: Rect2) -> bool:
+	# Whole-seed containment test so a partially overhanging drop still counts as
+	# outside the seed area and is pulled back in.
+	var seed_size := _get_control_size(seed_ctrl)
+	return seed_area.encloses(Rect2(top_left_position, seed_size))
+
+func _get_seed_area_rect() -> Rect2:
+	# Seed area: below the seed button, above the staging area, left of the
+	# creature, out to the canvas left margin. Mirrors the same band defined by
+	# bone_slave_director._get_seed_area_rect so seed avoidance and bone-slave
+	# entry routing describe the same play space.
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	var canvas_rect := _get_canvas_rect()
+	var creature_rect := _get_creature_area_rect(canvas_rect)
+	var top: float = canvas_rect.position.y + margin
+	if _seed_button != null and is_instance_valid(_seed_button):
+		var button_rect := _seed_button.get_global_rect()
+		top = button_rect.position.y + button_rect.size.y + margin
+	var bottom: float = creature_rect.position.y + creature_rect.size.y
+	var left: float = canvas_rect.position.x + margin
+	var right: float = creature_rect.position.x - margin
+	return Rect2(
+		Vector2(left, top),
+		Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top))
+	)
+
+func _get_canvas_rect() -> Rect2:
+	# CropField is parented directly under LayoutCanvas, so the parent rect is
+	# the canvas in normal scene setups. Falls back to the viewport rect if the
+	# parent is missing or not a Control.
+	var parent_control := get_parent() as Control
+	if parent_control != null and is_instance_valid(parent_control):
+		return parent_control.get_global_rect()
+	return Rect2(Vector2.ZERO, get_viewport_rect().size)
+
+func _get_creature_area_rect(canvas_rect: Rect2) -> Rect2:
+	if _creature != null and is_instance_valid(_creature) and _creature.has_method("get_creature_area_rect"):
+		var rect: Variant = _creature.call("get_creature_area_rect")
+		if rect is Rect2:
+			return rect
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	var area_size := Vector2(
+		canvas_rect.size.x * CREATURE_AREA_FALLBACK_WIDTH_FRACTION,
+		canvas_rect.size.y * CREATURE_AREA_FALLBACK_HEIGHT_FRACTION
+	)
+	var area_position := canvas_rect.position + Vector2((canvas_rect.size.x - area_size.x) * 0.5, margin)
+	return Rect2(area_position, area_size)
 
 func _is_seed_position_clear(seed_ctrl: Control, position_to_test: Vector2) -> bool:
 	var seed_size := _get_control_size(seed_ctrl)
