@@ -203,8 +203,7 @@ func _update_bone_slaves(delta: float) -> void:
 					_route_slave_from_seed_to_resource_area(slave)
 			STATE_TRAVELING:
 				if _advance_slave_along_route(slave, delta):
-					_choose_new_wander_route(slave)
-					_assign_best_resource_to_slave(slave)
+					_finish_travel_to_resource_area(slave)
 			STATE_WANDERING:
 				_update_wandering_slave(slave, delta)
 			STATE_PURSUING, STATE_PICKING:
@@ -231,6 +230,19 @@ func _update_wandering_slave(slave: Control, delta: float) -> void:
 		_choose_new_wander_route(slave)
 
 	_advance_slave_along_route(slave, delta)
+
+func _finish_travel_to_resource_area(slave: Control) -> void:
+	slave.call("clear_route_waypoints")
+	slave.call("set_state", STATE_WANDERING)
+	if _assign_best_resource_to_slave(slave):
+		return
+	# Pause briefly at the entry point so arrival is distinct from ordinary
+	# wandering instead of reading as a second travel waypoint.
+	_wander_pause_remaining_by_slave[slave] = _rng.randf_range(WANDER_PAUSE_MIN_SECONDS, WANDER_PAUSE_MAX_SECONDS)
+	slave.set("wander_retarget_remaining_seconds", _rng.randf_range(
+		GameState.get_bone_slave_wander_retarget_min_seconds(),
+		GameState.get_bone_slave_wander_retarget_max_seconds()
+	))
 
 func _update_resource_work(slave: Control, delta: float) -> void:
 	var resource := _get_assigned_resource_for_slave(slave)
@@ -541,8 +553,11 @@ func _build_seed_to_resource_route(slave: Control) -> Array[Vector2]:
 	var clearance_waypoint := _left_of_creature_clearance_waypoint_for_slave(slave)
 	if slave.global_position.distance_to(clearance_waypoint) > ROUTE_REACHED_EPSILON:
 		route.append(clearance_waypoint)
-	route.append(_random_staging_top_right_waypoint_for_slave(slave))
-	route.append(_random_resource_left_edge_target(slave))
+	var staging_waypoint := _random_staging_top_right_waypoint_for_slave(slave)
+	route.append(staging_waypoint)
+	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
+	if not _get_resource_area_rect().encloses(Rect2(staging_waypoint, actor_size)):
+		route.append(_random_resource_left_edge_target(slave))
 	return route
 
 func _left_of_creature_clearance_waypoint_for_slave(slave: Control) -> Vector2:
