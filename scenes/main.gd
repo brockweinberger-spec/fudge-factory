@@ -4660,7 +4660,7 @@ func _drop_fudge_from_carry_and_settle_to_feeding_area(fudge_ctrl: Control) -> b
 func _deferred_settle_dropped_carried_fudge(fudge_ctrl: Control) -> void:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return
-	await _settle_fudge_into_feeding_area(fudge_ctrl)
+	_settle_fudge_into_feeding_area(fudge_ctrl)
 
 func _continue_minion_rat_carried_delivery_runtime(minion_rat_ctrl: Control, assigned_fudge: Control, delta: float) -> bool:
 	# Dormant legacy delivery path for old minion transport jobs.
