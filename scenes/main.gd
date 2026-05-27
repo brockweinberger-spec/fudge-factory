@@ -45,6 +45,7 @@ const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 @onready var active_container = get_node_or_null("%ActiveContainer")
 @onready var creature: Control = get_node_or_null("%Creature") as Control
 @onready var prey_director: Node = get_node_or_null("PreyDirector")
+@onready var bone_slave_director: Node = get_node_or_null("BoneSlaveDirector")
 
 @onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
 @onready var resources_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder")
@@ -133,10 +134,8 @@ var _active_collectibles: int = 0
 var _minion_rat_population_sync_elapsed_seconds: float = 0.0
 
 # Dormant minion-rat runtime registries.
-# These are intentionally preserved as the future bone-servant automation base.
-# The live game currently has the minion cap at 0, so resource pickup is not
-# player-visible yet; the useful part to carry forward is the resource
-# assignment/cleanup bookkeeping.
+# Bone slaves now own live worker automation. These old registries remain only
+# until the legacy minion runtime can be deleted safely.
 #
 # Important boundary:
 # - old fudge/container jobs are legacy and should be deleted during the
@@ -162,9 +161,8 @@ var _minion_rat_overwatch_refresh_requested: bool = true
 # short real-time sweep so nearby drops are cleaned before job priority resets.
 var _minion_rat_resource_cleanup_center: Dictionary = {}
 var _minion_rat_resource_cleanup_elapsed_seconds: Dictionary = {}
-# Dormant legacy minion placeholders. Minion rats are intentionally left for a
-# later bone-servant pass; these keep their old code inert without restoring the
-# removed old-zone scene wiring.
+# Dormant legacy minion placeholders. These keep old code inert without
+# restoring the removed old-zone scene wiring.
 var feeding_guides: Node = null
 var _contained_fudges: Array[Control] = []
 var _carried_fudges: Array[Control] = []
@@ -1398,6 +1396,7 @@ func _on_resource_unlocked(resource_key: String) -> void:
 func _on_resource_amount_changed(resource_key: String, _new_amount: int, _delta: int) -> void:
 	_refresh_registered_resource_row(resource_key)
 	_request_minion_rat_overwatch_refresh()
+	_request_bone_slave_assignment_refresh()
 	_update_tracked_upgrade_jiggle_runtime(0.0)
 	# Positive resource changes normally pulse the row text block.
 	# When auto-sell is active, the resource still truly enters the
@@ -1424,6 +1423,25 @@ func _on_resource_wallet_capacity_changed(resource_key: String, _new_capacity: i
 	# upgrades/modifiers do not have to rely on some unrelated later amount event.
 	_refresh_registered_resource_row(resource_key)
 	_request_minion_rat_overwatch_refresh()
+	_request_bone_slave_assignment_refresh()
+
+func _request_bone_slave_assignment_refresh() -> void:
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if bone_slave_director.has_method("request_assignment_refresh"):
+		bone_slave_director.call("request_assignment_refresh")
+
+func _register_bone_slave_resource_collectible(resource_ctrl: Control) -> void:
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if bone_slave_director.has_method("register_resource_collectible"):
+		bone_slave_director.call("register_resource_collectible", resource_ctrl)
+
+func _set_bone_slave_resource_collectible_in_motion(resource_ctrl: Control, is_in_motion: bool) -> void:
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if bone_slave_director.has_method("set_resource_collectible_in_motion"):
+		bone_slave_director.call("set_resource_collectible_in_motion", resource_ctrl, is_in_motion)
 
 func _refresh_currency_and_satiety_ui() -> void:
 	# Refreshes the cash label with current money and the wallet size.
@@ -2861,7 +2879,7 @@ func _accept_fudge_into_active_container(_fudge_ctrl: Control) -> void:
 
 func _settle_fudge_into_feeding_area(_fudge_ctrl: Control) -> void:
 	# Door/fudge landing is removed; dormant minion carry code can still safely
-	# fall through this seam until the bone-servant pass deletes it.
+	# fall through this seam until the old minion runtime is deleted.
 	return
 
 func _prune_invalid_minion_rat_runtime_state() -> void:
@@ -3217,8 +3235,8 @@ func _get_actor_size(actor_ctrl: Control, fallback_size: Vector2 = Vector2(72.0,
 
 # --- Dormant legacy minion movement architecture ---
 # These helpers used to own edge entry, old-area wandering, and edge exit for
-# rats/old animals. They remain only because minion rats are being preserved as
-# a future bone-servant base; new prey movement lives in PreyDirector.
+# rats/old animals. They remain only for retained legacy minion code; live prey
+# and bone slave movement now live in their focused directors.
 #
 # These helpers intentionally do NOT own species-specific decisions such as:
 # - why an animal is moving
@@ -3880,7 +3898,7 @@ func _find_nearest_loose_fudge_for_minion_rat_transport_assignment(minion_rat_ct
 	return best_fudge
 
 func _find_nearest_resource_collectible_for_minion_rat_assignment(minion_rat_ctrl: Control) -> Control:
-	# Resource-pickup selector retained for the future bone-servant pass.
+	# Dormant legacy resource-pickup selector retained for old minion code.
 	# Returns the nearest eligible loose collectible whose wallet can accept it.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return null
@@ -4600,7 +4618,7 @@ func _can_minion_rat_collect_into_active_container_now() -> bool:
 func _get_effective_reserved_container_fudge_load() -> int:
 	# Dormant legacy planning view for old container transport. The live resource
 	# pickup flow does not use this, but keeping it harmless makes minion cleanup
-	# low-risk until the bone-servant pass.
+	# low-risk until the old minion runtime is deleted.
 	_prune_invalid_contained_fudges()
 	_prune_invalid_minion_rat_runtime_state()
 
@@ -5360,6 +5378,7 @@ func _tween_move_passive_feeding_object_to(
 	if _feeding_in_motion.has(ctrl) and bool(_feeding_in_motion[ctrl]) == true:
 		return
 	_feeding_in_motion[ctrl] = true
+	_set_bone_slave_resource_collectible_in_motion(ctrl, true)
 
 	# Temporarily disable interaction.
 	var old_filter := ctrl.mouse_filter
@@ -5566,7 +5585,9 @@ func _on_feeding_object_placed(ctrl: Control, _reason: String = "") -> void:
 	# Update overlap state and see if THIS ctrl overlaps anything right now.
 	var overlaps := _check_feeding_overlaps(ctrl)
 	if overlaps.is_empty():
+		_set_bone_slave_resource_collectible_in_motion(ctrl, false)
 		_request_minion_rat_overwatch_refresh()
+		_request_bone_slave_assignment_refresh()
 		return
 
 	# IMPORTANT: target search must avoid ALL landed occupants, not just the ones
@@ -5575,10 +5596,14 @@ func _on_feeding_object_placed(ctrl: Control, _reason: String = "") -> void:
 
 	var target_v: Variant = _find_bounce_target_global_pos(ctrl, all_blockers)
 	if target_v == null:
+		_set_bone_slave_resource_collectible_in_motion(ctrl, false)
 		_request_minion_rat_overwatch_refresh()
+		_request_bone_slave_assignment_refresh()
 		return
 	if _get_bounce_chain_depth(ctrl) >= 3:
+		_set_bone_slave_resource_collectible_in_motion(ctrl, false)
 		_request_minion_rat_overwatch_refresh()
+		_request_bone_slave_assignment_refresh()
 		return
 
 	_increment_bounce_chain_depth(ctrl)
@@ -5592,6 +5617,7 @@ func _on_feeding_object_placed(ctrl: Control, _reason: String = "") -> void:
 		"bounce_landed"
 	)
 	_request_minion_rat_overwatch_refresh()
+	_request_bone_slave_assignment_refresh()
 
 func _expanded_rect(r: Rect2, pad: float) -> Rect2:
 	# Expands rect outwards by pad pixels on all sides.
@@ -5872,6 +5898,7 @@ func _tween_move_passive_feeding_group_to(
 			continue
 
 		_feeding_in_motion[ctrl] = true
+		_set_bone_slave_resource_collectible_in_motion(ctrl, true)
 		old_filters[ctrl] = ctrl.mouse_filter
 		ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_unregister_feeding_occupant(ctrl)
@@ -5897,11 +5924,13 @@ func _tween_move_passive_feeding_group_to(
 			_register_feeding_occupant(ctrl)
 			_release_reservation_for(ctrl)
 			_feeding_in_motion.erase(ctrl)
+			_set_bone_slave_resource_collectible_in_motion(ctrl, false)
 		_check_feeding_overlaps()
 		# Grouped collectibles were in motion when first spawned, so the earlier
 		# spawn-time refresh sees them as ineligible. Refresh again now that they
 		# have actually landed and can be claimed.
 		_request_minion_rat_overwatch_refresh()
+		_request_bone_slave_assignment_refresh()
 	)
 
 func _on_creature_prey_fed(prey_type_id: String, feed_origin_global: Vector2, growth_steps_completed: int) -> void:
@@ -5974,6 +6003,7 @@ func _spawn_creature_resource_collectibles(
 		spawn_layer.add_child(collectible_ctrl)
 		_active_collectibles += 1
 		collectible_ctrl.tree_exited.connect(_on_collectible_tree_exited)
+		_register_bone_slave_resource_collectible(collectible_ctrl)
 
 		var collectible_size := _get_collectible_control_size(collectible_ctrl)
 		collectible_ctrl.global_position = feed_origin_global - collectible_size * 0.5
@@ -6130,3 +6160,4 @@ func _on_collectible_tree_exited() -> void:
 	_active_collectibles = maxi(0, _active_collectibles - 1)
 	_check_feeding_overlaps()
 	_request_minion_rat_overwatch_refresh()
+	_request_bone_slave_assignment_refresh()

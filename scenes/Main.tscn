@@ -9,6 +9,8 @@
 [ext_resource type="Script" path="res://scripts/gameplay/prey_director.gd" id="23_preydirector"]
 [ext_resource type="PackedScene" path="res://scenes/PreyAnimal.tscn" id="24_prey"]
 [ext_resource type="Script" path="res://scripts/gameplay/creature.gd" id="25_creature"]
+[ext_resource type="Script" path="res://scripts/gameplay/bone_slave_director.gd" id="26_boneslavedirector"]
+[ext_resource type="PackedScene" path="res://scenes/BoneSlave.tscn" id="27_boneslave"]
 [ext_resource type="PackedScene" uid="uid://c2fljtpl2gn4r" path="res://scenes/MinionRat.tscn" id="7_lhr70"]
 [ext_resource type="Script" uid="uid://bq86bybagi2tm" path="res://scripts/upgrades/upgrade_tree_view.gd" id="8_jlsqs"]
 [ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
@@ -53,6 +55,16 @@ prey_animal_scene = ExtResource("24_prey")
 crop_field_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/CropField")
 animal_layer_path = NodePath("../AnimalLayer")
 layout_canvas_path = NodePath("../UILayout/SafeMargin/LayoutCanvas")
+creature_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/Creature")
+
+[node name="BoneSlaveDirector" type="Node" parent="."]
+script = ExtResource("26_boneslavedirector")
+bone_slave_scene = ExtResource("27_boneslave")
+animal_layer_path = NodePath("../AnimalLayer")
+spawn_layer_path = NodePath("../SpawnLayer")
+layout_canvas_path = NodePath("../UILayout/SafeMargin/LayoutCanvas")
+seed_button_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/SeedButton")
+crop_field_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/CropField")
 creature_path = NodePath("../UILayout/SafeMargin/LayoutCanvas/Creature")
 
 [node name="TestButton" type="Button" parent="." unique_id=337173890]

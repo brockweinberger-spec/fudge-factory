@@ -33,8 +33,8 @@ func get_tracked_upgrade_pulse_color(invert_phase: bool = false) -> Color:
 		light_weight = 1.0 - light_weight
 	return tracked_upgrade_pulse_dark_color.lerp(tracked_upgrade_pulse_light_color, light_weight)
 
-# Legacy minion fudge type ids. The old door/fudge loop is disconnected, but
-# dormant minion helpers still need these ids until the bone-servant pass.
+# Legacy minion fudge type ids. The old door/fudge loop is disconnected; these
+# remain only so dormant minion helpers parse until that code is deleted.
 const FUDGE_TYPE_REGULAR: String = "regular"
 const FUDGE_TYPE_SUPER: String = "super"
 const FUDGE_TYPE_MEGA: String = "mega"
@@ -295,9 +295,18 @@ var rat_move_speed_px_per_second: float = 325.0
 var rat_wander_retarget_min_seconds: float = 0.5
 var rat_wander_retarget_max_seconds: float = 3.0
 
-# Dormant minion population cap. The value is 0 during the prey/creature
-# baseline; the knob remains so the later bone-servant pass can reuse the old
-# resource-pickup population plumbing without reviving old fudge jobs.
+# Bone slaves are the live worker population. The first pass keeps one visible
+# collector on screen and mirrors the old minion resource-pickup feel.
+var bone_slave_cap: int = 1
+var bone_slave_move_speed_px_per_second: float = 325.0
+var bone_slave_wander_retarget_min_seconds: float = 0.5
+var bone_slave_wander_retarget_max_seconds: float = 3.0
+var bone_slave_resource_pickup_duration_seconds: float = 0.2
+var bone_slave_resource_pickup_cleanup_radius_px: float = 160.0
+var bone_slave_resource_pickup_cleanup_duration_seconds: float = 4.0
+
+# Dormant legacy minion population cap. Bone slaves are the live worker system;
+# this stays at 0 so retained old minion code remains inert.
 var minion_rat_fa_cap: int = 0
 # Minion-rat subtype pool tuning.
 # MRKs and MRMs are optional members of the same shared minion population:
@@ -345,24 +354,17 @@ var resource_sell_optimal_benchmark_cents: int = 25
 # upgrade registry validates against the same keys gameplay actually exposes.
 const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"cash_wallet_capacity_cents",
-	"minion_rat_fa_cap",
-	"minion_rat_mutant_cap",
-	"minion_rat_king_cap",
+	"bone_slave_cap",
 ]
 
 const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
 	"resource_collectible_despawn_seconds",
-	"rat_eat_time_seconds",
-	"rat_move_speed_px_per_second",
-	"minion_rat_mutant_move_speed_px_per_second",
-	"minion_rat_mutant_eat_time_seconds",
-	"minion_rat_king_move_speed_px_per_second",
-	"minion_rat_king_eat_time_seconds",
-	"rat_wander_retarget_min_seconds",
-	"rat_wander_retarget_max_seconds",
-	"minion_resource_pickup_duration_seconds",
-	"minion_resource_pickup_cleanup_radius_px",
-	"minion_resource_pickup_cleanup_duration_seconds",
+	"bone_slave_move_speed_px_per_second",
+	"bone_slave_wander_retarget_min_seconds",
+	"bone_slave_wander_retarget_max_seconds",
+	"bone_slave_resource_pickup_duration_seconds",
+	"bone_slave_resource_pickup_cleanup_radius_px",
+	"bone_slave_resource_pickup_cleanup_duration_seconds",
 ]
 
 # --- UI animation tuning ---
@@ -465,6 +467,7 @@ signal first_unlocked_upgrade_changed(node_id: String)
 # Single tracked-upgrade state lives here so the HUD button, upgrade tree view,
 # and tooltip prompt can all stay synchronized without owning duplicate state.
 signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
+signal bone_slave_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
 
@@ -731,6 +734,7 @@ func get_resource_wallet_capacity(resource_key: String) -> int:
 func clear_upgrade_effect_state() -> void:
 	# Clears all runtime effect aggregations derived from unlocked upgrades.
 	# Authored upgrade definitions and saved rank progress remain untouched.
+	var old_bone_slave_cap: int = get_bone_slave_cap()
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
 	_upgrade_flags.clear()
@@ -743,6 +747,7 @@ func clear_upgrade_effect_state() -> void:
 	_resource_wallet_capacity_bonus.clear()
 	_resource_sell_bonus_sources.clear()
 	_resource_wallet_capacity_bonus_sources.clear()
+	_emit_bone_slave_cap_changed_if_needed(old_bone_slave_cap)
 	_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
 
@@ -777,6 +782,7 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 	var clean_key := String(key).strip_edges()
 	if clean_key == "":
 		return
+	var old_bone_slave_cap: int = get_bone_slave_cap()
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
 	if total == 0:
@@ -785,10 +791,18 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 	else:
 		_tuning_int_bonus[clean_key] = int(total)
 		_tuning_int_sources[clean_key] = sources.duplicate(true)
+	if clean_key == "bone_slave_cap":
+		_emit_bone_slave_cap_changed_if_needed(old_bone_slave_cap)
 	if clean_key == "minion_rat_fa_cap":
 		_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	if clean_key in ["minion_rat_fa_cap", "minion_rat_mutant_cap", "minion_rat_king_cap"]:
 		_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
+
+func _emit_bone_slave_cap_changed_if_needed(old_cap: int) -> void:
+	var new_cap: int = get_bone_slave_cap()
+	if new_cap == old_cap:
+		return
+	bone_slave_cap_changed.emit(new_cap, old_cap)
 
 func _emit_minion_rat_cap_changed_if_needed(old_cap: int) -> void:
 	var new_cap: int = get_minion_rat_cap()
@@ -971,6 +985,59 @@ func get_rat_wander_retarget_max_seconds() -> float:
 	return maxf(
 		get_rat_wander_retarget_min_seconds(),
 		rat_wander_retarget_max_seconds + get_tuning_float_bonus("rat_wander_retarget_max_seconds")
+	)
+
+func get_bone_slave_cap() -> int:
+	return maxi(0, bone_slave_cap + get_tuning_int_bonus("bone_slave_cap"))
+
+func set_bone_slave_cap(value: int) -> void:
+	var new_value: int = maxi(0, value)
+	if bone_slave_cap == new_value:
+		return
+	var old_cap: int = get_bone_slave_cap()
+	bone_slave_cap = new_value
+	_emit_bone_slave_cap_changed_if_needed(old_cap)
+
+func get_bone_slave_move_speed_px_per_second() -> float:
+	return maxf(
+		0.0,
+		bone_slave_move_speed_px_per_second
+		+ get_tuning_float_bonus("bone_slave_move_speed_px_per_second")
+	)
+
+func get_bone_slave_wander_retarget_min_seconds() -> float:
+	return maxf(
+		0.0,
+		bone_slave_wander_retarget_min_seconds
+		+ get_tuning_float_bonus("bone_slave_wander_retarget_min_seconds")
+	)
+
+func get_bone_slave_wander_retarget_max_seconds() -> float:
+	return maxf(
+		get_bone_slave_wander_retarget_min_seconds(),
+		bone_slave_wander_retarget_max_seconds
+		+ get_tuning_float_bonus("bone_slave_wander_retarget_max_seconds")
+	)
+
+func get_bone_slave_resource_pickup_duration_seconds() -> float:
+	return maxf(
+		0.0,
+		bone_slave_resource_pickup_duration_seconds
+		+ get_tuning_float_bonus("bone_slave_resource_pickup_duration_seconds")
+	)
+
+func get_bone_slave_resource_pickup_cleanup_radius_px() -> float:
+	return maxf(
+		0.0,
+		bone_slave_resource_pickup_cleanup_radius_px
+		+ get_tuning_float_bonus("bone_slave_resource_pickup_cleanup_radius_px")
+	)
+
+func get_bone_slave_resource_pickup_cleanup_duration_seconds() -> float:
+	return maxf(
+		0.0,
+		bone_slave_resource_pickup_cleanup_duration_seconds
+		+ get_tuning_float_bonus("bone_slave_resource_pickup_cleanup_duration_seconds")
 	)
 
 func get_minion_rat_fa_cap() -> int:
