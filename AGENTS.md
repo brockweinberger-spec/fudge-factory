@@ -18,6 +18,7 @@ Workflow
   - Also, when in planning mode, before making the plan, ask me any questions you need to about the state of the game, or any small or large aspects of the task we are targeting.
 - When the task is completed, check stale comments, commit, and summarize the diff plus any non-diff actions.
   - When you commit, also include any unstaged changes unrelated to the task.
+  - name the commit something relating to the task completed and/or the contents of the commit
 
 ---
 
