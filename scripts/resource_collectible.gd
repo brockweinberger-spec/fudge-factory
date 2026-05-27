@@ -45,7 +45,7 @@ func _get_effective_despawn_seconds() -> float:
 
 func can_collect() -> bool:
 	# Returns true if this collectible can currently be picked up.
-	# This is kept separate so click-collection and future auto-collection can
+	# This is kept separate so click-collection and bone-slave collection can
 	# ask the same question without duplicating wallet-cap logic.
 	if _collected:
 		return false
@@ -61,8 +61,8 @@ func try_collect() -> bool:
 	# Attempts to collect this pickup into the appropriate resource wallet.
 	# Returns true on success, false on rejection/failure.
 	#
-	# Future systems (for example bone-servant auto-collect) should call this
-	# instead of duplicating collection rules.
+	# Bone slaves call this same path so wallet caps, auto-sell, and UI signals
+	# stay centralized with click collection.
 	if _collected:
 		return false
 	if collect_amount <= 0:

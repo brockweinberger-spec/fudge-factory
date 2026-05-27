@@ -34,11 +34,15 @@ var _crop_field: Control = null
 var _creature: Control = null
 
 var _rng := RandomNumberGenerator.new()
+# Runtime registries. Assignments are kept world-level so one loose resource can
+# only be claimed by one bone slave, and one slave owns at most one target.
 var _bone_slaves: Array[Control] = []
 var _resources: Array[Control] = []
 var _resource_to_slave: Dictionary = {}
 var _slave_to_resource: Dictionary = {}
 var _resource_in_motion: Dictionary = {}
+# Cleanup mode keeps a slave sweeping a local pocket after its first pickup so
+# clustered creature drops are cleared before distant resources are considered.
 var _cleanup_center_by_slave: Dictionary = {}
 var _cleanup_elapsed_by_slave: Dictionary = {}
 var _pursuit_target_by_slave: Dictionary = {}
@@ -70,6 +74,8 @@ func _process(delta: float) -> void:
 	_update_bone_slaves(delta)
 
 func register_resource_collectible(resource_ctrl: Control) -> void:
+	# Main registers loose resource collectibles at spawn time. They may still be
+	# marked in motion until their landing tween finishes.
 	if resource_ctrl == null or not is_instance_valid(resource_ctrl):
 		return
 	if not _resources.has(resource_ctrl):
@@ -88,6 +94,8 @@ func unregister_resource_collectible(resource_ctrl: Control) -> void:
 	request_assignment_refresh()
 
 func set_resource_collectible_in_motion(resource_ctrl: Control, is_in_motion: bool) -> void:
+	# Moving drops are ignored by assignment until their passive placement tween
+	# lands, preventing slaves from chasing resources that will immediately move.
 	if resource_ctrl == null:
 		return
 	if is_in_motion:
@@ -192,6 +200,11 @@ func _route_slave_from_seed_to_resource_area(slave: Control) -> void:
 	_set_slave_route(slave, _build_seed_to_resource_route(slave), STATE_TRAVELING)
 
 func _update_bone_slaves(delta: float) -> void:
+	# State machine:
+	# - entering: offscreen spawn walks into the seed area
+	# - traveling: seed area routes around the creature into the resource area
+	# - wandering: idle resource-area movement plus assignment checks
+	# - pursuing/picking: active loose-resource collection
 	if delta <= 0.0:
 		return
 	for slave in _bone_slaves.duplicate():
@@ -212,6 +225,8 @@ func _update_bone_slaves(delta: float) -> void:
 				_choose_new_wander_route(slave)
 
 func _update_wandering_slave(slave: Control, delta: float) -> void:
+	# Wandering is the idle resource-collection state. Assignment has priority
+	# over cosmetic pauses/routes so landed collectable resources are claimed fast.
 	if not _is_slave_inside_resource_area(slave):
 		_route_slave_to_resource_area(slave)
 		return
@@ -247,6 +262,9 @@ func _finish_travel_to_resource_area(slave: Control) -> void:
 	))
 
 func _update_resource_work(slave: Control, delta: float) -> void:
+	# Pursuit uses overlap, not a distance threshold, to match player-visible
+	# collectible geometry. Once overlapping, the slave waits the pickup duration
+	# before delegating collection to ResourceCollectible.try_collect().
 	var resource := _get_assigned_resource_for_slave(slave)
 	if not _is_resource_eligible_for_assignment(resource, slave):
 		_clear_assignment_for_slave(slave)
@@ -323,6 +341,8 @@ func _try_assign_cleanup_resource_to_slave(slave: Control) -> bool:
 	return true
 
 func _begin_cleanup_mode(slave: Control, resource: Control) -> void:
+	# Cleanup mode anchors on the first assigned resource in a cluster. During the
+	# cleanup window this slave prefers nearby resources inside that radius.
 	if slave == null or not is_instance_valid(slave):
 		return
 	if resource == null or not is_instance_valid(resource):
@@ -369,6 +389,8 @@ func _find_nearest_resource_for_slave(slave: Control, cleanup_center: Variant = 
 	return best_resource
 
 func _is_resource_eligible_for_assignment(resource: Control, requesting_slave: Control = null) -> bool:
+	# Eligibility mirrors what a player could collect: landed in SpawnLayer,
+	# inside the resource area, not already claimed, and accepted by can_collect().
 	if resource == null or not is_instance_valid(resource):
 		return false
 	if _spawn_layer != null and is_instance_valid(_spawn_layer) and resource.get_parent() != _spawn_layer:
@@ -525,6 +547,8 @@ func _is_slave_overlapping_resource(slave: Control, resource: Control) -> bool:
 	return slave.get_global_rect().intersects(resource.get_global_rect())
 
 func _get_resource_interaction_target(slave: Control, resource: Control) -> Vector2:
+	# Pick the closest legal top-left position that causes the slave rect to
+	# overlap the resource rect while keeping the whole slave in the resource area.
 	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
 	var allowed := _get_top_left_rect_inside(_get_resource_area_rect(), actor_size)
 	var target_rect := resource.get_global_rect()
@@ -542,6 +566,8 @@ func _random_actor_position_in_rect(rect: Rect2, actor_size: Vector2) -> Vector2
 	)
 
 func _random_resource_left_edge_target(slave: Control) -> Vector2:
+	# The final travel target sits on the resource area's left edge so the slave
+	# visibly enters the area once, then switches to normal wandering.
 	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
 	var resource_rect := _get_resource_area_rect()
 	var allowed := _get_top_left_rect_inside(resource_rect, actor_size)
@@ -579,6 +605,8 @@ func _left_of_creature_clearance_waypoint_for_slave(slave: Control) -> Vector2:
 	)
 
 func _random_staging_top_right_waypoint_for_slave(slave: Control) -> Vector2:
+	# The authored waypoint square is sampled as a top-right actor anchor. Convert
+	# it back to the Control top-left so the body remains left of the creature area.
 	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
 	var staging_rect := _get_staging_area_rect()
 	var square_size := minf(WAYPOINT_SQUARE_SIZE_PX, minf(staging_rect.size.x, staging_rect.size.y))
@@ -594,6 +622,8 @@ func _random_staging_top_right_waypoint_for_slave(slave: Control) -> Vector2:
 	return _clamp_point_to_rect(target_top_left, _get_top_left_rect_inside(staging_rect, actor_size))
 
 func _get_seed_area_rect() -> Rect2:
+	# Seed area: below the seed button, above staging, and left of the creature.
+	# Spawns enter here first before routing toward the resource area.
 	var margin: float = float(GameState.UI_MARGIN_PX)
 	var canvas_rect := _get_canvas_rect()
 	var creature_rect := _get_creature_area_rect()
@@ -620,6 +650,8 @@ func _get_staging_area_rect() -> Rect2:
 	return Rect2(Vector2(left, top), Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top)))
 
 func _get_resource_area_rect() -> Rect2:
+	# Keep this fallback aligned with Main/PreyDirector resource-area geometry so
+	# routing and resource eligibility describe the same visible area.
 	var margin: float = float(GameState.UI_MARGIN_PX)
 	var canvas_rect := _get_canvas_rect()
 	var crop_rect := _get_crop_field_rect(canvas_rect)

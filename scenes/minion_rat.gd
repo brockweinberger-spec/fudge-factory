@@ -12,9 +12,8 @@ const MOUTH_ANCHOR_DEBUG_ENABLED: bool = false
 const MOUTH_ANCHOR_DEBUG_SIZE_PX: float = 6.0
 const MOUTH_ANCHOR_DEBUG_COLOR: Color = Color(1.0, 0.2, 0.2, 0.95)
 
-# Dormant legacy minion actor retained for the later bone-servant conversion.
-# The old fudge jobs are disconnected, but the local movement/state shell is
-# still useful reference material for future resource pickup automation.
+# Dormant legacy minion actor retained for compatibility/reference only.
+# Live bone-slave collection uses scenes/BoneSlave.tscn plus BoneSlaveDirector.
 #
 # MinionRat owns only its local actor state:
 # - current state enum
@@ -24,9 +23,8 @@ const MOUTH_ANCHOR_DEBUG_COLOR: Color = Color(1.0, 0.2, 0.2, 0.95)
 # Main owns the world-level registries, assignment rules, spawning,
 # pursuit decisions, transport decisions, eating resolution, and cleanup.
 #
-# This script has not yet been ported to the prey/creature/crop loop. Keep
-# behavior changes small until the dedicated bone-servant pass removes the old
-# fudge-specific branches and keeps the resource-pickup pieces.
+# This script is not part of the live prey/creature/crop loop. Keep behavior
+# changes small until the old minion runtime is deleted.
 
 enum MinionRatState {
 	IDLE,
@@ -276,9 +274,6 @@ func get_eat_elapsed_seconds() -> float:
 func should_pause_quit_timer() -> bool:
 	# Legacy timeout seam kept for dormant minion orchestration, even though
 	# wild-rat quit/discharge runtime is disconnected from the live game.
-	#
-	# Keeping this local shape intact leaves one obvious place for the future
-	# bone-servant pass to decide whether workers pause timeout behavior.
 	return _state == MinionRatState.PURSUING or _state == MinionRatState.EATING
 
 func _normalize_visual_subtype_id(subtype_id: String) -> String:

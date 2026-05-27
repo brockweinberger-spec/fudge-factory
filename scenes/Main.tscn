@@ -47,7 +47,7 @@ viscera_scene = ExtResource("11_viscera")
 hide_scene = ExtResource("12_hide")
 mane_scene = ExtResource("13_mane")
 resource_row_scene = ExtResource("5_nxtc6")
-minion_rat_scene = ExtResource("7_lhr70")
+legacy_minion_rat_scene = ExtResource("7_lhr70")
 
 [node name="PreyDirector" type="Node" parent="." unique_id=949051059]
 script = ExtResource("23_preydirector")

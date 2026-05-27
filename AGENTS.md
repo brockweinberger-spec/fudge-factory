@@ -17,16 +17,17 @@ Workflow
 - For complex tasks, break work into logical steps and ask for input as needed.
   - Also, when in planning mode, before making the plan, ask me any questions you need to about the state of the game, or any small or large aspects of the task we are targeting.
 - When the task is completed, check stale comments, commit, and summarize the diff plus any non-diff actions.
+  - When you commit, also include any unstaged changes unrelated to the task.
 
 ---
 
 Architecture
 - `scripts/GameState.gd` - shared run-state and tuning source. Owns cash, resources, wallet caps, satiety tiers, seed/crop/prey/creature tuning, upgrade-applied modifiers, and transactional helpers. UI reads via signals/getters and never mutates state directly.
-- `scenes/main.gd` - scene orchestration. Wires HUD/options/upgrades/resources, creature resource drops, passive-object placement/avoidance, and minion bookkeeping.
+- `scenes/main.gd` - scene orchestration. Wires HUD/options/upgrades/resources, creature resource drops, passive-object placement/avoidance, and bone-slave handoffs.
 - `scripts/gameplay/creature.gd` - visible creature, creature area, prey drop target, satiety tooltip, growth claim/reward bar.
 - `scripts/gameplay/crop_field.gd` - seed button output, loose seed placement, crop plots, crop growth, crop capacity, crop tooltips, and prey crop reservations.
 - `scripts/gameplay/prey_director.gd` / `prey_animal.gd` - prey spawning, staging wander, crop assignment, eating, fattened exit, drag-feed handoff, and cleanup.
-- `scripts/gameplay/resource_drop_director.gd` and `scripts/resource_collectible.gd` - creature-produced resource drops, click collection, wallet-cap checks, and future servant collection seam.
+- `scripts/gameplay/resource_drop_director.gd` and `scripts/resource_collectible.gd` - creature-produced resource drops, click collection, wallet-cap checks, and bone-slave collection handoff.
 - Focused subsystem scripts handle larger features; do not grow `main.gd` when a feature has a clear owner.
 
 Upgrade tree
@@ -50,8 +51,8 @@ Areas
 Passive object placement
 Loose passive objects use shared/generic avoidance/landing rules where applicable: seeds, creature-dropped resources, and future passive drops.
 
-Bone servants / dormant minions
-Minion rats are dormant with cap 0. Their retained legacy code is only a future bone-servant starting point, mainly for loose resource pickup assignment/cleanup. Do not revive old fudge, container, or eat/transport jobs.
+Bone slaves / dormant minions
+Bone slaves are the live worker system for loose resource pickup. Minion rats are dormant with cap 0; retained minion code is legacy reference/compatibility only. Do not revive old fudge, container, or eat/transport jobs.
 
 Removed legacy systems
 Door, fudge production, containers, pathogen, chum, wild-rat behavior, trad-animal behavior, cheese crumbs, resource feeding, and auto-feed are removed from the live game. New work should not reference them except to safely delete or quarantine dormant legacy code.

@@ -17,7 +17,7 @@ const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 @export var hide_scene: PackedScene
 @export var mane_scene: PackedScene
 @export var resource_row_scene: PackedScene
-@export var minion_rat_scene: PackedScene
+@export var legacy_minion_rat_scene: PackedScene
 
 @onready var readout: Label = get_node_or_null("%Readout") as Label
 @onready var test_button: Button = get_node_or_null("%TestButton") as Button
@@ -138,14 +138,10 @@ var _minion_rat_population_sync_elapsed_seconds: float = 0.0
 # until the legacy minion runtime can be deleted safely.
 #
 # Important boundary:
-# - old fudge/container jobs are legacy and should be deleted during the
-#   bone-servant conversion
-# - loose resource-pickup ownership is world-owned here so assignment,
-#   cleanup, and future multi-animal arbitration stay centralized rather than
-#   being split across individual collectible scenes
-# - subtype identity is world-owned so population rebalance, movement size,
-#   and debug display can still branch from one registry if those concepts carry
-#   into bone servants
+# - old fudge/container jobs are legacy and should not be revived
+# - old resource-pickup ownership remains only as reference/compatibility; live
+#   loose-resource collection now belongs to BoneSlaveDirector
+# - subtype identity is legacy display/spawn state for dormant minions only
 var _minion_rats: Array[Control] = []
 var _fudge_to_minion_rat: Dictionary = {}
 var _minion_rat_to_fudge: Dictionary = {}
@@ -1418,26 +1414,32 @@ func _on_resource_auto_mode_changed(resource_key: String, _new_mode: int) -> voi
 
 func _on_resource_wallet_capacity_changed(resource_key: String, _new_capacity: int, _old_capacity: int) -> void:
 	# Wallet-capacity changes can alter whether loose resource collectibles are
-	# currently valid minion targets, even when the wallet amount itself did not
-	# change. Refresh the row and request overwatch explicitly on this path so
-	# upgrades/modifiers do not have to rely on some unrelated later amount event.
+	# currently valid worker targets, even when the wallet amount itself did not
+	# change. Refresh both live bone slaves and dormant minion compatibility state
+	# so upgrades/modifiers do not rely on a later amount event.
 	_refresh_registered_resource_row(resource_key)
 	_request_minion_rat_overwatch_refresh()
 	_request_bone_slave_assignment_refresh()
 
 func _request_bone_slave_assignment_refresh() -> void:
+	# Main owns resource spawn/landing events; the director owns assignment. This
+	# handoff nudges the director whenever landed/collectable state may have changed.
 	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
 		return
 	if bone_slave_director.has_method("request_assignment_refresh"):
 		bone_slave_director.call("request_assignment_refresh")
 
 func _register_bone_slave_resource_collectible(resource_ctrl: Control) -> void:
+	# Register once when a creature drop is created so bone slaves can claim it
+	# after the drop has landed and ResourceCollectible.can_collect() allows it.
 	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
 		return
 	if bone_slave_director.has_method("register_resource_collectible"):
 		bone_slave_director.call("register_resource_collectible", resource_ctrl)
 
 func _set_bone_slave_resource_collectible_in_motion(resource_ctrl: Control, is_in_motion: bool) -> void:
+	# Passive placement tweens mark resources in motion so the director waits for
+	# the final landing position before assigning a slave target.
 	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
 		return
 	if bone_slave_director.has_method("set_resource_collectible_in_motion"):
@@ -2475,7 +2477,7 @@ func _get_fudge_size_with_fallback(fudge_ctrl: Control) -> Vector2:
 
 func _assign_fudge_to_minion_rat(fudge_ctrl: Control, minion_rat_ctrl: Control) -> void:
 	# Dormant legacy job path. Resource pickup uses the analogous resource
-	# ownership helpers below; this remains only until bone servants replace it.
+	# ownership helpers below; this remains only until old minions are deleted.
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -2562,18 +2564,11 @@ func _clear_minion_rat_tracking_for_fudge(fudge_ctrl: Control) -> void:
 	_request_minion_rat_overwatch_refresh()
 
 func _assign_resource_to_minion_rat(resource_ctrl: Control, minion_rat_ctrl: Control) -> void:
-	# Enforces one-to-one assignment ownership between a loose resource collectible
-	# and a minion rat.
-	#
-	# This preserves the old one-to-one assignment model while pointing it at
-	# the resource-pickup behavior that will matter for bone servants:
+	# Dormant legacy assignment model between a loose resource collectible and a
+	# minion rat. BoneSlaveDirector owns live resource collection now.
 	# - one loose resource may belong to at most one minion rat
 	# - one minion rat may own at most one loose resource target
 	# - rebinding either side first clears any previous relationship
-	#
-	# Resource ownership is kept world-level in Main on purpose so future
-	# overwrite/priority/arbitration rules stay centralized rather than being
-	# split across collectible scenes or per-animal scripts.
 	if resource_ctrl == null or not is_instance_valid(resource_ctrl):
 		return
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
@@ -2779,15 +2774,10 @@ func _normalize_minion_job(job: String) -> String:
 
 func _set_minion_rat_job(minion_rat_ctrl: Control, job: String) -> void:
 	# World-owned minion "job" label, intentionally separate from locomotion
-	# state. The only job intended to survive into bone servants is:
+	# state. These legacy values still exist while minions are dormant:
 	# - collect_resource
-	#
-	# These legacy values still exist while minions are dormant:
 	# - eat_fudge
 	# - transport_fudge
-	#
-	# Keeping job intent separate from movement gives the future servant pass one
-	# clean place to delete old jobs and keep resource pickup.
 	if minion_rat_ctrl == null or not is_instance_valid(minion_rat_ctrl):
 		return
 	var old_job: String = _get_minion_rat_job(minion_rat_ctrl)
@@ -2887,7 +2877,7 @@ func _prune_invalid_minion_rat_runtime_state() -> void:
 	# if objects are freed through alternate code paths.
 	#
 	# This is the main consistency sweep for dormant minion bookkeeping. It keeps
-	# the following structures aligned with reality until bone servants replace it:
+	# the following legacy structures aligned until old minions are deleted:
 	# - live minion registry
 	# - fudge <-> minion one-to-one ownership
 	# - resource <-> minion one-to-one ownership
@@ -3092,19 +3082,19 @@ func _is_multi_value_fudge(fudge_ctrl: Control) -> bool:
 	return _get_fudge_value_in_fudges(fudge_ctrl) > 1
 
 func _spawn_one_minion_rat(subtype_id: String = MINION_RAT_SUBTYPE_STANDARD) -> bool:
-	# Creates one minion-rat instance, applies its runtime subtype presentation,
-	# starts edge entry, and registers it with the shared live-animal registry.
-	if minion_rat_scene == null:
-		push_warning("Main: minion_rat_scene is not set on the Main node.")
+	# Dormant legacy spawner. With minion cap 0 this should not run in the live
+	# loop, but it is kept parseable until the old minion runtime is removed.
+	if legacy_minion_rat_scene == null:
+		push_warning("Main: legacy_minion_rat_scene is not set on the Main node.")
 		return false
 	if animal_layer == null or not is_instance_valid(animal_layer):
 		push_warning("Main: AnimalLayer is missing; cannot spawn minion rats.")
 		return false
 
-	var minion_rat := minion_rat_scene.instantiate()
+	var minion_rat := legacy_minion_rat_scene.instantiate()
 	var minion_rat_ctrl := minion_rat as Control
 	if minion_rat_ctrl == null:
-		push_error("Main: minion_rat_scene did not instance as a Control.")
+		push_error("Main: legacy_minion_rat_scene did not instance as a Control.")
 		return false
 
 	animal_layer.add_child(minion_rat_ctrl)
@@ -4823,12 +4813,12 @@ func _complete_minion_rat_resource_pickup(minion_rat_ctrl: Control, resource_ctr
 	_request_minion_rat_overwatch_refresh()
 
 func _on_minion_rat_enter_finished(minion_rat_ctrl: Control) -> void:
-	# Minion-rat-specific entry completion:
-	# for now, minions simply begin shared wandering after entering.
+	# Dormant minion entry completion: legacy minions begin shared wandering
+	# after entering if a debug/compatibility path ever spawns them.
 	_choose_new_minion_rat_wander_route(minion_rat_ctrl)
 
 func _on_minion_rat_exit_finished(minion_rat_ctrl: Control) -> void:
-	# Rebalance exits and any future minion-despawn flows both resolve here:
+	# Rebalance exits and dormant minion-despawn flows both resolve here:
 	# free the actor, then defer the next composition sync until tree-exit cleanup
 	# has removed the old reference from the live registries.
 	if minion_rat_ctrl != null and is_instance_valid(minion_rat_ctrl):
@@ -5217,8 +5207,7 @@ func _reparent_keep_global(ctrl: Control, new_parent: Node) -> void:
 	
 # Dormant legacy container predicate. The active container no longer exists, so
 # live code should not route anything through this path; it remains only to keep
-# old minion carry helpers harmless until the bone-servant conversion deletes
-# their fudge transport branches.
+# old minion carry helpers harmless until the legacy transport branch is deleted.
 func _is_fudge_in_container(fudge_ctrl: Control) -> bool:
 	if fudge_ctrl == null or not is_instance_valid(fudge_ctrl):
 		return false

@@ -290,13 +290,15 @@ var resource_drop_drift_seconds: float = 0.5
 var resource_drop_batch_radius_px: float = 55.0
 var resource_drop_batch_expanded_radius_px: float = 110.0
 
+# Dormant legacy rat movement/eat knobs. Live bone slaves use the
+# bone_slave_* tuning below.
 var rat_eat_time_seconds: float = 2.0
 var rat_move_speed_px_per_second: float = 325.0
 var rat_wander_retarget_min_seconds: float = 0.5
 var rat_wander_retarget_max_seconds: float = 3.0
 
-# Bone slaves are the live worker population. The first pass keeps one visible
-# collector on screen and mirrors the old minion resource-pickup feel.
+# Bone slaves are the live worker population. Resource collection keeps the old
+# pickup timing/cleanup feel, but the implementation is owned by BoneSlaveDirector.
 var bone_slave_cap: int = 1
 var bone_slave_move_speed_px_per_second: float = 325.0
 var bone_slave_wander_retarget_min_seconds: float = 0.5
@@ -322,12 +324,9 @@ var minion_rat_king_enabled: bool = false
 var minion_rat_king_cap: int = 5
 var minion_rat_king_move_speed_px_per_second: float = 220.0
 var minion_rat_king_eat_time_seconds: float = 2.0
-# Minion pickup timing for loose resource collectibles.
-# This is kept in GameState as authored tuning so future upgrades, temporary
-# effects, or debug knobs can adjust pickup speed without rewriting callers.
+# Dormant legacy minion pickup timing. Live collection tuning is
+# bone_slave_resource_pickup_* above; these remain only for old minion helpers.
 var minion_resource_pickup_duration_seconds: float = 0.2
-# Resource-cleanup mode keeps one minion rat sweeping a local pickup pocket for
-# a short real-time window so nearby drops do not get abandoned between jobs.
 var minion_resource_pickup_cleanup_radius_px: float = 160.0
 var minion_resource_pickup_cleanup_duration_seconds: float = 4.0
 
@@ -1227,7 +1226,7 @@ func _apply_resource_auto_mode_after_positive_gain(resource_key: String) -> void
 	# sell-only rules; resource-to-satiety feeding was removed in the refactor.
 	#
 	# Keeping this in GameState ensures the behavior applies uniformly to every
-	# valid gain path: player pickup, minion pickup, dev grants, and future
+	# valid gain path: player pickup, bone-slave pickup, dev grants, and future
 	# scripted rewards.
 	#
 	# The re-entry guard prevents recursion when the follow-up sell performs

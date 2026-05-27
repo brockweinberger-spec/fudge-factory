@@ -7,6 +7,8 @@ class_name BoneSlave
 @onready var body_sprite: TextureRect = get_node_or_null("BodySprite") as TextureRect
 @onready var state_label: Label = get_node_or_null("StateLabel") as Label
 
+# Director-read state. Keeping these simple properties on the actor makes the
+# movement/pickup loop inspectable in the scene tree without moving policy here.
 var state: String = "idle"
 var pickup_elapsed_seconds: float = 0.0
 var wander_retarget_remaining_seconds: float = 0.0
