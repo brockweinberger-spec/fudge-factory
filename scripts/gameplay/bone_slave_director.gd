@@ -561,14 +561,9 @@ func _left_of_creature_clearance_waypoint_for_slave(slave: Control) -> Vector2:
 func _random_staging_top_right_waypoint_for_slave(slave: Control) -> Vector2:
 	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
 	var staging_rect := _get_staging_area_rect()
-	var resource_rect := _get_resource_area_rect()
-	var margin: float = float(GameState.UI_MARGIN_PX)
-	var route_top: float = maxf(staging_rect.position.y, resource_rect.position.y + resource_rect.size.y + margin)
-	var route_bottom: float = staging_rect.position.y + staging_rect.size.y
-	var route_height: float = maxf(1.0, route_bottom - route_top)
-	var square_size := minf(WAYPOINT_SQUARE_SIZE_PX, minf(staging_rect.size.x, route_height))
+	var square_size := minf(WAYPOINT_SQUARE_SIZE_PX, minf(staging_rect.size.x, staging_rect.size.y))
 	var square := Rect2(
-		Vector2(staging_rect.position.x + maxf(0.0, staging_rect.size.x - square_size), route_top),
+		Vector2(staging_rect.position.x + maxf(0.0, staging_rect.size.x - square_size), staging_rect.position.y),
 		Vector2(square_size, square_size)
 	)
 	var anchor := Vector2(
