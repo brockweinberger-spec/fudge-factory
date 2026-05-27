@@ -389,6 +389,27 @@ func consume_crop_reservation(prey_ctrl: Control) -> int:
 		return amount
 	return 0
 
+# Read-only snapshot of unreserved crop capacity grouped by crop type. Feeds the
+# intelligent prey-spawn selector so it can compare crop demand against the
+# eat-capacity supplied by current prey. Only plots in the "crop" state with at
+# least one unit of unreserved capacity contribute.
+func get_unreserved_capacity_by_crop_type() -> Dictionary:
+	var totals: Dictionary = {}
+	for plot in _plots:
+		if plot == null or not is_instance_valid(plot):
+			continue
+		var state: Dictionary = _plot_state.get(plot, {})
+		if String(state.get("state", "empty")) != "crop":
+			continue
+		var unreserved: int = int(state.get("remaining_capacity", 0)) - int(state.get("reserved_capacity", 0))
+		if unreserved <= 0:
+			continue
+		var crop_type_id: String = String(state.get("crop_type_id", ""))
+		if crop_type_id.is_empty():
+			continue
+		totals[crop_type_id] = int(totals.get(crop_type_id, 0)) + unreserved
+	return totals
+
 func _find_empty_plot_under_seed(seed_ctrl: Control) -> Control:
 	var seed_center := seed_ctrl.get_global_rect().get_center()
 	for plot in _plots:

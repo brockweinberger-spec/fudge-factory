@@ -30,6 +30,10 @@ var _spawn_timer_active: bool = false
 var _spawn_elapsed_seconds: float = 0.0
 var _spawn_delay_seconds: float = 0.0
 var _rng := RandomNumberGenerator.new()
+# Per-crop-type rotation counter so that when more than one prey type can eat
+# the deficit crop, the selector takes turns evenly across spawns instead of
+# always picking the same prey type from the eligible list.
+var _crop_round_robin_indexes: Dictionary = {}
 
 func _ready() -> void:
 	_rng.randomize()
@@ -74,8 +78,67 @@ func _update_spawn_timer(delta: float) -> void:
 	if _spawn_elapsed_seconds >= _spawn_delay_seconds:
 		_spawn_timer_active = false
 		_spawn_elapsed_seconds = 0.0
-		_spawn_prey_animal(GameState.roll_prey_type_id())
+		_spawn_prey_animal(_pick_next_prey_type())
 		_arm_spawn_timer_if_needed()
+
+# Picks which prey type should occupy the next natural spawn slot so that the
+# resulting animal population (measured in eat-capacity) tracks current crop
+# demand (measured in unreserved capacity) per crop type. Falls back to the
+# authored weighted random when there is no useful crop signal: no crops, all
+# crops fully reserved, or current/queued animals already cover demand.
+func _pick_next_prey_type() -> String:
+	if _crop_field == null or not is_instance_valid(_crop_field):
+		return GameState.roll_prey_type_id()
+
+	var crop_capacity: Dictionary = _crop_field.get_unreserved_capacity_by_crop_type()
+	if crop_capacity.is_empty():
+		return GameState.roll_prey_type_id()
+
+	# Sum eat_capacity of prey that still have unmet, unreserved hunger, broken
+	# out by every crop type each such prey can eat. An animal that has been
+	# fully fed OR has reservations that will fully feed it is excluded.
+	var animal_capacity: Dictionary = {}
+	for prey in _prey_animals:
+		if prey == null or not is_instance_valid(prey):
+			continue
+		var eat_capacity: int = int(prey.get("eat_capacity"))
+		var eaten_count: int = int(prey.get("eaten_count"))
+		var reservation_amount: int = int(prey.get("reservation_amount"))
+		if eat_capacity - eaten_count - reservation_amount <= 0:
+			continue
+		var prey_type_id: String = String(prey.get("prey_type_id"))
+		for crop_type_id in GameState.CROP_TYPE_IDS:
+			if GameState.prey_can_eat_crop(prey_type_id, crop_type_id):
+				animal_capacity[crop_type_id] = int(animal_capacity.get(crop_type_id, 0)) + eat_capacity
+
+	# Walk crop types in the authored CROP_TYPE_IDS order so deficit ties break
+	# deterministically. The crop type with the largest positive deficit wins.
+	var best_crop_type: String = ""
+	var best_deficit: int = 0
+	for crop_type_id in GameState.CROP_TYPE_IDS:
+		var demand: int = int(crop_capacity.get(crop_type_id, 0))
+		if demand <= 0:
+			continue
+		var supply: int = int(animal_capacity.get(crop_type_id, 0))
+		var deficit: int = demand - supply
+		if deficit > best_deficit:
+			best_deficit = deficit
+			best_crop_type = crop_type_id
+
+	if best_crop_type.is_empty():
+		return GameState.roll_prey_type_id()
+
+	var eligible: Array[String] = GameState.get_prey_types_for_crop(best_crop_type)
+	if eligible.is_empty():
+		return GameState.roll_prey_type_id()
+	if eligible.size() == 1:
+		return eligible[0]
+
+	# Round-robin tie-break per crop type so multi-eater crops alternate fairly.
+	var index: int = int(_crop_round_robin_indexes.get(best_crop_type, 0))
+	var pick: String = eligible[index % eligible.size()]
+	_crop_round_robin_indexes[best_crop_type] = index + 1
+	return pick
 
 func _spawn_prey_animal(prey_type_id: String) -> void:
 	# New prey enter fully offscreen on the left, then wander toward a staging

@@ -55,6 +55,10 @@ const PREY_TYPE_IDS: Array[String] = [
 	PREY_TYPE_HORSE,
 	PREY_TYPE_COW,
 ]
+const CROP_TYPE_IDS: Array[String] = [
+	CROP_TYPE_WHEAT,
+	CROP_TYPE_GRASS,
+]
 # Special-fudge values remain only for dormant minion job calculations.
 var super_fudge_value_in_fudges: int = 5
 var mega_fudge_value_in_fudges: int = 25
@@ -140,6 +144,22 @@ func get_crop_type_for_prey(prey_type_id: String) -> String:
 			return CROP_TYPE_GRASS
 		_:
 			return CROP_TYPE_WHEAT
+
+# Single-source-of-truth affinity check used by the intelligent spawn selector.
+# Today prey eat exactly one crop; when a future prey gains additional crop
+# affinities, only this function needs to learn the wider list and the rest of
+# the match-count machinery picks it up automatically.
+func prey_can_eat_crop(prey_type_id: String, crop_type_id: String) -> bool:
+	return normalize_crop_type_id(get_crop_type_for_prey(prey_type_id)) == normalize_crop_type_id(crop_type_id)
+
+# Inverse helper derived from prey_can_eat_crop so callers can ask which prey
+# types can eat a given crop without duplicating the affinity table.
+func get_prey_types_for_crop(crop_type_id: String) -> Array[String]:
+	var result: Array[String] = []
+	for prey_type_id in PREY_TYPE_IDS:
+		if prey_can_eat_crop(prey_type_id, crop_type_id):
+			result.append(prey_type_id)
+	return result
 
 func get_seed_color(seed_type_id: String) -> Color:
 	match normalize_seed_type_id(seed_type_id):
