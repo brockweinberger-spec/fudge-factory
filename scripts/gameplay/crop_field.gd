@@ -183,16 +183,16 @@ func _get_seed_button_spawn_position(seed_ctrl: Control) -> Vector2:
 	return global_position
 
 func _on_seed_drag_released(seed_ctrl: Control) -> void:
-	# Drops that miss an empty plot tween home into the seed area: drops already
-	# inside the area settle in place (subject to overlap avoidance), drops
-	# anywhere else snap to the nearest in-area point first so the seed never
-	# settles outside its band.
+	# Drops that miss an empty plot settle through the same passive landing path
+	# used by fresh seed emission. In-area drops keep their drop position as the
+	# preferred target; out-of-area drops fall back to the standard seed spawn
+	# location so the generic avoidance step picks the same legal spot a
+	# freshly emitted seed would land on, in one direct tween.
 	if try_accept_seed(seed_ctrl):
 		return
 	var preferred_position := seed_ctrl.global_position
-	var seed_area := _get_seed_area_rect()
-	if not _is_seed_inside_area(seed_ctrl, preferred_position, seed_area):
-		preferred_position = _nearest_position_in_seed_area(seed_ctrl, preferred_position, seed_area)
+	if not _is_seed_inside_area(seed_ctrl, preferred_position, _get_seed_area_rect()):
+		preferred_position = _get_seed_spawn_position(seed_ctrl)
 	_settle_loose_seed(seed_ctrl, preferred_position)
 
 func _on_seed_drag_started(seed_ctrl: Control) -> void:
