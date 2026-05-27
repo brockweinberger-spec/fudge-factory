@@ -228,6 +228,8 @@ func _update_wandering_slave(slave: Control, delta: float) -> void:
 	slave.set("wander_retarget_remaining_seconds", retarget_remaining)
 	if retarget_remaining <= 0.0 or not _slave_has_route(slave):
 		_choose_new_wander_route(slave)
+		if _is_wander_pause_active(slave):
+			return
 
 	_advance_slave_along_route(slave, delta)
 
@@ -458,6 +460,9 @@ func _choose_new_wander_route(slave: Control) -> void:
 		GameState.get_bone_slave_wander_retarget_max_seconds()
 	))
 	_set_slave_route(slave, [target], STATE_WANDERING)
+
+func _is_wander_pause_active(slave: Control) -> bool:
+	return float(_wander_pause_remaining_by_slave.get(slave, 0.0)) > 0.0
 
 func _route_slave_to_resource_area(slave: Control) -> void:
 	_set_slave_route(slave, _build_seed_to_resource_route(slave), STATE_TRAVELING)
