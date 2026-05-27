@@ -189,10 +189,7 @@ func _route_slave_into_seed_area(slave: Control) -> void:
 	_set_slave_route(slave, [target], STATE_ENTERING)
 
 func _route_slave_from_seed_to_resource_area(slave: Control) -> void:
-	var route: Array[Vector2] = []
-	route.append(_random_staging_top_right_waypoint_for_slave(slave))
-	route.append(_random_resource_left_edge_target(slave))
-	_set_slave_route(slave, route, STATE_TRAVELING)
+	_set_slave_route(slave, _build_seed_to_resource_route(slave), STATE_TRAVELING)
 
 func _update_bone_slaves(delta: float) -> void:
 	if delta <= 0.0:
@@ -451,7 +448,7 @@ func _choose_new_wander_route(slave: Control) -> void:
 	_set_slave_route(slave, [target], STATE_WANDERING)
 
 func _route_slave_to_resource_area(slave: Control) -> void:
-	_set_slave_route(slave, [_random_resource_left_edge_target(slave)], STATE_TRAVELING)
+	_set_slave_route(slave, _build_seed_to_resource_route(slave), STATE_TRAVELING)
 
 func _set_slave_route(slave: Control, route: Array[Vector2], state: String) -> void:
 	if slave == null or not is_instance_valid(slave):
@@ -534,6 +531,31 @@ func _random_resource_left_edge_target(slave: Control) -> Vector2:
 	return Vector2(
 		allowed.position.x,
 		_rng.randf_range(allowed.position.y, allowed.position.y + allowed.size.y)
+	)
+
+func _build_seed_to_resource_route(slave: Control) -> Array[Vector2]:
+	# The staging square is the visible routing waypoint, but reaching it by one
+	# diagonal from the seed area can cut through the creature. Drop vertically
+	# along the left side first, then cross below the creature into staging.
+	var route: Array[Vector2] = []
+	var clearance_waypoint := _left_of_creature_clearance_waypoint_for_slave(slave)
+	if slave.global_position.distance_to(clearance_waypoint) > ROUTE_REACHED_EPSILON:
+		route.append(clearance_waypoint)
+	route.append(_random_staging_top_right_waypoint_for_slave(slave))
+	route.append(_random_resource_left_edge_target(slave))
+	return route
+
+func _left_of_creature_clearance_waypoint_for_slave(slave: Control) -> Vector2:
+	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
+	var canvas_rect := _get_canvas_rect()
+	var creature_rect := _get_creature_area_rect()
+	var staging_rect := _get_staging_area_rect()
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	var max_x: float = creature_rect.position.x - margin - actor_size.x
+	var min_x: float = canvas_rect.position.x + margin
+	return Vector2(
+		clampf(slave.global_position.x, min_x, maxf(min_x, max_x)),
+		staging_rect.position.y
 	)
 
 func _random_staging_top_right_waypoint_for_slave(slave: Control) -> Vector2:
