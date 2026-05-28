@@ -70,6 +70,27 @@ var resource_collectible_despawn_seconds: float = 10.0
 var generic_seed_growth_seconds: float = 2.0
 var generic_crop_capacity: int = 5
 var generic_seed_output_count: int = 1
+
+# --- Crop field plot tuning ---
+# The crop field always builds CROP_FIELD_MAX_PLOTS plots in a fixed grid; the
+# number that are currently visible/accept seeds is gated by
+# `crop_field_plot_count` plus any upgrade-driven additions. Plots unlock in
+# the authored CROP_PLOT_UNLOCK_ORDER (corners first, corner-adjacent edges
+# next, remaining edges, then the center 2x2) so the visible pattern fills
+# the field symmetrically as the count grows.
+const CROP_FIELD_COLUMNS: int = 4
+const CROP_FIELD_ROWS: int = 4
+const CROP_FIELD_MAX_PLOTS: int = CROP_FIELD_COLUMNS * CROP_FIELD_ROWS
+# 1-based (col, row) coords. Index N in this list is the Nth plot to unlock.
+const CROP_PLOT_UNLOCK_ORDER: Array[Vector2i] = [
+	Vector2i(1, 1), Vector2i(4, 1), Vector2i(4, 4), Vector2i(1, 4),
+	Vector2i(2, 1), Vector2i(4, 2), Vector2i(3, 4), Vector2i(1, 3),
+	Vector2i(3, 1), Vector2i(4, 3), Vector2i(2, 4), Vector2i(1, 2),
+	Vector2i(2, 2), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 3),
+]
+# Base plot count (1..CROP_FIELD_MAX_PLOTS). Tune freely here for local dev;
+# upgrades stack on top through the "crop_field_plot_count" tuning key.
+var crop_field_plot_count: int = CROP_FIELD_MAX_PLOTS
 var prey_animal_fa_cap: int = 6
 var prey_spawn_min_seconds: float = 0.5
 var prey_spawn_max_seconds: float = 1.0
@@ -109,6 +130,40 @@ func get_generic_crop_capacity() -> int:
 
 func get_seed_output_count() -> int:
 	return maxi(1, generic_seed_output_count + _satiety_seed_output_bonus)
+
+func get_crop_field_plot_count() -> int:
+	# Active number of unlocked crop plots, clamped to the authored grid size.
+	# Base tuning + upgrade bonus together decide how many plots are visible
+	# and able to accept seeds at any moment.
+	return clampi(
+		crop_field_plot_count + get_tuning_int_bonus("crop_field_plot_count"),
+		1,
+		CROP_FIELD_MAX_PLOTS,
+	)
+
+func set_crop_field_plot_count(value: int) -> void:
+	# Allows runtime callers (debug tools, dev overlays) to change the base
+	# crop-plot count and notify the crop field through the standard signal.
+	var new_value: int = clampi(value, 1, CROP_FIELD_MAX_PLOTS)
+	if crop_field_plot_count == new_value:
+		return
+	var old_count: int = get_crop_field_plot_count()
+	crop_field_plot_count = new_value
+	_emit_crop_field_plot_count_changed_if_needed(old_count)
+
+func get_crop_plot_unlock_priority(grid_pos: Vector2i) -> int:
+	# Returns the unlock-order index (0 = unlocks first) for a given 1-based
+	# (col, row) grid position, or CROP_FIELD_MAX_PLOTS for any position not
+	# in the authored order (effectively "never unlocks").
+	var index: int = CROP_PLOT_UNLOCK_ORDER.find(grid_pos)
+	if index < 0:
+		return CROP_FIELD_MAX_PLOTS
+	return index
+
+func is_crop_plot_unlocked_for_priority(unlock_priority: int) -> bool:
+	# Convenience predicate so crop_field.gd does not have to recompute the
+	# comparison against the current count in multiple places.
+	return unlock_priority < get_crop_field_plot_count()
 
 func normalize_seed_type_id(seed_type_id: String) -> String:
 	match String(seed_type_id).strip_edges().to_lower():
@@ -374,6 +429,7 @@ var resource_sell_optimal_benchmark_cents: int = 25
 const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"cash_wallet_capacity_cents",
 	"bone_slave_cap",
+	"crop_field_plot_count",
 ]
 
 const SUPPORTED_UPGRADE_TUNING_FLOAT_KEYS: Array[String] = [
@@ -489,6 +545,10 @@ signal tracked_upgrade_changed(new_node_id: String, old_node_id: String)
 signal bone_slave_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_cap_changed(new_cap: int, old_cap: int)
 signal minion_rat_population_config_changed()
+# Emitted when the active crop-field plot count changes (base var or upgrade bonus).
+# The crop field listens here to show/hide individual plots and clear crops
+# that have just become locked.
+signal crop_field_plot_count_changed(new_count: int, old_count: int)
 
 enum AutoMode { NONE, SELL }
 
@@ -756,6 +816,7 @@ func clear_upgrade_effect_state() -> void:
 	var old_bone_slave_cap: int = get_bone_slave_cap()
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	var old_crop_field_plot_count: int = get_crop_field_plot_count()
 	_upgrade_flags.clear()
 	_upgrade_flag_sources.clear()
 	_tuning_int_bonus.clear()
@@ -769,6 +830,7 @@ func clear_upgrade_effect_state() -> void:
 	_emit_bone_slave_cap_changed_if_needed(old_bone_slave_cap)
 	_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
+	_emit_crop_field_plot_count_changed_if_needed(old_crop_field_plot_count)
 
 func set_upgrade_flag(flag_name: String, enabled: bool, sources: Array = []) -> void:
 	# Stores a persistent boolean flag derived from unlocked upgrades.
@@ -804,6 +866,7 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 	var old_bone_slave_cap: int = get_bone_slave_cap()
 	var old_minion_rat_cap: int = get_minion_rat_cap()
 	var old_minion_rat_population_signature: Dictionary = _get_minion_rat_population_config_signature()
+	var old_crop_field_plot_count: int = get_crop_field_plot_count()
 	if total == 0:
 		_tuning_int_bonus.erase(clean_key)
 		_tuning_int_sources.erase(clean_key)
@@ -816,12 +879,20 @@ func set_tuning_int_bonus(key: String, total: int, sources: Array = []) -> void:
 		_emit_minion_rat_cap_changed_if_needed(old_minion_rat_cap)
 	if clean_key in ["minion_rat_fa_cap", "minion_rat_mutant_cap", "minion_rat_king_cap"]:
 		_emit_minion_rat_population_config_changed_if_needed(old_minion_rat_population_signature)
+	if clean_key == "crop_field_plot_count":
+		_emit_crop_field_plot_count_changed_if_needed(old_crop_field_plot_count)
 
 func _emit_bone_slave_cap_changed_if_needed(old_cap: int) -> void:
 	var new_cap: int = get_bone_slave_cap()
 	if new_cap == old_cap:
 		return
 	bone_slave_cap_changed.emit(new_cap, old_cap)
+
+func _emit_crop_field_plot_count_changed_if_needed(old_count: int) -> void:
+	var new_count: int = get_crop_field_plot_count()
+	if new_count == old_count:
+		return
+	crop_field_plot_count_changed.emit(new_count, old_count)
 
 func _emit_minion_rat_cap_changed_if_needed(old_cap: int) -> void:
 	var new_cap: int = get_minion_rat_cap()

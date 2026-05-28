@@ -10,8 +10,11 @@ class_name CropField
 @export var seed_button_path: NodePath
 @export var seed_layer_path: NodePath
 @export var creature_path: NodePath
-@export var plot_count: int = 16
-@export var columns: int = 4
+# The full grid is always built; GameState's crop_field_plot_count gates which
+# plots are currently visible/active. Authored elsewhere so the unlock order
+# in CROP_PLOT_UNLOCK_ORDER stays meaningful.
+var plot_count: int = GameState.CROP_FIELD_MAX_PLOTS
+var columns: int = GameState.CROP_FIELD_COLUMNS
 
 const CROP_TOOLTIP_FONT_SIZE: int = 13
 const CROP_TOOLTIP_MARGIN_X: int = 8
@@ -29,6 +32,9 @@ var _creature: Control = null
 var _background: ColorRect = null
 var _plots: Array[Control] = []
 var _plot_state: Dictionary = {}
+# Plot -> int: position in GameState.CROP_PLOT_UNLOCK_ORDER. Plots with index
+# >= current unlocked count are hidden and reject seeds.
+var _plot_unlock_priority: Dictionary = {}
 var _next_seed_type_index: int = 0
 var _rng := RandomNumberGenerator.new()
 var _loose_seeds: Array[Control] = []
@@ -47,12 +53,15 @@ func _ready() -> void:
 	_wire_seed_button()
 	_refresh_seed_button_label()
 	_sync_layout()
+	_refresh_plot_unlock_visibility()
 
 	var parent_control := get_parent() as Control
 	if parent_control != null and not parent_control.resized.is_connected(_sync_layout):
 		parent_control.resized.connect(_sync_layout)
 	if not get_viewport().size_changed.is_connected(_sync_layout):
 		get_viewport().size_changed.connect(_sync_layout)
+	if not GameState.crop_field_plot_count_changed.is_connected(_on_crop_field_plot_count_changed):
+		GameState.crop_field_plot_count_changed.connect(_on_crop_field_plot_count_changed)
 
 func _process(_delta: float) -> void:
 	if _crop_tooltip_popup != null and is_instance_valid(_crop_tooltip_popup):
@@ -74,6 +83,8 @@ func _build_plots() -> void:
 
 	_plots.clear()
 	_plot_state.clear()
+	_plot_unlock_priority.clear()
+	var column_count: int = maxi(1, columns)
 	for i in range(maxi(0, plot_count)):
 		var plot := ColorRect.new()
 		plot.name = "CropPlot%02d" % [i + 1]
@@ -83,6 +94,11 @@ func _build_plots() -> void:
 		plot.mouse_entered.connect(_on_plot_mouse_entered.bind(plot))
 		plot.mouse_exited.connect(_on_plot_mouse_exited.bind(plot))
 		_plots.append(plot)
+		# Store 1-based (col, row) grid pos so the unlock-priority lookup
+		# matches the authored CROP_PLOT_UNLOCK_ORDER coordinate system.
+		var col: int = (i % column_count) + 1
+		var row: int = int(floor(float(i) / float(column_count))) + 1
+		_plot_unlock_priority[plot] = GameState.get_crop_plot_unlock_priority(Vector2i(col, row))
 		_set_plot_empty(plot)
 
 func _sync_layout() -> void:
@@ -123,6 +139,35 @@ func _layout_plots() -> void:
 		plot.position = cell_origin + (cell_size - plot_size) * 0.5
 		plot.size = plot_size
 		_center_crop_on_plot(plot)
+
+func _is_plot_unlocked(plot: Control) -> bool:
+	# Plots outside the currently unlocked count are hidden and reject seeds.
+	# Falls back to "not unlocked" if a plot is somehow missing its priority,
+	# so unknown plots never accidentally accept gameplay interactions.
+	if plot == null:
+		return false
+	var priority: int = int(_plot_unlock_priority.get(plot, GameState.CROP_FIELD_MAX_PLOTS))
+	return GameState.is_crop_plot_unlocked_for_priority(priority)
+
+func _refresh_plot_unlock_visibility() -> void:
+	# Pushes the current unlock state to every plot: unlocked plots show their
+	# green square, locked plots vanish and any crop/growing content on them
+	# is cleared so future growth/feeding logic does not touch a hidden plot.
+	for plot in _plots:
+		if plot == null or not is_instance_valid(plot):
+			continue
+		var unlocked: bool = _is_plot_unlocked(plot)
+		if not unlocked:
+			var state: Dictionary = _plot_state.get(plot, {})
+			var state_name: String = String(state.get("state", "empty"))
+			if state_name == "crop":
+				_clear_crop_plot(plot)
+			elif state_name == "growing":
+				_set_plot_empty(plot)
+		plot.visible = unlocked
+
+func _on_crop_field_plot_count_changed(_new_count: int, _old_count: int) -> void:
+	_refresh_plot_unlock_visibility()
 
 func _on_seed_button_pressed() -> void:
 	if seed_scene == null:
@@ -480,6 +525,10 @@ func _find_empty_plot_under_seed(seed_ctrl: Control) -> Control:
 	for plot in _plots:
 		if plot == null or not is_instance_valid(plot):
 			continue
+		# Locked plots are invisible and must not capture dropped seeds; drops
+		# over them fall through to the standard out-of-bounds tween-back path.
+		if not _is_plot_unlocked(plot):
+			continue
 		var state: Dictionary = _plot_state.get(plot, {})
 		if String(state.get("state", "empty")) != "empty":
 			continue
@@ -515,6 +564,14 @@ func _grow_seed_on_plot(seed_ctrl: Control, plot: Control) -> void:
 
 	if seed_ctrl != null and is_instance_valid(seed_ctrl):
 		seed_ctrl.queue_free()
+	# Defensive: if the plot was locked (or its state otherwise reset) while the
+	# growth timer ran, skip the crop spawn so hidden plots stay empty.
+	var current_state: Dictionary = _plot_state.get(plot, {})
+	if String(current_state.get("state", "empty")) != "growing":
+		return
+	if not _is_plot_unlocked(plot):
+		_set_plot_empty(plot)
+		return
 	_spawn_crop_on_plot(plot, crop_type_id)
 
 func _spawn_crop_on_plot(plot: Control, crop_type_id: String) -> void:
