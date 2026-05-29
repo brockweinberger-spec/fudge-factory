@@ -221,6 +221,8 @@ func _build_spawn_position(slave: Control) -> Vector2:
 	)
 
 func _route_slave_into_seed_area(slave: Control) -> void:
+	# Every slave enters via the seed area regardless of its assigned area; travel
+	# to the assigned area happens once entry completes (see _update_bone_slaves).
 	var target := _random_actor_position_in_rect(_get_seed_area_rect(), _get_control_size(slave, DEFAULT_SLAVE_SIZE))
 	_set_slave_route(slave, [target], STATE_ENTERING)
 
@@ -811,7 +813,7 @@ func _get_exit_area_rect() -> Rect2:
 
 func _get_seed_area_rect() -> Rect2:
 	# Seed area: below the seed button, above staging, and left of the creature.
-	# Spawns enter here first before routing toward the resource area.
+	# Every spawn enters here first, then routes to its assigned area.
 	var margin: float = float(GameState.UI_MARGIN_PX)
 	var canvas_rect := _get_canvas_rect()
 	var creature_rect := _get_creature_area_rect()
@@ -946,11 +948,3 @@ func _prune_invalid_runtime_state() -> void:
 	for slave in _cleanup_center_by_slave.keys():
 		if slave == null or not is_instance_valid(slave):
 			_clear_cleanup_mode(slave)
-
-# Future exit-area routing note:
-# When bone slaves later carry fattened prey from the exit area or return from
-# it, route through the exit area's top-left 50px square using the actor's
-# top-left anchor, then optionally through the staging area's top-right 50px
-# square using the actor's top-right anchor. If headed to the seed area, the
-# final target should be on the right half of the seed area's bottom edge and
-# must place the whole body inside the seed area, not the resource area.

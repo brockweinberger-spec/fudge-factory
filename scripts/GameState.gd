@@ -380,7 +380,7 @@ var rat_wander_retarget_max_seconds: float = 3.0
 
 # Bone slaves are the live worker population. Resource collection keeps the old
 # pickup timing/cleanup feel, but the implementation is owned by BoneSlaveDirector.
-var bone_slave_cap: int = 1
+var bone_slave_cap: int = 7
 var bone_slave_move_speed_px_per_second: float = 325.0
 var bone_slave_wander_retarget_min_seconds: float = 0.5
 var bone_slave_wander_retarget_max_seconds: float = 3.0
