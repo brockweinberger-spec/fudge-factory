@@ -2,7 +2,8 @@ extends Node
 class_name BoneSlaveDirector
 
 # Owns the live bone slave worker loop: upward-only population sync, seed-area
-# entry routing, resource-area wandering, resource assignment, and pickup timing.
+# entry, obstacle-aware travel to a slave's assigned area, in-area wandering,
+# resource assignment, and pickup timing.
 
 @export var bone_slave_scene: PackedScene
 @export var animal_layer_path: NodePath
@@ -18,13 +19,23 @@ const STATE_WANDERING: String = "wandering"
 const STATE_PURSUING: String = "pursuing"
 const STATE_PICKING: String = "picking"
 const ROUTE_REACHED_EPSILON: float = 1.0
-const WAYPOINT_SQUARE_SIZE_PX: float = 50.0
 const POPULATION_SYNC_INTERVAL_SECONDS: float = 1.0
 const WANDER_PAUSE_CHANCE: float = 0.35
 const WANDER_PAUSE_MIN_SECONDS: float = 0.35
 const WANDER_PAUSE_MAX_SECONDS: float = 0.85
 const PURSUIT_REPATH_DISTANCE_PX: float = 1.0
 const DEFAULT_SLAVE_SIZE: Vector2 = Vector2(72.0, 36.0)
+const ROUTE_OBSTACLE_LANE_EPSILON_PX: float = 2.0
+
+# Area ids a slave can be assigned to. The assigned area drives both the travel
+# destination and where the slave wanders; loose-resource pickup stays gated to
+# AREA_RESOURCE. Future task wiring sets these per slave via set_slave_assigned_area.
+const AREA_SEED: String = "seed"
+const AREA_STAGING: String = "staging"
+const AREA_RESOURCE: String = "resource"
+const AREA_EXIT: String = "exit"
+const AREA_CROP: String = "crop"
+const DEFAULT_ASSIGNED_AREA: String = AREA_RESOURCE
 
 var _animal_layer: Control = null
 var _spawn_layer: Control = null
@@ -47,6 +58,10 @@ var _cleanup_center_by_slave: Dictionary = {}
 var _cleanup_elapsed_by_slave: Dictionary = {}
 var _pursuit_target_by_slave: Dictionary = {}
 var _wander_pause_remaining_by_slave: Dictionary = {}
+# Per-slave assigned area id (see AREA_*). Drives travel target and wander bounds.
+# Defaults to AREA_RESOURCE so existing collection behavior is unchanged until
+# task/area assignment is wired in.
+var _assigned_area_by_slave: Dictionary = {}
 # Per-slave eased-movement state shared with prey/future entities via EntityMovement.
 var _slave_ramp_state: Dictionary = {}
 var _population_sync_elapsed_seconds: float = 0.0
@@ -181,6 +196,7 @@ func _unregister_bone_slave(slave: Control) -> void:
 	_cleanup_elapsed_by_slave.erase(slave)
 	_pursuit_target_by_slave.erase(slave)
 	_wander_pause_remaining_by_slave.erase(slave)
+	_assigned_area_by_slave.erase(slave)
 	_slave_ramp_state.erase(slave)
 	_bone_slaves.erase(slave)
 
@@ -199,15 +215,18 @@ func _route_slave_into_seed_area(slave: Control) -> void:
 	var target := _random_actor_position_in_rect(_get_seed_area_rect(), _get_control_size(slave, DEFAULT_SLAVE_SIZE))
 	_set_slave_route(slave, [target], STATE_ENTERING)
 
-func _route_slave_from_seed_to_resource_area(slave: Control) -> void:
-	_set_slave_route(slave, _build_seed_to_resource_route(slave), STATE_TRAVELING)
+func _route_slave_to_assigned_area(slave: Control) -> void:
+	# Build an obstacle-aware route from the slave's current position to its
+	# assigned area, then switch to traveling.
+	var goal_rect := _get_area_rect(get_slave_assigned_area(slave))
+	_set_slave_route(slave, _build_route(slave, goal_rect), STATE_TRAVELING)
 
 func _update_bone_slaves(delta: float) -> void:
 	# State machine:
 	# - entering: offscreen spawn walks into the seed area
-	# - traveling: seed area routes around the creature into the resource area
-	# - wandering: idle resource-area movement plus assignment checks
-	# - pursuing/picking: active loose-resource collection
+	# - traveling: routes around the creature area into the slave's assigned area
+	# - wandering: idle movement within the assigned area plus assignment checks
+	# - pursuing/picking: active loose-resource collection (resource area only)
 	if delta <= 0.0:
 		return
 	for slave in _bone_slaves.duplicate():
@@ -216,10 +235,10 @@ func _update_bone_slaves(delta: float) -> void:
 		match String(slave.get("state")):
 			STATE_ENTERING:
 				if _advance_slave_along_route(slave, delta):
-					_route_slave_from_seed_to_resource_area(slave)
+					_route_slave_to_assigned_area(slave)
 			STATE_TRAVELING:
 				if _advance_slave_along_route(slave, delta):
-					_finish_travel_to_resource_area(slave)
+					_finish_travel(slave)
 			STATE_WANDERING:
 				_update_wandering_slave(slave, delta)
 			STATE_PURSUING, STATE_PICKING:
@@ -228,10 +247,11 @@ func _update_bone_slaves(delta: float) -> void:
 				_choose_new_wander_route(slave)
 
 func _update_wandering_slave(slave: Control, delta: float) -> void:
-	# Wandering is the idle resource-collection state. Assignment has priority
-	# over cosmetic pauses/routes so landed collectable resources are claimed fast.
-	if not _is_slave_inside_resource_area(slave):
-		_route_slave_to_resource_area(slave)
+	# Wandering is the idle in-area state. If the slave has drifted out of its
+	# assigned area it travels back. Resource assignment (resource area only) takes
+	# priority over cosmetic pauses/routes so landed collectables are claimed fast.
+	if not _is_slave_inside_assigned_area(slave):
+		_route_slave_to_assigned_area(slave)
 		return
 	if _assign_best_resource_to_slave(slave):
 		return
@@ -251,9 +271,10 @@ func _update_wandering_slave(slave: Control, delta: float) -> void:
 
 	_advance_slave_along_route(slave, delta)
 
-func _finish_travel_to_resource_area(slave: Control) -> void:
+func _finish_travel(slave: Control) -> void:
 	slave.call("clear_route_waypoints")
 	slave.call("set_state", STATE_WANDERING)
+	# Resource-area slaves claim a nearby drop immediately; other areas no-op here.
 	if _assign_best_resource_to_slave(slave):
 		return
 	# Pause briefly at the entry point so arrival is distinct from ordinary
@@ -311,6 +332,10 @@ func _complete_resource_pickup(slave: Control, resource: Control) -> void:
 
 func _assign_best_resource_to_slave(slave: Control) -> bool:
 	if not _is_slave_ready_for_resource_work(slave):
+		return false
+	# Loose-resource pickup is a resource-area task; slaves assigned to any other
+	# area only wander it.
+	if get_slave_assigned_area(slave) != AREA_RESOURCE:
 		return false
 	if _try_assign_cleanup_resource_to_slave(slave):
 		return true
@@ -475,7 +500,8 @@ func _is_slave_ready_for_resource_work(slave: Control) -> bool:
 	return state == STATE_WANDERING or state == STATE_PURSUING or state == STATE_PICKING
 
 func _choose_new_wander_route(slave: Control) -> void:
-	var target := _random_actor_position_in_rect(_get_resource_area_rect(), _get_control_size(slave, DEFAULT_SLAVE_SIZE))
+	var area_rect := _get_area_rect(get_slave_assigned_area(slave))
+	var target := _random_actor_position_in_rect(area_rect, _get_control_size(slave, DEFAULT_SLAVE_SIZE))
 	var pause_seconds: float = 0.0
 	if _rng.randf() < WANDER_PAUSE_CHANCE:
 		pause_seconds = _rng.randf_range(WANDER_PAUSE_MIN_SECONDS, WANDER_PAUSE_MAX_SECONDS)
@@ -488,9 +514,6 @@ func _choose_new_wander_route(slave: Control) -> void:
 
 func _is_wander_pause_active(slave: Control) -> bool:
 	return float(_wander_pause_remaining_by_slave.get(slave, 0.0)) > 0.0
-
-func _route_slave_to_resource_area(slave: Control) -> void:
-	_set_slave_route(slave, _build_seed_to_resource_route(slave), STATE_TRAVELING)
 
 func _set_slave_route(slave: Control, route: Array[Vector2], state: String) -> void:
 	if slave == null or not is_instance_valid(slave):
@@ -580,61 +603,122 @@ func _random_actor_position_in_rect(rect: Rect2, actor_size: Vector2) -> Vector2
 		_rng.randf_range(allowed.position.y, allowed.position.y + allowed.size.y)
 	)
 
-func _random_resource_left_edge_target(slave: Control) -> Vector2:
-	# The final travel target sits on the resource area's left edge so the slave
-	# visibly enters the area once, then switches to normal wandering.
+func _build_route(slave: Control, goal_rect: Rect2) -> Array[Vector2]:
+	# Generalized inter-area route builder. Returns waypoints from the slave's
+	# current position to a jittered point inside goal_rect, routing around the
+	# creature area (the only obstacle) by passing just below it when a straight
+	# line would clip it. Jittered goal/lane positions keep multiple slaves from
+	# tracing the exact same path. Assumes no play area sits above the creature
+	# area, which holds for the current layout.
 	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
-	var resource_rect := _get_resource_area_rect()
-	var allowed := _get_top_left_rect_inside(resource_rect, actor_size)
-	return Vector2(
-		allowed.position.x,
-		_rng.randf_range(allowed.position.y, allowed.position.y + allowed.size.y)
-	)
+	var start := slave.global_position
+	var goal := _random_actor_position_in_rect(goal_rect, actor_size)
+	var blocked := _creature_blocked_rect(actor_size)
 
-func _build_seed_to_resource_route(slave: Control) -> Array[Vector2]:
-	# The staging square is the visible routing waypoint, but reaching it by one
-	# diagonal from the seed area can cut through the creature. Drop vertically
-	# along the left side first, then cross below the creature into staging.
+	# Direct run when the straight segment never enters the blocked region.
+	if not _segment_intersects_rect(start, goal, blocked):
+		return [goal]
+
+	# A "lane" just below the blocked region is always clear; cross under there.
+	var lane_y: float = blocked.position.y + blocked.size.y + ROUTE_OBSTACLE_LANE_EPSILON_PX
+	var left_lane_x: float = blocked.position.x - ROUTE_OBSTACLE_LANE_EPSILON_PX
+	var right_lane_x: float = blocked.position.x + blocked.size.x + ROUTE_OBSTACLE_LANE_EPSILON_PX
+	var goal_lane_x: float = left_lane_x if goal.x <= blocked.get_center().x else right_lane_x
+
 	var route: Array[Vector2] = []
-	var clearance_waypoint := _left_of_creature_clearance_waypoint_for_slave(slave)
-	if slave.global_position.distance_to(clearance_waypoint) > ROUTE_REACHED_EPSILON:
-		route.append(clearance_waypoint)
-	var staging_waypoint := _random_staging_top_right_waypoint_for_slave(slave)
-	route.append(staging_waypoint)
-	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
-	if not _get_resource_area_rect().encloses(Rect2(staging_waypoint, actor_size)):
-		route.append(_random_resource_left_edge_target(slave))
+	var cursor := start
+	# Drop straight to the lane when starting above it. A clear start above the
+	# lane is always horizontally outside the blocked span (no area sits above the
+	# creature area), so this vertical drop never clips it.
+	if start.y < lane_y:
+		var drop := Vector2(start.x, lane_y)
+		route.append(drop)
+		cursor = drop
+	# If a straight run to the goal would still clip the area, cross beneath it to
+	# the goal's side first.
+	if _segment_intersects_rect(cursor, goal, blocked):
+		var cross := Vector2(goal_lane_x, lane_y)
+		route.append(cross)
+		cursor = cross
+	route.append(goal)
 	return route
 
-func _left_of_creature_clearance_waypoint_for_slave(slave: Control) -> Vector2:
-	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
-	var canvas_rect := _get_canvas_rect()
+func _creature_blocked_rect(actor_size: Vector2) -> Rect2:
+	# The set of slave top-left positions whose body would overlap the creature
+	# area, expanded by the actor size (Minkowski) plus a margin so the body stays
+	# clear of the area edge. Routes treat this as the only obstacle. Note: only
+	# the creature area is avoided, never the smaller creature body inside it.
 	var creature_rect := _get_creature_area_rect()
-	var staging_rect := _get_staging_area_rect()
-	var margin: float = float(GameState.UI_MARGIN_PX)
-	var max_x: float = creature_rect.position.x - margin - actor_size.x
-	var min_x: float = canvas_rect.position.x + margin
-	return Vector2(
-		clampf(slave.global_position.x, min_x, maxf(min_x, max_x)),
-		staging_rect.position.y
+	var pad := Vector2(float(GameState.UI_MARGIN_PX), float(GameState.UI_MARGIN_PX))
+	return Rect2(
+		creature_rect.position - actor_size - pad,
+		creature_rect.size + actor_size + pad * 2.0
 	)
 
-func _random_staging_top_right_waypoint_for_slave(slave: Control) -> Vector2:
-	# The authored waypoint square is sampled as a top-right actor anchor. Convert
-	# it back to the Control top-left so the body remains left of the creature area.
-	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
-	var staging_rect := _get_staging_area_rect()
-	var square_size := minf(WAYPOINT_SQUARE_SIZE_PX, minf(staging_rect.size.x, staging_rect.size.y))
-	var square := Rect2(
-		Vector2(staging_rect.position.x + maxf(0.0, staging_rect.size.x - square_size), staging_rect.position.y),
-		Vector2(square_size, square_size)
+func _segment_intersects_rect(a: Vector2, b: Vector2, rect: Rect2) -> bool:
+	# True when segment a-b touches rect: either endpoint inside, or the segment
+	# crosses any of the four edges. Used to decide whether a straight route would
+	# clip the creature area.
+	if rect.has_point(a) or rect.has_point(b):
+		return true
+	var corner_tl := rect.position
+	var corner_tr := Vector2(rect.position.x + rect.size.x, rect.position.y)
+	var corner_br := rect.position + rect.size
+	var corner_bl := Vector2(rect.position.x, rect.position.y + rect.size.y)
+	if Geometry2D.segment_intersects_segment(a, b, corner_tl, corner_tr) != null:
+		return true
+	if Geometry2D.segment_intersects_segment(a, b, corner_tr, corner_br) != null:
+		return true
+	if Geometry2D.segment_intersects_segment(a, b, corner_br, corner_bl) != null:
+		return true
+	if Geometry2D.segment_intersects_segment(a, b, corner_bl, corner_tl) != null:
+		return true
+	return false
+
+func get_slave_assigned_area(slave: Control) -> String:
+	# The area a slave is currently assigned to. Defaults to the resource area so
+	# un-assigned slaves keep the existing loose-resource collection behavior.
+	return String(_assigned_area_by_slave.get(slave, DEFAULT_ASSIGNED_AREA))
+
+func set_slave_assigned_area(slave: Control, area_id: String) -> void:
+	# Public hook for future task/area assignment. Changing the area redirects the
+	# slave's travel and wander targets on the next process pass.
+	if slave == null or not is_instance_valid(slave):
+		return
+	_assigned_area_by_slave[slave] = area_id
+
+func _get_area_rect(area_id: String) -> Rect2:
+	# Single source mapping an area id to its current global Rect2 so travel and
+	# wander logic never hardcode a specific area.
+	match area_id:
+		AREA_SEED:
+			return _get_seed_area_rect()
+		AREA_STAGING:
+			return _get_staging_area_rect()
+		AREA_RESOURCE:
+			return _get_resource_area_rect()
+		AREA_EXIT:
+			return _get_exit_area_rect()
+		AREA_CROP:
+			return _get_crop_field_rect(_get_canvas_rect())
+		_:
+			return _get_resource_area_rect()
+
+func _get_exit_area_rect() -> Rect2:
+	# Right lower play area, mirror of staging: right of the crop field out to the
+	# canvas edge, from just below the creature area down to the bottom margin.
+	var margin: float = float(GameState.UI_MARGIN_PX)
+	var canvas_rect := _get_canvas_rect()
+	var crop_rect := _get_crop_field_rect(canvas_rect)
+	var creature_rect := _get_creature_area_rect()
+	var left: float = crop_rect.position.x + crop_rect.size.x + margin
+	var top: float = creature_rect.position.y + creature_rect.size.y + margin
+	var right: float = canvas_rect.position.x + canvas_rect.size.x - margin
+	var bottom: float = canvas_rect.position.y + canvas_rect.size.y - margin
+	return Rect2(
+		Vector2(left, top),
+		Vector2(maxf(1.0, right - left), maxf(1.0, bottom - top))
 	)
-	var anchor := Vector2(
-		_rng.randf_range(square.position.x, square.position.x + square.size.x),
-		_rng.randf_range(square.position.y, square.position.y + square.size.y)
-	)
-	var target_top_left := anchor - Vector2(actor_size.x, 0.0)
-	return _clamp_point_to_rect(target_top_left, _get_top_left_rect_inside(staging_rect, actor_size))
 
 func _get_seed_area_rect() -> Rect2:
 	# Seed area: below the seed button, above staging, and left of the creature.
@@ -705,10 +789,10 @@ func _get_canvas_rect() -> Rect2:
 		return _animal_layer.get_global_rect()
 	return Rect2(Vector2.ZERO, Vector2(GameState.UI_REF_WIDTH_PX, GameState.UI_REF_HEIGHT_PX))
 
-func _is_slave_inside_resource_area(slave: Control) -> bool:
+func _is_slave_inside_assigned_area(slave: Control) -> bool:
 	if slave == null or not is_instance_valid(slave):
 		return false
-	return _get_resource_area_rect().encloses(slave.get_global_rect())
+	return _get_area_rect(get_slave_assigned_area(slave)).encloses(slave.get_global_rect())
 
 func _get_top_left_rect_inside(rect: Rect2, actor_size: Vector2) -> Rect2:
 	return Rect2(
