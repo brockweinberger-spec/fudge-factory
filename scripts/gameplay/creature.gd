@@ -95,6 +95,10 @@ func _can_accept_prey(prey: Control) -> bool:
 	return false
 
 func _build_area_rect() -> void:
+	# Build the creature-area backing rect: a fixed bounds region that is distinct
+	# from the visible creature body. The body is a separate, smaller node that
+	# lives and grows inside this rect (see _sync_layout); the area itself never
+	# resizes with growth.
 	if _area_rect != null and is_instance_valid(_area_rect):
 		return
 	var parent_control := get_parent() as Control
@@ -159,8 +163,11 @@ func _build_reward_bar() -> void:
 	_sync_reward_bar_state()
 
 func _sync_layout() -> void:
-	# Anchor the creature area's top edge to the UI gutter, then grow the body
-	# up and left from a fixed bottom-right point inside that area.
+	# The creature area is a fixed bounds region; the visible body is a separate,
+	# smaller rect sized as a fraction of the area. Anchor the area's top edge to
+	# the UI gutter, then grow the body up and left from a fixed bottom-right point
+	# inside that area. The body scales with growth but always stays within the
+	# area bounds across the full satiety-tier range.
 	var canvas := _layout_canvas
 	if canvas == null or not is_instance_valid(canvas):
 		canvas = get_parent() as Control
