@@ -43,6 +43,8 @@ const AREA_RESOURCE: String = "resource"
 const AREA_EXIT: String = "exit"
 const AREA_CROP: String = "crop"
 const DEFAULT_ASSIGNED_AREA: String = AREA_RESOURCE
+# Every area a slave may be assigned to, used when picking a new area at random.
+const ASSIGNABLE_AREAS: Array[String] = [AREA_SEED, AREA_STAGING, AREA_RESOURCE, AREA_EXIT, AREA_CROP]
 
 var _animal_layer: Control = null
 var _spawn_layer: Control = null
@@ -753,6 +755,26 @@ func set_slave_assigned_area(slave: Control, area_id: String) -> void:
 	if slave == null or not is_instance_valid(slave):
 		return
 	_assigned_area_by_slave[slave] = area_id
+
+func dev_assign_all_slaves_to_random_other_area() -> String:
+	# Dev helper: reassign every spawned bone slave to one randomly chosen area
+	# that differs from their current shared assignment (using the first slave as
+	# the representative). Returns the chosen area id, or "" if there is nothing to
+	# reassign. The change takes effect on the next process pass.
+	if _bone_slaves.is_empty():
+		return ""
+	var current := get_slave_assigned_area(_bone_slaves[0])
+	var choices: Array[String] = []
+	for area in ASSIGNABLE_AREAS:
+		if area != current:
+			choices.append(area)
+	if choices.is_empty():
+		return ""
+	var chosen: String = choices[_rng.randi_range(0, choices.size() - 1)]
+	for slave in _bone_slaves:
+		if slave != null and is_instance_valid(slave):
+			set_slave_assigned_area(slave, chosen)
+	return chosen
 
 func _get_area_rect(area_id: String) -> Rect2:
 	# Single source mapping an area id to its current global Rect2 so travel and

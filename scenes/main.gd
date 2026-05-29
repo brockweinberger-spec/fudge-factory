@@ -782,7 +782,26 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _on_test_button_pressed() -> void:
-	# Dev-only test button: complete exactly the current creature satiety tier.
+	# Dev-only test button. Current behavior: cycle all spawned bone slaves to a
+	# random area different from their current one. The previous behavior (complete
+	# the current creature satiety tier) is retained but disabled in
+	# _dev_test_button_complete_satiety_tier below.
+	_dev_cycle_bone_slave_areas()
+
+func _dev_cycle_bone_slave_areas() -> void:
+	# Reassigns every spawned bone slave to one randomly chosen area that is not
+	# their current area, so each click visibly relocates the workers.
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if not bone_slave_director.has_method("dev_assign_all_slaves_to_random_other_area"):
+		return
+	var chosen: String = bone_slave_director.call("dev_assign_all_slaves_to_random_other_area")
+	if DEBUG_READOUT_ENABLED and chosen != "":
+		print("TestButton: reassigned all bone slaves to area '%s'." % chosen)
+
+func _dev_test_button_complete_satiety_tier() -> void:
+	# Dormant: previous test-button behavior, retained for quick re-enable. Filled
+	# exactly the current creature satiety tier on each click.
 	if creature != null and is_instance_valid(creature) and creature.has_method("dev_fill_to_next_satiety_tier"):
 		creature.call("dev_fill_to_next_satiety_tier")
 
