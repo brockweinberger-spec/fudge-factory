@@ -15,8 +15,6 @@ const PREY_WANDER_PAUSE_CHANCE_ON_RETARGET: float = 0.65
 const PREY_WANDER_PAUSE_MIN_SECONDS: float = 0.7
 const PREY_WANDER_PAUSE_MAX_SECONDS: float = 6
 const PREY_WANDER_MAX_DISTANCE_STAGING_WIDTH_FRACTION: float = 0.33
-const PREY_MOVEMENT_RAMP_SECONDS: float = 0.35
-const PREY_MOVEMENT_RAMP_START_FRACTION: float = 0.25
 
 var _crop_field: CropField = null
 var _animal_layer: Control = null
@@ -25,7 +23,9 @@ var _creature: Control = null
 var _prey_animals: Array[Control] = []
 var _prey_exit_targets: Dictionary = {}
 var _prey_wander_pause_remaining_seconds: Dictionary = {}
-var _prey_movement_ramp_elapsed_seconds: Dictionary = {}
+# Per-prey eased-movement state; populated lazily and reset on every new leg.
+# Shared profile/tuning lives on EntityMovement + GameState.
+var _prey_ramp_state: Dictionary = {}
 var _spawn_timer_active: bool = false
 var _spawn_elapsed_seconds: float = 0.0
 var _spawn_delay_seconds: float = 0.0
@@ -269,20 +269,17 @@ func _assign_waiting_prey_to_crops() -> void:
 			_reset_prey_movement_ramp(prey)
 
 func _move_prey_toward(prey: Control, target_pos: Vector2, delta: float) -> void:
-	# Every route uses the same eased speed profile: start slow, ramp up, then
-	# slow before arrival. Fattened prey simply provide a lower top speed.
-	var offset: Vector2 = target_pos - prey.global_position
-	var distance: float = offset.length()
-	if distance <= 0.01:
-		prey.global_position = target_pos
-		return
+	# Per-frame movement delegates to the shared EntityMovement easing so every
+	# entity that walks toward a target uses the same accel/decel feel.
 	var top_speed: float = maxf(0.0, float(prey.get("move_speed_px_per_second")))
-	var step: float = top_speed * _get_prey_movement_ramp_fraction(prey, distance, top_speed) * delta
-	_advance_prey_movement_ramp(prey, delta)
-	if step >= distance:
-		prey.global_position = target_pos
-	else:
-		prey.global_position += offset.normalized() * step
+	var result: Dictionary = EntityMovement.advance_toward(
+		prey.global_position,
+		target_pos,
+		top_speed,
+		delta,
+		_get_or_create_prey_ramp_state(prey)
+	)
+	prey.global_position = result["new_pos"]
 
 func _begin_prey_exit(prey: Control) -> void:
 	# Once prey has eaten its required crop capacity, the director owns exit
@@ -442,35 +439,24 @@ func _clear_prey_wander_pause(prey: Control) -> void:
 	_prey_wander_pause_remaining_seconds.erase(prey)
 
 func _reset_prey_movement_ramp(prey: Control) -> void:
-	if prey != null:
-		_prey_movement_ramp_elapsed_seconds[prey] = 0.0
+	if prey == null:
+		return
+	EntityMovement.reset_ramp(_get_or_create_prey_ramp_state(prey))
 
-func _advance_prey_movement_ramp(prey: Control, delta: float) -> void:
-	var elapsed: float = float(_prey_movement_ramp_elapsed_seconds.get(prey, PREY_MOVEMENT_RAMP_SECONDS))
-	_prey_movement_ramp_elapsed_seconds[prey] = minf(PREY_MOVEMENT_RAMP_SECONDS, elapsed + maxf(0.0, delta))
-
-func _get_prey_movement_ramp_fraction(prey: Control, remaining_distance: float, top_speed: float) -> float:
-	var elapsed: float = float(_prey_movement_ramp_elapsed_seconds.get(prey, PREY_MOVEMENT_RAMP_SECONDS))
-	var t: float = clampf(elapsed / PREY_MOVEMENT_RAMP_SECONDS, 0.0, 1.0)
-	var smoothed: float = t * t * (3.0 - 2.0 * t)
-	var acceleration_fraction: float = lerpf(PREY_MOVEMENT_RAMP_START_FRACTION, 1.0, smoothed)
-	var arrival_fraction: float = _get_prey_arrival_slowdown_fraction(remaining_distance, top_speed)
-	return minf(acceleration_fraction, arrival_fraction)
-
-func _get_prey_arrival_slowdown_fraction(remaining_distance: float, top_speed: float) -> float:
-	if top_speed <= 0.0:
-		return 1.0
-	var slowdown_distance: float = top_speed * PREY_MOVEMENT_RAMP_SECONDS * (
-		(PREY_MOVEMENT_RAMP_START_FRACTION + 1.0) * 0.5
-	)
-	if slowdown_distance <= 0.0:
-		return 1.0
-	var t: float = clampf(remaining_distance / slowdown_distance, 0.0, 1.0)
-	var smoothed: float = t * t * (3.0 - 2.0 * t)
-	return lerpf(PREY_MOVEMENT_RAMP_START_FRACTION, 1.0, smoothed)
+func _get_or_create_prey_ramp_state(prey: Control) -> Dictionary:
+	# Lazily build per-prey ramp state so any director path that triggers a
+	# movement step always has a state dict to advance.
+	if prey == null:
+		return EntityMovement.make_ramp_state()
+	var existing: Variant = _prey_ramp_state.get(prey, null)
+	if existing is Dictionary:
+		return existing
+	var fresh: Dictionary = EntityMovement.make_ramp_state()
+	_prey_ramp_state[prey] = fresh
+	return fresh
 
 func _clear_prey_movement_ramp(prey: Control) -> void:
-	_prey_movement_ramp_elapsed_seconds.erase(prey)
+	_prey_ramp_state.erase(prey)
 
 func _get_staging_area_rect() -> Rect2:
 	var margin: float = float(GameState.UI_MARGIN_PX)

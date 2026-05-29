@@ -47,6 +47,8 @@ var _cleanup_center_by_slave: Dictionary = {}
 var _cleanup_elapsed_by_slave: Dictionary = {}
 var _pursuit_target_by_slave: Dictionary = {}
 var _wander_pause_remaining_by_slave: Dictionary = {}
+# Per-slave eased-movement state shared with prey/future entities via EntityMovement.
+var _slave_ramp_state: Dictionary = {}
 var _population_sync_elapsed_seconds: float = 0.0
 
 func _ready() -> void:
@@ -179,6 +181,7 @@ func _unregister_bone_slave(slave: Control) -> void:
 	_cleanup_elapsed_by_slave.erase(slave)
 	_pursuit_target_by_slave.erase(slave)
 	_wander_pause_remaining_by_slave.erase(slave)
+	_slave_ramp_state.erase(slave)
 	_bone_slaves.erase(slave)
 
 func _build_spawn_position(slave: Control) -> Vector2:
@@ -494,34 +497,46 @@ func _set_slave_route(slave: Control, route: Array[Vector2], state: String) -> v
 		return
 	slave.call("set_route_waypoints", route)
 	slave.call("set_state", state)
+	# Every fresh route restarts the shared accel/decel ease.
+	EntityMovement.reset_ramp(_get_or_create_slave_ramp_state(slave))
+
+func _get_or_create_slave_ramp_state(slave: Control) -> Dictionary:
+	# Lazily build per-slave ramp state so any advance path always has a state
+	# dict to update; cleared in _unregister_bone_slave on removal.
+	if slave == null:
+		return EntityMovement.make_ramp_state()
+	var existing: Variant = _slave_ramp_state.get(slave, null)
+	if existing is Dictionary:
+		return existing
+	var fresh: Dictionary = EntityMovement.make_ramp_state()
+	_slave_ramp_state[slave] = fresh
+	return fresh
 
 func _advance_slave_along_route(slave: Control, delta: float) -> bool:
+	# Delegates to the shared EntityMovement helper using whole-route ease so
+	# corner waypoints do not slow the slave — only the final waypoint triggers
+	# arrival deceleration.
 	if slave == null or not is_instance_valid(slave):
 		return true
 	if not _slave_has_route(slave):
 		return true
 
-	var remaining_distance: float = GameState.get_bone_slave_move_speed_px_per_second() * maxf(0.0, delta)
-	while remaining_distance > 0.0 and _slave_has_route(slave):
-		var waypoint: Vector2 = slave.call("peek_route_waypoint")
-		var to_waypoint := waypoint - slave.global_position
-		var distance := to_waypoint.length()
-		if distance <= ROUTE_REACHED_EPSILON:
-			slave.global_position = waypoint
-			slave.call("pop_route_waypoint")
-			continue
-		if distance <= remaining_distance:
-			if slave.has_method("update_facing_from_motion"):
-				slave.call("update_facing_from_motion", to_waypoint)
-			slave.global_position = waypoint
-			slave.call("pop_route_waypoint")
-			remaining_distance -= distance
-			continue
-		var movement := to_waypoint.normalized() * remaining_distance
-		if slave.has_method("update_facing_from_motion"):
-			slave.call("update_facing_from_motion", movement)
-		slave.global_position += movement
-		remaining_distance = 0.0
+	var route: Array[Vector2] = slave.route_waypoints
+	var result: Dictionary = EntityMovement.advance_along_route(
+		slave.global_position,
+		route,
+		GameState.get_bone_slave_move_speed_px_per_second(),
+		delta,
+		_get_or_create_slave_ramp_state(slave),
+		ROUTE_REACHED_EPSILON
+	)
+	slave.global_position = result["new_pos"]
+	var consumed: int = int(result.get("consumed_waypoint_count", 0))
+	for i in range(consumed):
+		slave.call("pop_route_waypoint")
+	var motion: Vector2 = result.get("motion", Vector2.ZERO)
+	if motion != Vector2.ZERO and slave.has_method("update_facing_from_motion"):
+		slave.call("update_facing_from_motion", motion)
 	return not _slave_has_route(slave)
 
 func _slave_has_route(slave: Control) -> bool:

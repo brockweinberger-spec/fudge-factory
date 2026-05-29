@@ -71,6 +71,12 @@ var generic_seed_growth_seconds: float = 2.0
 var generic_crop_capacity: int = 5
 var generic_seed_output_count: int = 1
 
+# --- Entity movement easing ---
+# Shared ramp profile applied to every entity that walks toward a target
+# (prey, bone slaves, future creatures). One knob set here retunes them all.
+var movement_ramp_seconds: float = 0.35
+var movement_ramp_start_fraction: float = 0.25
+
 # --- Crop field plot tuning ---
 # The crop field always builds CROP_FIELD_MAX_PLOTS plots in a fixed grid; the
 # number that are currently visible/accept seeds is gated by
@@ -90,7 +96,7 @@ const CROP_PLOT_UNLOCK_ORDER: Array[Vector2i] = [
 ]
 # Base plot count (1..CROP_FIELD_MAX_PLOTS). Tune freely here for local dev;
 # upgrades stack on top through the "crop_field_plot_count" tuning key.
-var crop_field_plot_count: int = CROP_FIELD_MAX_PLOTS
+var crop_field_plot_count: int = 14
 var prey_animal_fa_cap: int = 6
 var prey_spawn_min_seconds: float = 0.5
 var prey_spawn_max_seconds: float = 1.0
@@ -1093,6 +1099,18 @@ func get_bone_slave_move_speed_px_per_second() -> float:
 		0.0,
 		bone_slave_move_speed_px_per_second
 		+ get_tuning_float_bonus("bone_slave_move_speed_px_per_second")
+	)
+
+# Shared eased-locomotion tuning. Both prey and bone slaves (and future
+# entities) read these so changing them retunes the whole feel at once.
+func get_movement_ramp_seconds() -> float:
+	return maxf(0.01, movement_ramp_seconds + get_tuning_float_bonus("movement_ramp_seconds"))
+
+func get_movement_ramp_start_fraction() -> float:
+	return clampf(
+		movement_ramp_start_fraction + get_tuning_float_bonus("movement_ramp_start_fraction"),
+		0.0,
+		1.0
 	)
 
 func get_bone_slave_wander_retarget_min_seconds() -> float:
