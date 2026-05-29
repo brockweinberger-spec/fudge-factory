@@ -26,6 +26,13 @@ const WANDER_PAUSE_MAX_SECONDS: float = 0.85
 const PURSUIT_REPATH_DISTANCE_PX: float = 1.0
 const DEFAULT_SLAVE_SIZE: Vector2 = Vector2(72.0, 36.0)
 const ROUTE_OBSTACLE_LANE_EPSILON_PX: float = 2.0
+# Depth (perpendicular to the entered edge) of the band a travel landing may fall
+# within. The landing hugs the edge nearest the approach waypoint.
+const AREA_LANDING_EDGE_BAND_PX: float = 35.0
+const EDGE_LEFT: String = "left"
+const EDGE_RIGHT: String = "right"
+const EDGE_TOP: String = "top"
+const EDGE_BOTTOM: String = "bottom"
 
 # Area ids a slave can be assigned to. The assigned area drives both the travel
 # destination and where the slave wanders; loose-resource pickup stays gated to
@@ -605,25 +612,28 @@ func _random_actor_position_in_rect(rect: Rect2, actor_size: Vector2) -> Vector2
 
 func _build_route(slave: Control, goal_rect: Rect2) -> Array[Vector2]:
 	# Generalized inter-area route builder. Returns waypoints from the slave's
-	# current position to a jittered point inside goal_rect, routing around the
-	# creature area (the only obstacle) by passing just below it when a straight
-	# line would clip it. Jittered goal/lane positions keep multiple slaves from
-	# tracing the exact same path. Assumes no play area sits above the creature
-	# area, which holds for the current layout.
+	# current position to a landing point in goal_rect, routing around the creature
+	# area (the only obstacle) by passing just below it when a straight line would
+	# clip it. The landing is chosen by _choose_edge_landing from the last waypoint
+	# before the area, so the entity enters along the nearest edge. Assumes no play
+	# area sits above the creature area, which holds for the current layout.
 	var actor_size := _get_control_size(slave, DEFAULT_SLAVE_SIZE)
 	var start := slave.global_position
-	var goal := _random_actor_position_in_rect(goal_rect, actor_size)
 	var blocked := _creature_blocked_rect(actor_size)
+	# Representative target for routing decisions: the legal landing point nearest
+	# the start. Using the area (not the final landing) keeps the around-creature
+	# decision stable while the exact landing is chosen from the last waypoint.
+	var area_ref := _clamp_point_to_rect(start, _get_top_left_rect_inside(goal_rect, actor_size))
 
 	# Direct run when the straight segment never enters the blocked region.
-	if not _segment_intersects_rect(start, goal, blocked):
-		return [goal]
+	if not _segment_intersects_rect(start, area_ref, blocked):
+		return [_choose_edge_landing(start, goal_rect, actor_size)]
 
 	# A "lane" just below the blocked region is always clear; cross under there.
 	var lane_y: float = blocked.position.y + blocked.size.y + ROUTE_OBSTACLE_LANE_EPSILON_PX
 	var left_lane_x: float = blocked.position.x - ROUTE_OBSTACLE_LANE_EPSILON_PX
 	var right_lane_x: float = blocked.position.x + blocked.size.x + ROUTE_OBSTACLE_LANE_EPSILON_PX
-	var goal_lane_x: float = left_lane_x if goal.x <= blocked.get_center().x else right_lane_x
+	var goal_lane_x: float = left_lane_x if area_ref.x <= blocked.get_center().x else right_lane_x
 
 	var route: Array[Vector2] = []
 	var cursor := start
@@ -634,14 +644,71 @@ func _build_route(slave: Control, goal_rect: Rect2) -> Array[Vector2]:
 		var drop := Vector2(start.x, lane_y)
 		route.append(drop)
 		cursor = drop
-	# If a straight run to the goal would still clip the area, cross beneath it to
-	# the goal's side first.
-	if _segment_intersects_rect(cursor, goal, blocked):
+	# If a straight run to the area would still clip it, cross beneath the creature
+	# to the destination's side first.
+	if _segment_intersects_rect(cursor, area_ref, blocked):
 		var cross := Vector2(goal_lane_x, lane_y)
 		route.append(cross)
 		cursor = cross
-	route.append(goal)
+	# Land along the edge of the area nearest the final waypoint (cursor).
+	route.append(_choose_edge_landing(cursor, goal_rect, actor_size))
 	return route
+
+func _choose_edge_landing(approach: Vector2, goal_rect: Rect2, actor_size: Vector2) -> Vector2:
+	# Choose a landing top-left position inside goal_rect along the edge nearest the
+	# approach point (the last waypoint before this area). The landing sits within
+	# AREA_LANDING_EDGE_BAND_PX of that edge; along the edge it is random, except a y
+	# already aligned with a legal landing y is kept so the entity enters straight.
+	var allowed := _get_top_left_rect_inside(goal_rect, actor_size)
+	if allowed.size.x <= 0.0 or allowed.size.y <= 0.0:
+		return _clamp_point_to_rect(approach, allowed)
+	var left: float = allowed.position.x
+	var right: float = allowed.position.x + allowed.size.x
+	var top: float = allowed.position.y
+	var bottom: float = allowed.position.y + allowed.size.y
+	var band_x: float = minf(AREA_LANDING_EDGE_BAND_PX, allowed.size.x)
+	var band_y: float = minf(AREA_LANDING_EDGE_BAND_PX, allowed.size.y)
+	match _nearest_rect_edge(approach, goal_rect):
+		EDGE_LEFT:
+			return Vector2(_rng.randf_range(left, left + band_x), _aligned_or_random(approach.y, top, bottom))
+		EDGE_RIGHT:
+			return Vector2(_rng.randf_range(right - band_x, right), _aligned_or_random(approach.y, top, bottom))
+		EDGE_TOP:
+			return Vector2(_rng.randf_range(left, right), _rng.randf_range(top, top + band_y))
+		_:
+			return Vector2(_rng.randf_range(left, right), _rng.randf_range(bottom - band_y, bottom))
+
+func _aligned_or_random(approach_value: float, lo: float, hi: float) -> float:
+	# Keep the approach coordinate when it is already within the legal range so the
+	# entity enters straight; otherwise pick a random value along the edge.
+	if approach_value >= lo and approach_value <= hi:
+		return approach_value
+	return _rng.randf_range(lo, hi)
+
+func _nearest_rect_edge(point: Vector2, rect: Rect2) -> String:
+	# Return the id of the rect edge nearest to point (distance to the edge
+	# segment). Used to decide which edge a travelling entity lands along.
+	var corner_tl := rect.position
+	var corner_tr := Vector2(rect.position.x + rect.size.x, rect.position.y)
+	var corner_br := rect.position + rect.size
+	var corner_bl := Vector2(rect.position.x, rect.position.y + rect.size.y)
+	var nearest_edge := EDGE_LEFT
+	var nearest_dist := _distance_to_segment(point, corner_tl, corner_bl)
+	var d_right := _distance_to_segment(point, corner_tr, corner_br)
+	if d_right < nearest_dist:
+		nearest_dist = d_right
+		nearest_edge = EDGE_RIGHT
+	var d_top := _distance_to_segment(point, corner_tl, corner_tr)
+	if d_top < nearest_dist:
+		nearest_dist = d_top
+		nearest_edge = EDGE_TOP
+	var d_bottom := _distance_to_segment(point, corner_bl, corner_br)
+	if d_bottom < nearest_dist:
+		nearest_edge = EDGE_BOTTOM
+	return nearest_edge
+
+func _distance_to_segment(point: Vector2, a: Vector2, b: Vector2) -> float:
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b))
 
 func _creature_blocked_rect(actor_size: Vector2) -> Rect2:
 	# The set of slave top-left positions whose body would overlap the creature
