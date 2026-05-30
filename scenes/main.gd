@@ -46,6 +46,7 @@ const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 @onready var creature: Control = get_node_or_null("%Creature") as Control
 @onready var prey_director: Node = get_node_or_null("PreyDirector")
 @onready var bone_slave_director: Node = get_node_or_null("BoneSlaveDirector")
+@onready var crop_field: Control = get_node_or_null("UILayout/SafeMargin/LayoutCanvas/CropField") as Control
 
 @onready var meters_stack: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupA/MetersStack")
 @onready var resources_placeholder: Control = get_node("UILayout/SafeMargin/LayoutCanvas/GroupC/ResourcesPlaceholder")
@@ -266,6 +267,16 @@ func _ready() -> void:
 		var prey_fed_callable := Callable(self, "_on_creature_prey_fed")
 		if not creature.is_connected("prey_fed", prey_fed_callable):
 			creature.connect("prey_fed", prey_fed_callable)
+
+	# Relay CropField loose-seed lifecycle to the bone slave director so a
+	# seed-planting slave can target landed seeds (and skip ones in motion/dragged).
+	if crop_field != null and is_instance_valid(crop_field):
+		if crop_field.has_signal("loose_seed_spawned") and not crop_field.is_connected("loose_seed_spawned", Callable(self, "_on_crop_field_loose_seed_spawned")):
+			crop_field.connect("loose_seed_spawned", Callable(self, "_on_crop_field_loose_seed_spawned"))
+		if crop_field.has_signal("loose_seed_motion_changed") and not crop_field.is_connected("loose_seed_motion_changed", Callable(self, "_on_crop_field_loose_seed_motion_changed")):
+			crop_field.connect("loose_seed_motion_changed", Callable(self, "_on_crop_field_loose_seed_motion_changed"))
+		if crop_field.has_signal("loose_seed_removed") and not crop_field.is_connected("loose_seed_removed", Callable(self, "_on_crop_field_loose_seed_removed")):
+			crop_field.connect("loose_seed_removed", Callable(self, "_on_crop_field_loose_seed_removed"))
 
 	_refresh_all_registered_resource_rows()
 	_refresh_currency_and_satiety_ui()
@@ -1463,6 +1474,29 @@ func _set_bone_slave_resource_collectible_in_motion(resource_ctrl: Control, is_i
 		return
 	if bone_slave_director.has_method("set_resource_collectible_in_motion"):
 		bone_slave_director.call("set_resource_collectible_in_motion", resource_ctrl, is_in_motion)
+
+func _on_crop_field_loose_seed_spawned(seed_ctrl: Control) -> void:
+	# CropField owns seed spawning; the director tracks them as collection targets
+	# for seed-planting slaves. Mirrors the resource-collectible registration path.
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if bone_slave_director.has_method("register_loose_seed"):
+		bone_slave_director.call("register_loose_seed", seed_ctrl)
+
+func _on_crop_field_loose_seed_motion_changed(seed_ctrl: Control, is_in_motion: bool) -> void:
+	# Settle/drag tweens mark seeds in motion so a slave only targets landed seeds.
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if bone_slave_director.has_method("set_loose_seed_in_motion"):
+		bone_slave_director.call("set_loose_seed_in_motion", seed_ctrl, is_in_motion)
+
+func _on_crop_field_loose_seed_removed(seed_ctrl: Control) -> void:
+	# Player planting consumes a loose seed (it lingers during growth before it is
+	# freed), so drop the director's claim/registration immediately.
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if bone_slave_director.has_method("unregister_loose_seed"):
+		bone_slave_director.call("unregister_loose_seed", seed_ctrl)
 
 func _refresh_currency_and_satiety_ui() -> void:
 	# Refreshes the cash label with current money and the wallet size.

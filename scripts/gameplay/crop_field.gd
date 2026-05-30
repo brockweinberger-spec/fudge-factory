@@ -5,6 +5,15 @@ class_name CropField
 # passive seed placement avoidance, 16 plot states, crop growth, crop capacity
 # reservations for prey, and crop capacity tooltips.
 
+# Loose-seed handoffs for the bone slave seed-planting task. Main relays these to
+# BoneSlaveDirector so a collecting slave can target landed seeds (and ignore ones
+# still mid-flight or being dragged). Removal is handled director-side via the
+# seed's tree_exiting, with loose_seed_removed covering the player-plant case where
+# the seed lingers during growth before it is freed.
+signal loose_seed_spawned(seed: Control)
+signal loose_seed_motion_changed(seed: Control, is_in_motion: bool)
+signal loose_seed_removed(seed: Control)
+
 @export var seed_scene: PackedScene
 @export var crop_scene: PackedScene
 @export var seed_button_path: NodePath
@@ -245,6 +254,8 @@ func _on_seed_drag_started(seed_ctrl: Control) -> void:
 		return
 	_seed_landing_reservations.erase(seed_ctrl)
 	_kill_seed_settle_tween(seed_ctrl)
+	# Player grabbed it: mark in motion so no slave targets a seed mid-drag.
+	loose_seed_motion_changed.emit(seed_ctrl, true)
 
 func try_accept_seed(seed_ctrl: Control) -> bool:
 	# A seed is consumed only when its center is released over an empty plot.
@@ -263,6 +274,9 @@ func _register_loose_seed(seed_ctrl: Control) -> void:
 		return
 	if not _loose_seeds.has(seed_ctrl):
 		_loose_seeds.append(seed_ctrl)
+		# Announce the new loose seed so the director can track it as a collection
+		# target; it starts in motion and is marked landed when its settle finishes.
+		loose_seed_spawned.emit(seed_ctrl)
 		seed_ctrl.tree_exited.connect(func():
 			_loose_seeds.erase(seed_ctrl)
 			_seed_landing_reservations.erase(seed_ctrl)
@@ -273,12 +287,17 @@ func _unregister_loose_seed(seed_ctrl: Control) -> void:
 	_loose_seeds.erase(seed_ctrl)
 	_seed_landing_reservations.erase(seed_ctrl)
 	_kill_seed_settle_tween(seed_ctrl)
+	# Drop the director's claim immediately: when the player plants this seed it
+	# lingers during the growth move/timer, so a slave must stop targeting it now.
+	loose_seed_removed.emit(seed_ctrl)
 
 func _settle_loose_seed(seed_ctrl: Control, preferred_position: Vector2) -> void:
 	if seed_ctrl == null or not is_instance_valid(seed_ctrl):
 		return
 	_register_loose_seed(seed_ctrl)
 	_kill_seed_settle_tween(seed_ctrl)
+	# In motion while the settle tween runs so the director skips it until landed.
+	loose_seed_motion_changed.emit(seed_ctrl, true)
 	var target_position := _find_non_overlapping_seed_position(seed_ctrl, preferred_position)
 	_seed_landing_reservations[seed_ctrl] = Rect2(target_position, _get_control_size(seed_ctrl))
 	var tween := create_tween()
@@ -292,6 +311,8 @@ func _settle_loose_seed(seed_ctrl: Control, preferred_position: Vector2) -> void
 		_seed_landing_reservations.erase(seed_ctrl)
 		if _seed_settle_tweens.get(seed_ctrl, null) == tween:
 			_seed_settle_tweens.erase(seed_ctrl)
+		# Landed: now collectable by a seed-planting slave.
+		loose_seed_motion_changed.emit(seed_ctrl, false)
 	)
 
 func _kill_seed_settle_tween(seed_ctrl: Control) -> void:
@@ -537,18 +558,12 @@ func _find_empty_plot_under_seed(seed_ctrl: Control) -> Control:
 	return null
 
 func _grow_seed_on_plot(seed_ctrl: Control, plot: Control) -> void:
-	# Successful planting centers the seed on the plot, waits the authored growth
-	# duration, then replaces the seed with the crop actor for that seed type.
+	# Player drop path: reserve the plot, center the dropped seed on it, wait the
+	# authored growth duration with the seed visible, free the seed, then spawn the
+	# crop through the shared growth tail.
 	var seed_type_id := _get_seed_type_id(seed_ctrl)
 	var crop_type_id := GameState.get_crop_type_for_seed(seed_type_id)
-	_plot_state[plot] = {
-		"state": "growing",
-		"crop": null,
-		"crop_type_id": crop_type_id,
-		"remaining_capacity": 0,
-		"reserved_capacity": 0,
-		"reservations": {},
-	}
+	_set_plot_growing(plot, crop_type_id)
 	if seed_ctrl.has_method("set_drag_enabled"):
 		seed_ctrl.call("set_drag_enabled", false)
 
@@ -564,8 +579,62 @@ func _grow_seed_on_plot(seed_ctrl: Control, plot: Control) -> void:
 
 	if seed_ctrl != null and is_instance_valid(seed_ctrl):
 		seed_ctrl.queue_free()
-	# Defensive: if the plot was locked (or its state otherwise reset) while the
-	# growth timer ran, skip the crop spawn so hidden plots stay empty.
+	_finish_plot_growth(plot, crop_type_id)
+
+func is_plot_plantable(plot: Control) -> bool:
+	# A plot a bone slave (or player) may plant in right now: visible/unlocked and
+	# currently empty (not growing or already cropped).
+	if plot == null or not is_instance_valid(plot):
+		return false
+	if not _is_plot_unlocked(plot):
+		return false
+	var state: Dictionary = _plot_state.get(plot, {})
+	return String(state.get("state", "empty")) == "empty"
+
+func get_plantable_plots() -> Array[Control]:
+	# Snapshot of plots a seed-planting slave can target this pass. The director
+	# adds its own one-slave-per-plot ownership on top of this.
+	var result: Array[Control] = []
+	for plot in _plots:
+		if is_plot_plantable(plot):
+			result.append(plot)
+	return result
+
+func plant_seed_in_plot(plot: Control, seed_type_id: String) -> bool:
+	# Bone-slave planting entry point. Returns false if the plot is no longer
+	# plantable (e.g. the player just claimed it) so the slave keeps its carried
+	# seed and retargets. On success the plot grows the crop for this seed type
+	# with no loose-seed visual (the slave carries an abstract seed).
+	if not is_plot_plantable(plot):
+		return false
+	var crop_type_id := GameState.get_crop_type_for_seed(seed_type_id)
+	_set_plot_growing(plot, crop_type_id)
+	_grow_planted_plot(plot, crop_type_id)
+	return true
+
+func _grow_planted_plot(plot: Control, crop_type_id: String) -> void:
+	# Async growth for a slave-planted plot: wait the authored growth duration,
+	# then spawn the crop through the shared tail.
+	var delay_seconds: float = GameState.get_generic_seed_growth_seconds()
+	if delay_seconds > 0.0:
+		await get_tree().create_timer(delay_seconds).timeout
+	_finish_plot_growth(plot, crop_type_id)
+
+func _set_plot_growing(plot: Control, crop_type_id: String) -> void:
+	# Reserve a plot for growth so it stops accepting new seeds while it grows.
+	_plot_state[plot] = {
+		"state": "growing",
+		"crop": null,
+		"crop_type_id": crop_type_id,
+		"remaining_capacity": 0,
+		"reserved_capacity": 0,
+		"reservations": {},
+	}
+
+func _finish_plot_growth(plot: Control, crop_type_id: String) -> void:
+	# Shared growth tail for player drops and slave planting. Defensive: if the
+	# plot was locked (or its state otherwise reset) while the growth timer ran,
+	# skip the crop spawn so hidden/reset plots stay empty.
 	var current_state: Dictionary = _plot_state.get(plot, {})
 	if String(current_state.get("state", "empty")) != "growing":
 		return

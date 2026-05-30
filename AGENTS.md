@@ -26,10 +26,10 @@ Architecture
 - `scripts/GameState.gd` - shared run-state and tuning source. Owns cash, resources, wallet caps, satiety tiers, seed/crop/prey/creature tuning, upgrade-applied modifiers, and transactional helpers. UI reads via signals/getters and never mutates state directly.
 - `scenes/main.gd` - scene orchestration. Wires HUD/options/upgrades/resources, creature resource drops, passive-object placement/avoidance, and bone-slave handoffs.
 - `scripts/gameplay/creature.gd` - visible creature, creature area, prey drop target, satiety tooltip, growth claim/reward bar.
-- `scripts/gameplay/crop_field.gd` - seed button output, loose seed placement, crop plots, crop growth, crop capacity, crop tooltips, and prey crop reservations.
+- `scripts/gameplay/crop_field.gd` - seed button output, loose seed placement, crop plots, crop growth, crop capacity, crop tooltips, prey crop reservations, and the bone-slave planting API (plantable-plot queries, `plant_seed_in_plot`) plus loose-seed lifecycle signals relayed to the bone slave director.
 - `scripts/gameplay/prey_director.gd` / `prey_animal.gd` - prey spawning, staging wander, crop assignment, eating, fattened exit, drag-feed handoff, and cleanup.
 - `scripts/gameplay/resource_drop_director.gd` and `scripts/resource_collectible.gd` - creature-produced resource drops, click collection, wallet-cap checks, and bone-slave collection handoff.
-- `scripts/gameplay/bone_slave_director.gd` - bone slave worker loop: population sync to cap, seed-area entry, obstacle-aware inter-area travel, in-area wandering, and loose-resource assignment/pickup.
+- `scripts/gameplay/bone_slave_director.gd` - bone slave worker loop: population sync to cap, seed-area entry, obstacle-aware inter-area travel, in-area wandering, and a generic pursue/overlap/pickup-delay/act interaction loop. Two tasks, chosen by assigned area: resource collection (Resource Area) and seed planting (Crop Area), the latter a two-job collect-then-plant cycle.
 - `scripts/gameplay/entity_movement.gd` - shared ease-in/cruise/ease-out movement helper used by every entity director that walks an actor toward a target; tuning lives on `GameState` so one knob retunes prey, bone slaves, and future entities together.
 - Focused subsystem scripts handle larger features; do not grow `main.gd` when a feature has a clear owner.
 
@@ -56,7 +56,7 @@ Passive object placement
 Loose passive objects use shared/generic avoidance/landing rules where applicable: seeds, creature-dropped resources, and future passive drops.
 
 Bone slaves / dormant minions
-Bone slaves are the live worker system for loose resource pickup. Each slave has an assigned area (default Resource Area); it enters via the Seed Area, then travels to its assigned area routing around the Creature Area (never through it) and wanders there. Resource pickup runs only in the Resource Area; per-area tasks for other areas are not yet wired. Minion rats are dormant with cap 0; retained minion code is legacy reference/compatibility only. Do not revive old fudge, container, or eat/transport jobs.
+Bone slaves are the live worker system. Each slave has an assigned area (default Resource Area), which is the task lever; it enters via the Seed Area, then travels to its working area routing around the Creature Area (never through it) and wanders there. Resource-Area assignment runs loose-resource pickup. Crop-Area assignment runs the seed-planting task: the slave collects loose seeds in the Seed Area (pressing the seed button to make more when none are available, capped by `bone_slave_seed_carry_capacity`), carries seed types, travels to the Crop Field, and plants one seed per empty plot (matching crop type), then returns to collect again. Its working area follows the current job (collecting -> Seed Area, planting -> Crop Field); the assigned area stays fixed. Seed/Staging/Exit assignment only wanders. Minion rats are dormant with cap 0; retained minion code is legacy reference/compatibility only. Do not revive old fudge, container, or eat/transport jobs.
 
 Removed legacy systems
 Door, fudge production, containers, pathogen, chum, wild-rat behavior, trad-animal behavior, cheese crumbs, resource feeding, and auto-feed are removed from the live game. New work should not reference them except to safely delete or quarantine dormant legacy code.

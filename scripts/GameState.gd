@@ -387,6 +387,9 @@ var bone_slave_wander_retarget_max_seconds: float = 3.0
 var bone_slave_resource_pickup_duration_seconds: float = 0.2
 var bone_slave_resource_pickup_cleanup_radius_px: float = 160.0
 var bone_slave_resource_pickup_cleanup_duration_seconds: float = 4.0
+# Max loose seeds a seed-planting bone slave carries before it leaves the seed
+# area to plant. Read live by BoneSlaveDirector each decision pass.
+var bone_slave_seed_carry_capacity: int = 3
 
 # Dormant legacy minion population cap. Bone slaves are the live worker system;
 # this stays at 0 so retained old minion code remains inert.
@@ -435,6 +438,7 @@ var resource_sell_optimal_benchmark_cents: int = 25
 const SUPPORTED_UPGRADE_TUNING_INT_KEYS: Array[String] = [
 	"cash_wallet_capacity_cents",
 	"bone_slave_cap",
+	"bone_slave_seed_carry_capacity",
 	"crop_field_plot_count",
 ]
 
@@ -1147,6 +1151,9 @@ func get_bone_slave_resource_pickup_cleanup_duration_seconds() -> float:
 		bone_slave_resource_pickup_cleanup_duration_seconds
 		+ get_tuning_float_bonus("bone_slave_resource_pickup_cleanup_duration_seconds")
 	)
+
+func get_bone_slave_seed_carry_capacity() -> int:
+	return maxi(1, bone_slave_seed_carry_capacity + get_tuning_int_bonus("bone_slave_seed_carry_capacity"))
 
 func get_minion_rat_fa_cap() -> int:
 	return maxi(0, minion_rat_fa_cap + get_tuning_int_bonus("minion_rat_fa_cap"))
