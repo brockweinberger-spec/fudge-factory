@@ -30,6 +30,7 @@ Architecture
 - `scripts/gameplay/prey_director.gd` / `prey_animal.gd` - prey spawning, staging wander, crop assignment, eating, fattened exit, drag-feed handoff, and cleanup.
 - `scripts/gameplay/resource_drop_director.gd` and `scripts/resource_collectible.gd` - creature-produced resource drops, click collection, wallet-cap checks, and bone-slave collection handoff.
 - `scripts/gameplay/bone_slave_director.gd` - bone slave worker loop: population sync to cap, seed-area entry, obstacle-aware inter-area travel, in-area wandering, and loose-resource assignment/pickup.
+- `scripts/gameplay/entity_movement.gd` - shared ease-in/cruise/ease-out movement helper used by every entity director that walks an actor toward a target; tuning lives on `GameState` so one knob retunes prey, bone slaves, and future entities together.
 - Focused subsystem scripts handle larger features; do not grow `main.gd` when a feature has a clear owner.
 
 Upgrade tree
