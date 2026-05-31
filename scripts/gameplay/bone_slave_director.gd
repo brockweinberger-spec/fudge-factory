@@ -6,12 +6,12 @@ class_name BoneSlaveDirector
 # generic "pursue -> overlap -> pickup delay -> act" interaction loop shared by all
 # tasks. Tasks are selected by assigned area:
 # - Resource collection (AREA_RESOURCE): collect loose creature-drop resources.
-# - Seed collection (AREA_SEED): gather loose seeds and press the seed button to make
-#   more, staying in the seed area; stops at a full carry (no planting step).
-# - Seed planting (AREA_CROP): a two-job loop that collects/makes seeds in the seed
-#   area, carries up to a capacity, then plants one seed per empty crop plot.
-# The job (collecting vs planting) is internal per-slave state used by AREA_CROP to
-# drive which area the slave works in; the assigned area stays the single lever.
+# - Seed collect/plant (AREA_SEED or AREA_CROP): one two-phase job. An empty carry
+#   collects/makes seeds in the seed area up to a capacity; a full carry plants one
+#   seed per empty crop plot; a partial carry plants if in the crop field, collects if
+#   in the seed area. Assigning either area is just an entry point to the same job.
+# The phase (collecting vs planting) is internal per-slave state resolved from carry +
+# location; it drives which area the slave works in. The assigned area stays the lever.
 
 @export var bone_slave_scene: PackedScene
 @export var animal_layer_path: NodePath
@@ -26,8 +26,8 @@ const STATE_TRAVELING: String = "traveling"
 const STATE_WANDERING: String = "wandering"
 const STATE_PURSUING: String = "pursuing"
 const STATE_PICKING: String = "picking"
-# Seed-planting jobs. Only meaningful while assigned AREA_CROP; they pick the
-# slave's working area (collecting -> seed area, planting -> crop field).
+# Seed-task phases. Meaningful while assigned the seed area or crop field; they pick
+# the slave's working area (collecting -> seed area, planting -> crop field).
 const SEED_JOB_COLLECTING: String = "collecting"
 const SEED_JOB_PLANTING: String = "planting"
 # Interaction target kinds. The current target's kind drives eligibility, which
@@ -53,11 +53,10 @@ const EDGE_TOP: String = "top"
 const EDGE_BOTTOM: String = "bottom"
 
 # Area ids a slave can be assigned to. The assigned area is the task lever:
-# AREA_RESOURCE runs resource collection (gated to the resource area), AREA_SEED runs
-# seed collection (gather loose seeds + press the seed button, in the seed area),
-# AREA_CROP runs the full seed-planting task (collect in the seed area, then plant in
-# the crop field across its two jobs), and the rest only wander. Set per slave via
-# set_slave_assigned_area.
+# AREA_RESOURCE runs resource collection (gated to the resource area); AREA_SEED and
+# AREA_CROP are two entry points to the one seed collect/plant task (collect in the
+# seed area, plant in the crop field, phase resolved from carry + location); the rest
+# only wander. Set per slave via set_slave_assigned_area.
 const AREA_SEED: String = "seed"
 const AREA_STAGING: String = "staging"
 const AREA_RESOURCE: String = "resource"
@@ -95,8 +94,8 @@ var _cleanup_elapsed_by_slave: Dictionary = {}
 var _pursuit_target_by_slave: Dictionary = {}
 var _wander_pause_remaining_by_slave: Dictionary = {}
 # Per-slave assigned area id (see AREA_*). The static lever: AREA_RESOURCE runs
-# resource collection, AREA_SEED runs seed collection, AREA_CROP runs the full
-# seed-planting task, others wander only.
+# resource collection, AREA_SEED and AREA_CROP both run the one seed collect/plant
+# task, others wander only.
 # Defaults to AREA_RESOURCE so existing collection behavior is unchanged.
 var _assigned_area_by_slave: Dictionary = {}
 # Seed-planting per-slave state: current job and the seed types currently carried
@@ -450,17 +449,8 @@ func _complete_seed_pickup(slave: Control, seed_ctrl: Control) -> void:
 	slave.call("reset_pickup_elapsed")
 	if seed_ctrl != null and is_instance_valid(seed_ctrl):
 		seed_ctrl.queue_free()
-	# Carry full: crop-area slaves switch to planting and travel to the crop field;
-	# seed-area slaves have no planting step, so they stop and wander the seed area.
-	if _carried_seed_count(slave) >= _carry_capacity():
-		_clear_cleanup_mode(slave)
-		if _slave_has_planting_job(slave):
-			_set_seed_job(slave, SEED_JOB_PLANTING)
-			_route_slave_to_working_area(slave)
-		else:
-			_choose_new_wander_route(slave)
-		return
-	# Otherwise keep collecting (cluster cleanup -> next seed -> press the button).
+	# Re-dispatch: the phase resolver promotes a now-full carry to planting (routing to
+	# the crop field) and otherwise keeps the slave collecting in the seed area.
 	if _assign_best_work_target_to_slave(slave):
 		return
 	_choose_new_wander_route(slave)
@@ -489,35 +479,41 @@ func _complete_seed_planting(slave: Control, plot: Control) -> void:
 	slave.call("reset_pickup_elapsed")
 	if planted:
 		_pop_carried_seed(slave)
-	# Out of seeds -> head back to the seed area to collect more.
-	if _carried_seed_count(slave) <= 0:
-		_set_seed_job(slave, SEED_JOB_COLLECTING)
-		_route_slave_to_working_area(slave)
-		return
-	# Still carrying: plant the next empty plot, or wander until one frees up.
+	# Re-dispatch: an emptied carry resolves back to collecting (routing to the seed
+	# area); a remaining carry keeps planting the next empty plot.
 	if _assign_best_work_target_to_slave(slave):
 		return
 	_choose_new_wander_route(slave)
 
 func _assign_best_work_target_to_slave(slave: Control) -> bool:
-	# Task/job dispatch for "claim the best target to work next". Resource-area
-	# slaves collect resources; seed-area slaves run seed collection only; crop-area
-	# slaves collect/make seeds while collecting and plant while planting; the rest
-	# only wander (no work).
+	# Task dispatch for "claim the best target to work next". Resource-area slaves
+	# collect resources; seed-area and crop-area slaves run the one seed task (collect
+	# in the seed area, plant in the crop field, phase chosen by carry + location); the
+	# rest only wander (no work).
 	if not _is_slave_ready_for_work(slave):
 		return false
 	var area := get_slave_assigned_area(slave)
 	if area == AREA_RESOURCE:
 		return _assign_collection_target(slave, TARGET_KIND_RESOURCE)
-	if area == AREA_SEED:
-		# Seed-area slaves run the collecting half of the seed task only (gather loose
-		# seeds, press the button to make more); they never travel off to plant.
-		return _assign_seed_collection_target(slave)
-	if area == AREA_CROP:
-		if _get_seed_job(slave) == SEED_JOB_PLANTING:
-			return _assign_planting_target(slave)
-		return _assign_seed_collection_target(slave)
+	if _slave_runs_seed_task(slave):
+		return _assign_seed_task_target(slave)
 	return false
+
+func _assign_seed_task_target(slave: Control) -> bool:
+	# The seed task is one job with two phases. Resolve the phase from carry + current
+	# location, then work the matching area -- or travel to it first when the slave is
+	# standing in the wrong one (e.g. it just filled its carry in the seed area and now
+	# needs the crop field to plant).
+	var phase := _resolve_seed_phase(slave)
+	_set_seed_job(slave, phase)
+	var work_area: String = AREA_CROP if phase == SEED_JOB_PLANTING else AREA_SEED
+	if not _is_slave_in_area(slave, work_area):
+		_clear_cleanup_mode(slave)
+		_route_slave_to_working_area(slave)
+		return true
+	if phase == SEED_JOB_PLANTING:
+		return _assign_planting_target(slave)
+	return _assign_seed_collection_target(slave)
 
 func _assign_collection_target(slave: Control, kind: String) -> bool:
 	# Shared loose-object collection (resources or seeds): prefer the active cleanup
@@ -535,17 +531,9 @@ func _assign_collection_target(slave: Control, kind: String) -> bool:
 	return true
 
 func _assign_seed_collection_target(slave: Control) -> bool:
-	# Collecting job: grab landed seeds first; if none are reachable and the carry
-	# is not yet covered by existing/in-flight seeds, go press the seed button.
-	if _carried_seed_count(slave) >= _carry_capacity():
-		# Full carry: crop-area slaves become planters; seed-area slaves have no
-		# planting step, so there is nothing left to collect (caller wanders).
-		if not _slave_has_planting_job(slave):
-			return false
-		_set_seed_job(slave, SEED_JOB_PLANTING)
-		_clear_cleanup_mode(slave)
-		_route_slave_to_working_area(slave)
-		return true
+	# Collecting phase: grab landed seeds first; if none are reachable and the carry
+	# is not yet covered by existing/in-flight seeds, go press the seed button. The
+	# phase resolver promotes a full carry to planting before this runs.
 	if _assign_collection_target(slave, TARGET_KIND_SEED):
 		return true
 	if _should_press_seed_button(slave) and _seed_button != null and is_instance_valid(_seed_button):
@@ -557,13 +545,9 @@ func _assign_seed_collection_target(slave: Control) -> bool:
 	return false
 
 func _assign_planting_target(slave: Control) -> bool:
-	# Planting job: claim the nearest empty crop plot (one slave per plot). No
-	# cleanup clustering; plots are a fixed grid.
-	if _carried_seed_count(slave) <= 0:
-		# Nothing to plant -> head back to the seed area to collect more.
-		_set_seed_job(slave, SEED_JOB_COLLECTING)
-		_route_slave_to_working_area(slave)
-		return true
+	# Planting phase: claim the nearest empty crop plot (one slave per plot). No
+	# cleanup clustering; plots are a fixed grid. The phase resolver sends an empty
+	# carry back to collecting before this runs.
 	var best := _find_nearest_target_for_slave(slave, _get_candidates_for_kind(TARGET_KIND_PLOT), TARGET_KIND_PLOT)
 	if best == null:
 		return false
@@ -835,20 +819,24 @@ func _is_slave_ready_for_work(slave: Control) -> bool:
 
 func _get_slave_working_area(slave: Control) -> String:
 	# The area a slave should currently be in. Resource collection stays in the
-	# resource area; the seed-planting task (assigned AREA_CROP) flips between the
-	# seed area (collecting) and the crop field (planting) with its job. Other
-	# assignments wander their own area.
-	var assigned := get_slave_assigned_area(slave)
-	if assigned == AREA_CROP:
-		if _get_seed_job(slave) == SEED_JOB_PLANTING:
+	# resource area; the seed task (assigned to the seed area or crop field) flips its
+	# working area with its resolved phase (collecting -> seed area, planting -> crop
+	# field). Other assignments wander their own area.
+	if _slave_runs_seed_task(slave):
+		if _resolve_seed_phase(slave) == SEED_JOB_PLANTING:
 			return AREA_CROP
 		return AREA_SEED
-	return assigned
+	return get_slave_assigned_area(slave)
 
-func _is_slave_inside_working_area(slave: Control) -> bool:
+func _is_slave_in_area(slave: Control, area_id: String) -> bool:
+	# True when the slave's whole rect sits inside the given area, matching the
+	# enclosure test used to decide when a slave has reached its working area.
 	if slave == null or not is_instance_valid(slave):
 		return false
-	return _get_area_rect(_get_slave_working_area(slave)).encloses(slave.get_global_rect())
+	return _get_area_rect(area_id).encloses(slave.get_global_rect())
+
+func _is_slave_inside_working_area(slave: Control) -> bool:
+	return _is_slave_in_area(slave, _get_slave_working_area(slave))
 
 func _get_interaction_area_rect(kind: String) -> Rect2:
 	# The area a slave must stay inside while positioning to overlap its target. The
@@ -866,10 +854,28 @@ func _get_interaction_area_rect(kind: String) -> Rect2:
 		_:
 			return _get_resource_area_rect()
 
-func _slave_has_planting_job(slave: Control) -> bool:
-	# Only crop-area slaves carry seeds to the crop field and plant; seed-area slaves
-	# run the collecting half of the same task and stop at a full carry instead.
-	return get_slave_assigned_area(slave) == AREA_CROP
+func _slave_runs_seed_task(slave: Control) -> bool:
+	# Both the seed area and the crop field are entry points to the one seed task, so a
+	# slave assigned to either runs the collect/plant loop.
+	var area := get_slave_assigned_area(slave)
+	return area == AREA_SEED or area == AREA_CROP
+
+func _resolve_seed_phase(slave: Control) -> String:
+	# The seed task is one job with two phases; the phase follows carry + location:
+	#  - empty carry -> collecting (fill up in the seed area)
+	#  - full carry  -> planting (empty out in the crop field)
+	#  - partial     -> plant if standing in the crop field, collect if in the seed
+	#    area, else (in transit between them) keep the phase already in progress.
+	var carried := _carried_seed_count(slave)
+	if carried <= 0:
+		return SEED_JOB_COLLECTING
+	if carried >= _carry_capacity():
+		return SEED_JOB_PLANTING
+	if _is_slave_in_area(slave, AREA_CROP):
+		return SEED_JOB_PLANTING
+	if _is_slave_in_area(slave, AREA_SEED):
+		return SEED_JOB_COLLECTING
+	return _get_seed_job(slave)
 
 func _get_seed_job(slave: Control) -> String:
 	return String(_seed_job_by_slave.get(slave, SEED_JOB_COLLECTING))
@@ -1189,9 +1195,9 @@ func dev_assign_all_slaves_to_random_other_area() -> String:
 
 func dev_assign_random_slave_to_seed_area() -> bool:
 	# Dev helper: pick one existing bone slave at random (the only one, if there is
-	# just one) and give it the seed area as its job/destination, so it routes to and
-	# wanders the seed area. Returns true if a slave was reassigned, false when none
-	# are spawned. The change takes effect on the next process pass.
+	# just one) and assign it the seed area, which starts the seed collect/plant task
+	# (collect in the seed area, then plant in the crop field). Returns true if a slave
+	# was reassigned, false when none are spawned. Takes effect on the next pass.
 	var candidates: Array[Control] = []
 	for slave in _bone_slaves:
 		if slave != null and is_instance_valid(slave):
