@@ -21,6 +21,8 @@ const PASSIVE_AVOIDANCE_CLEARANCE_BUFFER_PX: float = 0.0
 
 @onready var readout: Label = get_node_or_null("%Readout") as Label
 @onready var test_button: Button = get_node_or_null("%TestButton") as Button
+# Holds all five dev test buttons (index 0 is the original scene button).
+var _dev_test_buttons: Array[Button] = []
 @onready var upgrades_button: Button = get_node_or_null("%UpgradesButton") as Button
 @onready var options_button: Button = get_node_or_null("%OptionsButton") as Button
 @onready var upgrades_overlay: Control = get_node_or_null("%UpgradesOverlay") as Control
@@ -100,6 +102,15 @@ const ANIMAL_ROUTE_REACHED_EPSILON: float = 1.0
 const METERS_STACK_LEFT_GUTTER: float = 0.0
 const METERS_STACK_RIGHT_EDGE: float = 668.0
 const BIG_METER_BAR_WIDTH_THRESHOLD: float = 334.0
+# Dev test button row tuning. Five dev-only buttons sit in a row at the bottom-
+# left corner: button 1 keeps the original test-button behavior, buttons 2-5 are
+# placeholders. Each button matches the original button's height and uses 80% of
+# its natural width, with a standard gutter between them.
+const DEV_TEST_BUTTON_COUNT: int = 5
+const DEV_TEST_BUTTON_WIDTH_SCALE: float = 0.8
+const DEV_TEST_BUTTON_GUTTER: float = 8.0
+const DEV_TEST_BUTTON_BOTTOM_INSET: float = 8.0
+const DEV_TEST_BUTTON_LEFT_INSET: float = 0.0
 # Preserved satiety bar shell colors. The visible creature reward bar now
 # communicates claimable growth, but the preserved satiety renderer still uses these.
 const SATIETY_BAR_FRAME_COLOR: Color = Color(0.12, 0.10, 0.09, 0.85)
@@ -238,15 +249,13 @@ func _ready() -> void:
 	_ensure_standard_increase_pulse(cash_label)
 	_setup_top_left_meter_layout()
 	
-	# Dev-only test button:
-	# - In debug builds, keep it visible for future dev utilities.
-	# - In release builds, hide it and skip wiring entirely.
+	# Dev-only test button row:
+	# - In debug builds, build the five-button row and wire each handler.
+	# - In release builds, hide the original button and skip the row entirely.
 	# - Using get_node_or_null("%TestButton") above keeps this safe if the node is removed later.
 	if test_button != null and is_instance_valid(test_button):
 		if DEBUG_READOUT_ENABLED:
-			test_button.visible = true
-			if not test_button.pressed.is_connected(_on_test_button_pressed):
-				test_button.pressed.connect(_on_test_button_pressed)
+			_setup_dev_test_button_row()
 		else:
 			test_button.visible = false
 	
@@ -792,12 +801,89 @@ func _on_options_overlay_backdrop_gui_input(event: InputEvent) -> void:
 	_close_options_overlay()
 	get_viewport().set_input_as_handled()
 
+func _setup_dev_test_button_row() -> void:
+	# Builds and positions the five dev test buttons as a bottom-left row. Button 1
+	# reuses the scene's TestButton (retaining its handler); buttons 2-5 are created
+	# here as placeholders. Every button matches the original button's height and is
+	# 80% of its natural width, so the widths stay consistent regardless of label.
+	if test_button == null or not is_instance_valid(test_button):
+		return
+	var parent := test_button.get_parent()
+	if parent == null:
+		return
+
+	# Capture the original button's natural size before resizing anything, so each
+	# button in the row is exactly 80% of that width and shares its height.
+	var natural_size: Vector2 = test_button.get_combined_minimum_size()
+	var button_height: float = test_button.offset_bottom - test_button.offset_top
+	if button_height <= 0.0:
+		button_height = natural_size.y
+	var button_width: float = natural_size.x * DEV_TEST_BUTTON_WIDTH_SCALE
+
+	# Per-button press handlers: index 0 keeps the original behavior; 2-5 are stubs.
+	var handlers: Array[Callable] = [
+		_on_test_button_pressed,
+		_on_test_button_2_pressed,
+		_on_test_button_3_pressed,
+		_on_test_button_4_pressed,
+		_on_test_button_5_pressed,
+	]
+
+	# Collect the five buttons (existing first, then four created placeholders),
+	# inserting the new ones right after the original to keep draw/order consistent.
+	_dev_test_buttons.clear()
+	_dev_test_buttons.append(test_button)
+	var insert_index: int = test_button.get_index() + 1
+	for i in range(1, DEV_TEST_BUTTON_COUNT):
+		var extra := Button.new()
+		extra.name = "TestButton%d" % (i + 1)
+		parent.add_child(extra)
+		parent.move_child(extra, insert_index)
+		insert_index += 1
+		_dev_test_buttons.append(extra)
+
+	# Lay the row out left-to-right from the bottom-left corner.
+	for i in range(_dev_test_buttons.size()):
+		var btn: Button = _dev_test_buttons[i]
+		btn.text = "Test %d" % (i + 1)
+		btn.clip_text = true  # let the fixed 80% width win over the text's min size
+		btn.anchor_left = 0.0
+		btn.anchor_right = 0.0
+		btn.anchor_top = 1.0
+		btn.anchor_bottom = 1.0
+		btn.grow_horizontal = Control.GROW_DIRECTION_END
+		btn.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		var left: float = DEV_TEST_BUTTON_LEFT_INSET + float(i) * (button_width + DEV_TEST_BUTTON_GUTTER)
+		btn.offset_left = left
+		btn.offset_right = left + button_width
+		btn.offset_bottom = -DEV_TEST_BUTTON_BOTTOM_INSET
+		btn.offset_top = -DEV_TEST_BUTTON_BOTTOM_INSET - button_height
+		btn.visible = true
+		if not btn.pressed.is_connected(handlers[i]):
+			btn.pressed.connect(handlers[i])
+
 func _on_test_button_pressed() -> void:
-	# Dev-only test button. Current behavior: cycle all spawned bone slaves to a
+	# Dev test button 1. Current behavior: cycle all spawned bone slaves to a
 	# random area different from their current one. The previous behavior (complete
 	# the current creature satiety tier) is retained but disabled in
 	# _dev_test_button_complete_satiety_tier below.
 	_dev_cycle_bone_slave_areas()
+
+func _on_test_button_2_pressed() -> void:
+	# Dev test button 2 — no behavior yet.
+	pass
+
+func _on_test_button_3_pressed() -> void:
+	# Dev test button 3 — no behavior yet.
+	pass
+
+func _on_test_button_4_pressed() -> void:
+	# Dev test button 4 — no behavior yet.
+	pass
+
+func _on_test_button_5_pressed() -> void:
+	# Dev test button 5 — no behavior yet.
+	pass
 
 func _dev_cycle_bone_slave_areas() -> void:
 	# Reassigns every spawned bone slave to one randomly chosen area that is not
