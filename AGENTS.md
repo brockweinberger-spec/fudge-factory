@@ -20,6 +20,13 @@ Workflow
   - When you commit, also include any unstaged changes unrelated to the task.
   - name the commit something relating to the task completed and/or the contents of the commit
 
+Multi-agent Git workflow
+- The GitHub remote is `origin` at `https://github.com/brockweinberger-spec/fudge-factory.git`.
+- Do not run multiple coding agents in the same checkout. Use one branch and one worktree per agent/task.
+- Keep the main checkout at `C:\Users\Brock\OneDrive\Desktop\FF\fudge-factory`; put agent worktrees under `C:\Users\Brock\OneDrive\Desktop\FF\fudge-worktrees`.
+- Start each agent branch from the latest `origin/master`, commit before handoff, push the branch, and use a PR/review before merging to `master`.
+- Before continuing long-running work, fetch and merge or rebase the latest `origin/master` into the agent branch so conflicts are resolved in that branch.
+
 ---
 
 Architecture
