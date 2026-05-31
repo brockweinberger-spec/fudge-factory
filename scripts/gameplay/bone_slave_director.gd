@@ -1245,6 +1245,17 @@ func dev_assign_random_slave_to_seed_area() -> bool:
 	set_slave_assigned_area(chosen, AREA_SEED)
 	return true
 
+func get_routable_area_rects() -> Array[Rect2]:
+	# Debug/visualization helper: the current global Rect2 of every area a bone
+	# slave can route to, one per ASSIGNABLE_AREAS entry (seed, staging, resource,
+	# exit, crop). The creature area is intentionally excluded -- slaves route
+	# around it, never into it. Recomputed each call so callers always see live
+	# layout-derived geometry.
+	var rects: Array[Rect2] = []
+	for area_id in ASSIGNABLE_AREAS:
+		rects.append(_get_area_rect(area_id))
+	return rects
+
 func _get_area_rect(area_id: String) -> Rect2:
 	# Single source mapping an area id to its current global Rect2 so travel and
 	# wander logic never hardcode a specific area.

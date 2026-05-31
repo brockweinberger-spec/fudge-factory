@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://dcjwkqh1428to"]
+[gd_scene format=3 uid="uid://bvkwienfjgyxa"]
 
 [ext_resource type="Script" uid="uid://06v2plhyutoy" path="res://scenes/main.gd" id="1_elqb8"]
 [ext_resource type="Theme" uid="uid://dmtygd6o670jv" path="res://themes/ui_text_theme.tres" id="1_wp0k4"]
@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/gameplay/creature.gd" id="25_creature"]
 [ext_resource type="Script" path="res://scripts/gameplay/bone_slave_director.gd" id="26_boneslavedirector"]
 [ext_resource type="PackedScene" path="res://scenes/BoneSlave.tscn" id="27_boneslave"]
+[ext_resource type="Script" path="res://scripts/gameplay/bone_slave_area_debug_overlay.gd" id="28_areadebug"]
 [ext_resource type="PackedScene" uid="uid://c2fljtpl2gn4r" path="res://scenes/MinionRat.tscn" id="7_lhr70"]
 [ext_resource type="Script" uid="uid://bq86bybagi2tm" path="res://scripts/upgrades/upgrade_tree_view.gd" id="8_jlsqs"]
 [ext_resource type="PackedScene" uid="uid://cu55um65vfkkr" path="res://scenes/Bone.tscn" id="8_yxlcp"]
@@ -109,6 +110,17 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
+
+[node name="BoneSlaveAreaDebugOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("28_areadebug")
+bone_slave_director_path = NodePath("../BoneSlaveDirector")
 
 [node name="Readout" type="Label" parent="." unique_id=531791047]
 unique_name_in_owner = true
