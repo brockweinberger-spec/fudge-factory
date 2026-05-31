@@ -1165,6 +1165,21 @@ func dev_assign_all_slaves_to_random_other_area() -> String:
 			set_slave_assigned_area(slave, chosen)
 	return chosen
 
+func dev_assign_random_slave_to_seed_area() -> bool:
+	# Dev helper: pick one existing bone slave at random (the only one, if there is
+	# just one) and give it the seed area as its job/destination, so it routes to and
+	# wanders the seed area. Returns true if a slave was reassigned, false when none
+	# are spawned. The change takes effect on the next process pass.
+	var candidates: Array[Control] = []
+	for slave in _bone_slaves:
+		if slave != null and is_instance_valid(slave):
+			candidates.append(slave)
+	if candidates.is_empty():
+		return false
+	var chosen: Control = candidates[_rng.randi_range(0, candidates.size() - 1)]
+	set_slave_assigned_area(chosen, AREA_SEED)
+	return true
+
 func _get_area_rect(area_id: String) -> Rect2:
 	# Single source mapping an area id to its current global Rect2 so travel and
 	# wander logic never hardcode a specific area.

@@ -870,8 +870,19 @@ func _on_test_button_pressed() -> void:
 	_dev_cycle_bone_slave_areas()
 
 func _on_test_button_2_pressed() -> void:
-	# Dev test button 2 — no behavior yet.
-	pass
+	# Dev test button 2: send one random existing bone slave to the seed area.
+	_dev_send_random_slave_to_seed_area()
+
+func _dev_send_random_slave_to_seed_area() -> void:
+	# Assigns a single randomly-chosen existing bone slave to the seed area, giving
+	# it the seed-area job/destination. Does nothing if no slaves are spawned.
+	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
+		return
+	if not bone_slave_director.has_method("dev_assign_random_slave_to_seed_area"):
+		return
+	var assigned: bool = bone_slave_director.call("dev_assign_random_slave_to_seed_area")
+	if DEBUG_READOUT_ENABLED and assigned:
+		print("TestButton 2: sent one bone slave to the seed area.")
 
 func _on_test_button_3_pressed() -> void:
 	# Dev test button 3 — no behavior yet.
