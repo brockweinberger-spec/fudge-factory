@@ -162,7 +162,7 @@ func set_resource_collectible_in_motion(resource_ctrl: Control, is_in_motion: bo
 	request_assignment_refresh()
 
 func register_loose_seed(seed_ctrl: Control) -> void:
-	# Main relays CropField seed spawns here so seed-planting slaves can target
+	# Main relays CropField seed spawns here so seed-task slaves can target
 	# landed seeds. Mirrors register_resource_collectible: a seed stays ignored
 	# while marked in motion (settling or dragged) until it lands.
 	if seed_ctrl == null or not is_instance_valid(seed_ctrl):
@@ -259,7 +259,7 @@ func _spawn_one_bone_slave() -> bool:
 	_animal_layer.add_child(slave)
 	slave.global_position = _build_spawn_position(slave)
 	_bone_slaves.append(slave)
-	# Seed-planting slaves start collecting (in the seed area they enter into) with
+	# Seed-task slaves start collecting (in the seed area they enter into) with
 	# an empty carry; harmless for resource-assigned slaves, which never read these.
 	_seed_job_by_slave[slave] = SEED_JOB_COLLECTING
 	_carried_seeds_by_slave[slave] = []
@@ -302,8 +302,8 @@ func _route_slave_into_seed_area(slave: Control) -> void:
 
 func _route_slave_to_working_area(slave: Control) -> void:
 	# Build an obstacle-aware route from the slave's current position to its current
-	# working area, then switch to traveling. The working area follows the seed job
-	# for crop-assigned slaves, so a job flip here is what walks them between the
+	# working area, then switch to traveling. The working area follows the seed phase
+	# for seed-task slaves, so a phase flip here is what walks them between the
 	# seed area and the crop field.
 	var goal_rect := _get_area_rect(_get_slave_working_area(slave))
 	_set_slave_route(slave, _build_route(slave, goal_rect), STATE_TRAVELING)
@@ -336,8 +336,8 @@ func _update_bone_slaves(delta: float) -> void:
 
 func _update_wandering_slave(slave: Control, delta: float) -> void:
 	# Wandering is the idle in-area state. If the slave is outside its current
-	# working area it travels back (this also walks a crop-assigned slave between
-	# the seed area and the crop field when its job flips). Work assignment takes
+	# working area it travels back (this also walks a seed-task slave between
+	# the seed area and the crop field when its phase flips). Work assignment takes
 	# priority over cosmetic pauses/routes so targets are claimed fast.
 	if not _is_slave_inside_working_area(slave):
 		_route_slave_to_working_area(slave)
@@ -846,8 +846,9 @@ func _is_slave_inside_working_area(slave: Control) -> bool:
 
 func _get_interaction_area_rect(kind: String) -> Rect2:
 	# The area a slave must stay inside while positioning to overlap its target. The
-	# seed button sits above the seed band, so button interaction uses the whole
-	# canvas (the slave steps up to the button, then returns to collect).
+	# seed button overlaps the seed area's top edge, so button interaction spans the
+	# whole canvas, letting the slave reach the button from inside the seed area
+	# without a separate trip up and back.
 	match kind:
 		TARGET_KIND_RESOURCE:
 			return _get_resource_area_rect()

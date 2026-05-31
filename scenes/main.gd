@@ -874,8 +874,8 @@ func _on_test_button_2_pressed() -> void:
 	_dev_send_random_slave_to_seed_area()
 
 func _dev_send_random_slave_to_seed_area() -> void:
-	# Assigns a single randomly-chosen existing bone slave to the seed area, giving
-	# it the seed-area job/destination. Does nothing if no slaves are spawned.
+	# Assigns a single randomly-chosen existing bone slave to the seed area, which
+	# starts the seed collect/plant task. Does nothing if no slaves are spawned.
 	if bone_slave_director == null or not is_instance_valid(bone_slave_director):
 		return
 	if not bone_slave_director.has_method("dev_assign_random_slave_to_seed_area"):
