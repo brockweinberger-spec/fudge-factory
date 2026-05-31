@@ -344,6 +344,11 @@ func _update_wandering_slave(slave: Control, delta: float) -> void:
 		return
 	if _assign_best_work_target_to_slave(slave):
 		return
+	# No work available. Some phases forbid cosmetic wandering (e.g. a seed slave
+	# waiting for just-made seeds to settle): hold position and re-check next pass.
+	if not _slave_may_wander(slave):
+		_hold_position(slave)
+		return
 
 	var pause_remaining: float = maxf(0.0, float(_wander_pause_remaining_by_slave.get(slave, 0.0)) - delta)
 	if pause_remaining > 0.0:
@@ -389,7 +394,7 @@ func _update_interaction_work(slave: Control, delta: float) -> void:
 		_clear_assignment_for_slave(slave)
 		slave.call("reset_pickup_elapsed")
 		if not _assign_best_work_target_to_slave(slave):
-			_choose_new_wander_route(slave)
+			_idle_after_no_work(slave)
 		return
 
 	if _is_slave_overlapping_target(slave, target):
@@ -427,7 +432,7 @@ func _complete_interaction(slave: Control, target: Control, kind: String) -> voi
 		_:
 			_clear_assignment_for_slave(slave)
 			slave.call("reset_pickup_elapsed")
-			_choose_new_wander_route(slave)
+			_idle_after_no_work(slave)
 
 func _complete_resource_pickup(slave: Control, resource: Control) -> void:
 	if resource != null and is_instance_valid(resource) and resource.has_method("try_collect"):
@@ -437,7 +442,7 @@ func _complete_resource_pickup(slave: Control, resource: Control) -> void:
 	# Cluster cleanup + nearest resource is handled inside the assign dispatch.
 	if _assign_best_work_target_to_slave(slave):
 		return
-	_choose_new_wander_route(slave)
+	_idle_after_no_work(slave)
 
 func _complete_seed_pickup(slave: Control, seed_ctrl: Control) -> void:
 	# Record the carried seed's type, then remove the loose seed actor.
@@ -453,7 +458,7 @@ func _complete_seed_pickup(slave: Control, seed_ctrl: Control) -> void:
 	# the crop field) and otherwise keeps the slave collecting in the seed area.
 	if _assign_best_work_target_to_slave(slave):
 		return
-	_choose_new_wander_route(slave)
+	_idle_after_no_work(slave)
 
 func _complete_seed_button_press(slave: Control) -> void:
 	# Pressing reuses CropField's spawn path (output count + type alternation +
@@ -462,11 +467,12 @@ func _complete_seed_button_press(slave: Control) -> void:
 		_seed_button.emit_signal("pressed")
 	_clear_assignment_for_slave(slave)
 	slave.call("reset_pickup_elapsed")
-	# Re-evaluate: collect landed seeds, press again if still short, else wander
-	# (briefly, while the just-made seeds settle into the seed area).
+	# Re-evaluate: collect landed seeds, or press again if still short. If neither is
+	# ready yet (the just-made seeds are still settling), hold position and wait rather
+	# than wandering off.
 	if _assign_best_work_target_to_slave(slave):
 		return
-	_choose_new_wander_route(slave)
+	_idle_after_no_work(slave)
 
 func _complete_seed_planting(slave: Control, plot: Control) -> void:
 	# Plant the oldest carried seed; keep it if the plot was claimed first (e.g. the
@@ -483,7 +489,7 @@ func _complete_seed_planting(slave: Control, plot: Control) -> void:
 	# area); a remaining carry keeps planting the next empty plot.
 	if _assign_best_work_target_to_slave(slave):
 		return
-	_choose_new_wander_route(slave)
+	_idle_after_no_work(slave)
 
 func _assign_best_work_target_to_slave(slave: Control) -> bool:
 	# Task dispatch for "claim the best target to work next". Resource-area slaves
@@ -911,6 +917,37 @@ func _pop_carried_seed(slave: Control) -> void:
 	var carried := _carried_seeds(slave)
 	if not carried.is_empty():
 		carried.remove_at(0)
+
+func _idle_after_no_work(slave: Control) -> void:
+	# A slave found no work target this pass. Wander only if this phase allows it,
+	# otherwise hold position and keep re-checking (e.g. a seed slave waiting for the
+	# just-made seeds to settle must not stray off to a random wander destination).
+	if _slave_may_wander(slave):
+		_choose_new_wander_route(slave)
+	else:
+		_hold_position(slave)
+
+func _slave_may_wander(slave: Control) -> bool:
+	# Idle wandering is the default for resource/staging/exit slaves. A seed-task slave
+	# may wander only while waiting for a crop plot to free up: it must carry a full
+	# load, already stand in the crop field, and have no empty plot to plant into. In
+	# every other seed-task phase it holds position rather than straying.
+	if not _slave_runs_seed_task(slave):
+		return true
+	if _carried_seed_count(slave) < _carry_capacity():
+		return false
+	if not _is_slave_in_area(slave, AREA_CROP):
+		return false
+	return _find_nearest_target_for_slave(slave, _get_candidates_for_kind(TARGET_KIND_PLOT), TARGET_KIND_PLOT) == null
+
+func _hold_position(slave: Control) -> void:
+	# Stop in place and stay in the wandering state so work re-checks keep running each
+	# pass without choosing a cosmetic wander destination.
+	if slave == null or not is_instance_valid(slave):
+		return
+	slave.call("clear_route_waypoints")
+	slave.call("set_state", STATE_WANDERING)
+	_wander_pause_remaining_by_slave.erase(slave)
 
 func _choose_new_wander_route(slave: Control) -> void:
 	var area_rect := _get_area_rect(_get_slave_working_area(slave))
