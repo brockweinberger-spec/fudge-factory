@@ -1290,15 +1290,17 @@ func _get_exit_area_rect() -> Rect2:
 	)
 
 func _get_seed_area_rect() -> Rect2:
-	# Seed area: below the seed button, above staging, and left of the creature.
-	# Every spawn enters here first, then routes to its assigned area.
+	# Seed area: a left-column band aligned with the creature-area top, above
+	# staging, and left of the creature. The seed button straddles this top edge
+	# (positioned by CropField), so the top is taken from the canvas rather than
+	# the button -- deriving it from the button would be circular now that the
+	# button is placed relative to this area. Every spawn enters here first, then
+	# routes to its assigned area.
 	var margin: float = float(GameState.UI_MARGIN_PX)
 	var canvas_rect := _get_canvas_rect()
 	var creature_rect := _get_creature_area_rect()
 	var staging_rect := _get_staging_area_rect()
 	var top: float = canvas_rect.position.y + margin
-	if _seed_button != null and is_instance_valid(_seed_button):
-		top = _seed_button.get_global_rect().position.y + _seed_button.get_global_rect().size.y + margin
 	var bottom: float = staging_rect.position.y - margin
 	var left: float = canvas_rect.position.x + margin
 	var right: float = creature_rect.position.x - margin

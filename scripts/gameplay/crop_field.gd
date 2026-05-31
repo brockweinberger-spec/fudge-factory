@@ -62,6 +62,9 @@ func _ready() -> void:
 	_wire_seed_button()
 	_refresh_seed_button_label()
 	_sync_layout()
+	# Re-sync once layout has settled so the seed-button placement (which depends on
+	# the creature's settled horizontal extent) lands correctly on the first frame.
+	call_deferred("_sync_layout")
 	_refresh_plot_unlock_visibility()
 
 	var parent_control := get_parent() as Control
@@ -128,6 +131,22 @@ func _sync_layout() -> void:
 		_background.size = field_size
 
 	_layout_plots()
+	_position_seed_button()
+
+func _position_seed_button() -> void:
+	# Center the seed button on the seed area's x and sit it astride the area's top
+	# edge -- half the button above the edge, half below -- so its bottom dips
+	# halfway into the area. Driven from _sync_layout so it tracks creature/canvas
+	# layout changes. Uses global_position so the SafeMargin/LayoutCanvas offsets
+	# are handled for us.
+	if _seed_button == null or not is_instance_valid(_seed_button):
+		return
+	var seed_area := _get_seed_area_rect()
+	var button_size := _get_control_size(_seed_button)
+	_seed_button.global_position = Vector2(
+		seed_area.position.x + (seed_area.size.x - button_size.x) * 0.5,
+		seed_area.position.y - button_size.y * 0.5
+	)
 
 func _layout_plots() -> void:
 	if _plots.is_empty():
@@ -371,17 +390,15 @@ func _is_seed_inside_area(seed_ctrl: Control, top_left_position: Vector2, seed_a
 	return seed_area.encloses(Rect2(top_left_position, seed_size))
 
 func _get_seed_area_rect() -> Rect2:
-	# Seed area: below the seed button, above the staging area, left of the
-	# creature, out to the canvas left margin. Mirrors the same band defined by
-	# bone_slave_director._get_seed_area_rect so seed avoidance and bone-slave
-	# entry routing describe the same play space.
+	# Seed area: a left-column band aligned with the creature-area top, above the
+	# staging area, left of the creature, out to the canvas left margin. Mirrors
+	# the band defined by bone_slave_director._get_seed_area_rect. The seed button
+	# straddles this top edge (see _position_seed_button), so the top is taken from
+	# the canvas rather than the button to avoid a circular dependency.
 	var margin: float = float(GameState.UI_MARGIN_PX)
 	var canvas_rect := _get_canvas_rect()
 	var creature_rect := _get_creature_area_rect(canvas_rect)
 	var top: float = canvas_rect.position.y + margin
-	if _seed_button != null and is_instance_valid(_seed_button):
-		var button_rect := _seed_button.get_global_rect()
-		top = button_rect.position.y + button_rect.size.y + margin
 	var bottom: float = creature_rect.position.y + creature_rect.size.y
 	var left: float = canvas_rect.position.x + margin
 	var right: float = creature_rect.position.x - margin
